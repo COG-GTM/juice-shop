@@ -558,6 +558,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     }
 
     if (name === 'BasketItem') {
+      resource.list.fetch.before(basketItems.deferOffsetUntilOwnBasketItemsFiltered())
       resource.list.fetch.after(basketItems.onlyOwnBasketItemsInList())
     }
 
