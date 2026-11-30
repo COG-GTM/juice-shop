@@ -30,6 +30,8 @@ async function expectBlocked (url: string, message: RegExp) {
 
 function stubResponse (statusCode: number, headers: Record<string, string>, body: Buffer | string = '') {
   return sinon.stub(http, 'get').callsFake(((url: any, options: any, callback: any) => {
+    expect(options.agent).to.be.instanceOf(http.Agent)
+    expect(options.agent).to.not.equal(http.globalAgent)
     const req: any = new EventEmitter()
     req.destroy = (err?: Error) => { if (err) req.emit('error', err) }
     const res: any = new PassThrough()
