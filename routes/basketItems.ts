@@ -6,10 +6,8 @@
 import { type Request, type Response, type NextFunction } from 'express'
 import { BasketItemModel } from '../models/basketitem'
 import { QuantityModel } from '../models/quantity'
-import * as challengeUtils from '../lib/challengeUtils'
 
 import * as utils from '../lib/utils'
-import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 
 interface RequestWithRawBody extends Request {
@@ -18,31 +16,19 @@ interface RequestWithRawBody extends Request {
 
 export function addBasketItem () {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const result = utils.parseJsonCustom((req as RequestWithRawBody).rawBody)
-    const productIds = []
-    const basketIds = []
-    const quantities = []
-
-    for (let i = 0; i < result.length; i++) {
-      if (result[i].key === 'ProductId') {
-        productIds.push(result[i].value)
-      } else if (result[i].key === 'BasketId') {
-        basketIds.push(result[i].value)
-      } else if (result[i].key === 'quantity') {
-        quantities.push(result[i].value)
-      }
-    }
-
+    const { productIds, basketIds, quantities } = parseBasketItemKeys(req)
     const user = security.authenticatedUsers.from(req)
-    if (user && basketIds[0] && basketIds[0] !== 'undefined' && Number(user.bid) != Number(basketIds[0])) { // eslint-disable-line eqeqeq
+    const bodyError = basketItemBodyError(req)
+    if (bodyError) {
+      res.status(400).json({ error: bodyError })
+    } else if (!isOwnBasket(user, basketIds[0])) {
       res.status(401).send('{\'error\' : \'Invalid BasketId\'}')
     } else {
       const basketItem = {
-        ProductId: productIds[productIds.length - 1],
-        BasketId: basketIds[basketIds.length - 1],
-        quantity: quantities[quantities.length - 1]
+        ProductId: productIds[0],
+        BasketId: basketIds[0],
+        quantity: quantities[0]
       }
-      challengeUtils.solveIf(challenges.basketManipulateChallenge, () => { return user && basketItem.BasketId && basketItem.BasketId !== 'undefined' && user.bid != basketItem.BasketId }) // eslint-disable-line eqeqeq
 
       const basketItemInstance = BasketItemModel.build(basketItem)
       try {
@@ -57,6 +43,11 @@ export function addBasketItem () {
 
 export function quantityCheckBeforeBasketItemAddition () {
   return (req: Request, res: Response, next: NextFunction) => {
+    const bodyError = basketItemBodyError(req)
+    if (bodyError) {
+      res.status(400).json({ error: bodyError })
+      return
+    }
     void quantityCheck(req, res, next, req.body.ProductId, req.body.quantity).catch((error: Error) => {
       next(error)
     })
@@ -67,7 +58,11 @@ export function quantityCheckBeforeBasketItemUpdate () {
     try {
       const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
       const user = security.authenticatedUsers.from(req)
-      challengeUtils.solveIf(challenges.basketManipulateChallenge, () => { return user && req.body.BasketId && user.bid != req.body.BasketId }) // eslint-disable-line eqeqeq
+      if (item != null && !isOwnBasket(user, item.BasketId)) {
+        res.status(404).json({ status: 'error', message: 'Not Found' })
+        return
+      }
+      delete req.body.BasketId
       if (req.body.quantity) {
         if (item == null) {
           throw new Error('No such item found!')
@@ -80,6 +75,50 @@ export function quantityCheckBeforeBasketItemUpdate () {
       next(error)
     }
   }
+}
+
+export function restrictToOwnBasket () {
+  return (req: Request, res: Response, context: { criteria: Record<string, unknown>, continue: unknown, error: (status: number, message: string) => unknown }) => {
+    const user = security.authenticatedUsers.from(req)
+    if (!user?.bid) {
+      return context.error(403, 'Invalid BasketId')
+    }
+    delete req.query.BasketId
+    context.criteria.BasketId = user.bid
+    return context.continue
+  }
+}
+
+function parseBasketItemKeys (req: Request) {
+  const result = utils.parseJsonCustom((req as RequestWithRawBody).rawBody)
+  const productIds = []
+  const basketIds = []
+  const quantities = []
+  for (let i = 0; i < result.length; i++) {
+    if (result[i].key === 'ProductId') {
+      productIds.push(result[i].value)
+    } else if (result[i].key === 'BasketId') {
+      basketIds.push(result[i].value)
+    } else if (result[i].key === 'quantity') {
+      quantities.push(result[i].value)
+    }
+  }
+  return { productIds, basketIds, quantities }
+}
+
+function basketItemBodyError (req: Request) {
+  const { productIds, basketIds, quantities } = parseBasketItemKeys(req)
+  if (productIds.length > 1 || basketIds.length > 1 || quantities.length > 1) {
+    return 'Duplicate keys are not allowed'
+  }
+  if (['ProductId', 'BasketId', 'quantity'].some(key => typeof req.body[key] === 'object' && req.body[key] !== null)) {
+    return 'ProductId, BasketId and quantity must be single values'
+  }
+  return null
+}
+
+function isOwnBasket (user: { bid?: number } | undefined, basketId: unknown) {
+  return user?.bid !== undefined && basketId !== undefined && basketId !== null && Number(basketId) === Number(user.bid)
 }
 
 async function quantityCheck (req: Request, res: Response, next: NextFunction, id: number, quantity: number) {

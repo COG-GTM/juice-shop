@@ -516,6 +516,13 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     } // vuln-code-snippet neutral-line registerAdminChallenge
     // vuln-code-snippet end registerAdminChallenge
 
+    if (name === 'BasketItem') {
+      resource.list.fetch.before(basketItems.restrictToOwnBasket())
+      resource.read.fetch.before(basketItems.restrictToOwnBasket())
+      resource.update.fetch.before(basketItems.restrictToOwnBasket())
+      resource.delete.fetch.before(basketItems.restrictToOwnBasket())
+    }
+
     // translate challenge descriptions on-the-fly
     if (name === 'Challenge') {
       resource.list.fetch.after((req: Request, res: Response, context: { instance: string | any[], continue: any }) => {

@@ -73,6 +73,10 @@ export const authenticatedUsers: IAuthenticatedUsers = {
   tokenMap: {},
   idMap: {},
   put: function (token: string, user: ResponseWithUser) {
+    const previousBid = this.tokenMap[this.idMap[user.data.id]]?.bid
+    if (user.bid === undefined && previousBid !== undefined) {
+      user = { ...user, bid: previousBid }
+    }
     this.tokenMap[token] = user
     this.idMap[user.data.id] = token
   },

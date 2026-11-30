@@ -13,12 +13,14 @@ import { login } from './helpers/auth'
 
 let app: Express
 let authHeader: { Cookie: string }
+let bid: number
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
-  const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
-  authHeader = { Cookie: `token=${token}` }
+  const authentication = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+  authHeader = { Cookie: `token=${authentication.token}` }
+  bid = authentication.bid
 }, { timeout: 60000 })
 
 void describe('/profile', () => {
@@ -50,5 +52,11 @@ void describe('/profile', () => {
       .redirects(0)
 
     assert.equal(res.status, 302)
+
+    const updatedToken = /token=([^;]+)/.exec(String(res.headers['set-cookie']))?.[1]
+    const basketRes = await request(app)
+      .get(`/rest/basket/${bid}`)
+      .set({ Authorization: 'Bearer ' + updatedToken })
+    assert.equal(basketRes.status, 200)
   })
 })

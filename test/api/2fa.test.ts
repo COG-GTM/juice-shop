@@ -144,7 +144,7 @@ void describe('/rest/2fa/setup', () => {
     const secret = 'KDR5FXSOLNV6A5UAQYCKROSJZF7SVML7'
 
     await register(app, { email, password })
-    const { token } = await login(app, { email, password })
+    const { token, bid } = await login(app, { email, password })
 
     const setupRes = await request(app)
       .post('/rest/2fa/setup')
@@ -168,6 +168,11 @@ void describe('/rest/2fa/setup', () => {
     assert.equal(statusRes.status, 200)
     assert.equal(typeof statusRes.body.setup, 'boolean')
     assert.equal(statusRes.body.setup, true)
+
+    const basketRes = await request(app)
+      .get(`/rest/basket/${bid}`)
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(basketRes.status, 200)
   })
 
   void it('POST should fail if the password doesnt match', async () => {
