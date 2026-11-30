@@ -3,15 +3,28 @@
  * SPDX-License-Identifier: MIT
  */
 
-import fs from 'node:fs'
-import { Readable } from 'node:stream'
-import { finished } from 'node:stream/promises'
+import fs from 'node:fs/promises'
+import fileType from 'file-type'
 import { type Request, type Response, type NextFunction } from 'express'
 
 import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
 import logger from '../lib/logger'
+
+const allowedImageTypes = ['jpg', 'png', 'gif']
+const maxImageSize = 5 * 1024 * 1024
+
+async function readBody (response: globalThis.Response) {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length
+    if (size > maxImageSize) throw new Error('image exceeds maximum allowed size')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
 
 export function profileImageUrlUpload () {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -25,9 +38,13 @@ export function profileImageUrlUpload () {
           if (!response.ok || !response.body) {
             throw new Error('url returned a non-OK status code or an empty body')
           }
-          const ext = ['jpg', 'jpeg', 'png', 'svg', 'gif'].includes(url.split('.').slice(-1)[0].toLowerCase()) ? url.split('.').slice(-1)[0].toLowerCase() : 'jpg'
-          const fileStream = fs.createWriteStream(`frontend/dist/frontend/assets/public/images/uploads/${loggedInUser.data.id}.${ext}`, { flags: 'w' })
-          await finished(Readable.fromWeb(response.body as any).pipe(fileStream))
+          const buffer = await readBody(response)
+          const detectedType = await fileType.fromBuffer(buffer)
+          if (detectedType === undefined || !allowedImageTypes.includes(detectedType.ext)) {
+            throw new Error(`url returned an unsupported file type${detectedType ? (': ' + detectedType.mime) : ''}`)
+          }
+          const ext = detectedType.ext
+          await fs.writeFile(`frontend/dist/frontend/assets/public/images/uploads/${loggedInUser.data.id}.${ext}`, buffer)
           const user = await UserModel.findByPk(loggedInUser.data.id)
           await user?.update({ profileImage: `/assets/public/images/uploads/${loggedInUser.data.id}.${ext}` })
         } catch (error) {
