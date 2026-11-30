@@ -31,6 +31,7 @@ void describe('/rest/memories', () => {
       .get('/rest/memories')
     assert.equal(res.status, 200)
     assert.ok(res.body.data.length > 0)
+    assert.ok(res.body.data.some((memory: any) => memory.User?.username), 'Expected at least one memory with its author username')
     for (const memory of res.body.data) {
       if (memory.User) {
         assert.deepEqual(Object.keys(memory.User).sort(), ['id', 'username'])
