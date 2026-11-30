@@ -154,12 +154,51 @@ void describe('/api/Addresss/:id', () => {
     assert.equal(res.body.data.fullName, 'Jimy')
   })
 
+  void it('PUT update of another user\'s address returns 404 and leaves it unchanged', async () => {
+    const { token } = await login(app, {
+      email: 'bender@juice-sh.op',
+      password: 'OhG0dPlease1nsertLiquor!'
+    })
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ fullName: 'Bender' })
+    assert.equal(res.status, 404)
+    assert.equal(res.body.status, 'error')
+
+    const ownerRes = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(authHeader)
+    assert.equal(ownerRes.status, 200)
+    assert.equal(ownerRes.body.data.fullName, 'Jimy')
+  })
+
+  void it('PUT update address by id cannot change its id or owner', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set(authHeader)
+      .send({ id: 4711, UserId: 1, city: 'Boston' })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.id, addressId)
+    assert.equal(res.body.data.UserId, 2)
+    assert.equal(res.body.data.city, 'Boston')
+  })
+
+  void it('PUT update address by non-existing id returns 404', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/999999')
+      .set(authHeader)
+      .send({ fullName: 'Jimy' })
+    assert.equal(res.status, 404)
+  })
+
   void it('PUT update address by id with invalid mobile number is forbidden', async () => {
     const res = await request(app)
       .put('/api/Addresss/' + addressId)
       .set(authHeader)
       .send({ mobileNum: '10000000000' })
     assert.equal(res.status, 400)
+    assert.equal(res.body.errors[0].field, 'mobileNum')
   })
 
   void it('PUT update address by id with invalid pin code is forbidden', async () => {
