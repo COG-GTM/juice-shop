@@ -19,7 +19,7 @@ export function dataExport () {
       if (loggedInUser?.data?.email && loggedInUser.data.id) {
         const username = loggedInUser.data.username
         const email = loggedInUser.data.email
-        const userId = loggedInUser.data.id
+        const userId = Number(loggedInUser.data.id)
 
         let memories, orders, reviews
         try {

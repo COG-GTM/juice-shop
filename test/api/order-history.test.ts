@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
+import * as security from '../../lib/insecurity'
 
 let app: Express
 
@@ -144,5 +145,16 @@ void describe('/rest/order-history/:id/delivery-status', () => {
       .send({ delivered: false })
 
     assert.equal(res.status, 200)
+  })
+
+  void it('GET no orders when the token carries an operator instead of a user id', async () => {
+    const token = security.authorize({ data: { id: { $gt: 0 }, email: 'operator@' + config.get<string>('application.domain') } })
+    await request(app).get('/rest/user/whoami').set({ Authorization: 'Bearer ' + token })
+
+    const res = await request(app)
+      .get('/rest/order-history')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.data, [])
   })
 })
