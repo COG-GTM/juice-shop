@@ -16,26 +16,11 @@ interface RequestWithRawBody extends Request {
 
 export function addBasketItem () {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const result = utils.parseJsonCustom((req as RequestWithRawBody).rawBody)
-    const productIds = []
-    const basketIds = []
-    const quantities = []
-
-    for (let i = 0; i < result.length; i++) {
-      if (result[i].key === 'ProductId') {
-        productIds.push(result[i].value)
-      } else if (result[i].key === 'BasketId') {
-        basketIds.push(result[i].value)
-      } else if (result[i].key === 'quantity') {
-        quantities.push(result[i].value)
-      }
-    }
-
+    const { productIds, basketIds, quantities } = parseBasketItemKeys(req)
     const user = security.authenticatedUsers.from(req)
-    if (productIds.length > 1 || basketIds.length > 1 || quantities.length > 1) {
-      res.status(400).json({ error: 'Duplicate keys are not allowed' })
-    } else if (['ProductId', 'BasketId', 'quantity'].some(key => typeof req.body[key] === 'object' && req.body[key] !== null)) {
-      res.status(400).json({ error: 'ProductId, BasketId and quantity must be single values' })
+    const bodyError = basketItemBodyError(req)
+    if (bodyError) {
+      res.status(400).json({ error: bodyError })
     } else if (!isOwnBasket(user, basketIds[0])) {
       res.status(401).send('{\'error\' : \'Invalid BasketId\'}')
     } else {
@@ -58,6 +43,11 @@ export function addBasketItem () {
 
 export function quantityCheckBeforeBasketItemAddition () {
   return (req: Request, res: Response, next: NextFunction) => {
+    const bodyError = basketItemBodyError(req)
+    if (bodyError) {
+      res.status(400).json({ error: bodyError })
+      return
+    }
     void quantityCheck(req, res, next, req.body.ProductId, req.body.quantity).catch((error: Error) => {
       next(error)
     })
@@ -97,6 +87,34 @@ export function restrictToOwnBasket () {
     context.criteria.BasketId = user.bid
     return context.continue
   }
+}
+
+function parseBasketItemKeys (req: Request) {
+  const result = utils.parseJsonCustom((req as RequestWithRawBody).rawBody)
+  const productIds = []
+  const basketIds = []
+  const quantities = []
+  for (let i = 0; i < result.length; i++) {
+    if (result[i].key === 'ProductId') {
+      productIds.push(result[i].value)
+    } else if (result[i].key === 'BasketId') {
+      basketIds.push(result[i].value)
+    } else if (result[i].key === 'quantity') {
+      quantities.push(result[i].value)
+    }
+  }
+  return { productIds, basketIds, quantities }
+}
+
+function basketItemBodyError (req: Request) {
+  const { productIds, basketIds, quantities } = parseBasketItemKeys(req)
+  if (productIds.length > 1 || basketIds.length > 1 || quantities.length > 1) {
+    return 'Duplicate keys are not allowed'
+  }
+  if (['ProductId', 'BasketId', 'quantity'].some(key => typeof req.body[key] === 'object' && req.body[key] !== null)) {
+    return 'ProductId, BasketId and quantity must be single values'
+  }
+  return null
 }
 
 function isOwnBasket (user: { bid?: number } | undefined, basketId: unknown) {

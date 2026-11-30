@@ -97,6 +97,22 @@ void describe('/api/BasketItems', () => {
     assert.equal(res.status, 400)
   })
 
+  void it('POST new basket item with an array of unknown ProductIds is rejected', async () => {
+    const res = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send('{ "ProductId": [9998, 9999], "BasketId": "2", "quantity": 1 }')
+    assert.equal(res.status, 400)
+  })
+
+  void it('POST new basket item with duplicate ProductId keys naming an unknown product is rejected', async () => {
+    const res = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send('{ "ProductId": 1, "BasketId": "2", "quantity": 1, "ProductId": 9999 }')
+    assert.equal(res.status, 400)
+  })
+
   void it('POST new basket item with more than available quantity is forbidden', async () => {
     const res = await request(app)
       .post('/api/BasketItems')
