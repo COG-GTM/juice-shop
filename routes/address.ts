@@ -53,7 +53,7 @@ export function putAddressById () {
       await address.update(changes)
     } catch (error) {
       if (error instanceof ValidationError) {
-        res.status(400).json({ status: 'error', data: error.message })
+        res.status(400).json({ message: error.message, errors: error.errors.map(({ path, message }) => ({ field: path, message })) })
         return
       }
       throw error
