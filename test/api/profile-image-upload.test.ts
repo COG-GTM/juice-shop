@@ -100,6 +100,13 @@ void describe('/profile/image/url', () => {
     await new Promise<void>((resolve) => imageServer.close(() => { resolve() }))
   })
 
+  function jimUploadsState () {
+    return ['jpg', 'jpeg', 'png', 'gif', 'svg'].map((ext) => {
+      const file = `${uploadsDir}/2.${ext}`
+      return fs.existsSync(file) ? `${file}@${fs.statSync(file).mtimeMs}` : null
+    })
+  }
+
   async function uploadImageUrlAsJim (imageUrl: string) {
     const { token } = await login(app, {
       email: `jim@${config.get<string>('application.domain')}`,
@@ -117,20 +124,23 @@ void describe('/profile/image/url', () => {
   void it('POST profile image URL stores raster image under detected extension', async () => {
     const user = await uploadImageUrlAsJim(`${imageServerUrl}/cat.png`)
     assert.equal(user?.profileImage, '/assets/public/images/uploads/2.jpg')
+    assert.deepEqual(fs.readFileSync(`${uploadsDir}/2.jpg`), fs.readFileSync(path.resolve(__dirname, '../files/validProfileImage.jpg')))
   })
 
   void it('POST profile image URL does not store SVG on own origin', async () => {
-    fs.rmSync(`${uploadsDir}/2.svg`, { force: true })
     const imageUrl = `${imageServerUrl}/evil.svg`
+    const uploadsBefore = jimUploadsState()
     const user = await uploadImageUrlAsJim(imageUrl)
     assert.equal(user?.profileImage, imageUrl)
-    assert.equal(fs.existsSync(`${uploadsDir}/2.svg`), false)
+    assert.deepEqual(jimUploadsState(), uploadsBefore)
   })
 
   void it('POST profile image URL does not store non-image content disguised by extension', async () => {
     const imageUrl = `${imageServerUrl}/disguised.png`
+    const uploadsBefore = jimUploadsState()
     const user = await uploadImageUrlAsJim(imageUrl)
     assert.equal(user?.profileImage, imageUrl)
+    assert.deepEqual(jimUploadsState(), uploadsBefore)
   })
 
   void it('POST profile image URL valid for image available online', async () => {

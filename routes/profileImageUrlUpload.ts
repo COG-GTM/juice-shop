@@ -4,7 +4,6 @@
  */
 
 import fs from 'node:fs/promises'
-import fileType from 'file-type'
 import { type Request, type Response, type NextFunction } from 'express'
 
 import * as security from '../lib/insecurity'
@@ -12,7 +11,12 @@ import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
 import logger from '../lib/logger'
 
-const allowedImageTypes = ['jpg', 'png', 'gif']
+const imageSignatures = [
+  { ext: 'jpg', magic: Buffer.from([0xFF, 0xD8, 0xFF]) },
+  { ext: 'png', magic: Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) },
+  { ext: 'gif', magic: Buffer.from('GIF87a') },
+  { ext: 'gif', magic: Buffer.from('GIF89a') }
+]
 const maxImageSize = 5 * 1024 * 1024
 
 async function readBody (response: globalThis.Response) {
@@ -24,6 +28,10 @@ async function readBody (response: globalThis.Response) {
     chunks.push(chunk)
   }
   return Buffer.concat(chunks)
+}
+
+function detectRasterImageExtension (buffer: Buffer) {
+  return imageSignatures.find(({ magic }) => buffer.subarray(0, magic.length).equals(magic))?.ext
 }
 
 export function profileImageUrlUpload () {
@@ -39,11 +47,10 @@ export function profileImageUrlUpload () {
             throw new Error('url returned a non-OK status code or an empty body')
           }
           const buffer = await readBody(response)
-          const detectedType = await fileType.fromBuffer(buffer)
-          if (detectedType === undefined || !allowedImageTypes.includes(detectedType.ext)) {
-            throw new Error(`url returned an unsupported file type${detectedType ? (': ' + detectedType.mime) : ''}`)
+          const ext = detectRasterImageExtension(buffer)
+          if (ext === undefined) {
+            throw new Error('url did not return a JPG, PNG or GIF image')
           }
-          const ext = detectedType.ext
           await fs.writeFile(`frontend/dist/frontend/assets/public/images/uploads/${loggedInUser.data.id}.${ext}`, buffer)
           const user = await UserModel.findByPk(loggedInUser.data.id)
           await user?.update({ profileImage: `/assets/public/images/uploads/${loggedInUser.data.id}.${ext}` })
