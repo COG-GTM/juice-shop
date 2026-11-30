@@ -203,4 +203,53 @@ describe('insecurity', () => {
       expect(security.hmac('')).to.equal('f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')
     })
   })
+  describe('isAdmin', () => {
+    const run = (middleware: any, token: string, params: Record<string, string> = {}) => {
+      const req: any = { headers: { authorization: `Bearer ${token}` }, cookies: {}, params }
+      const res: any = { status: (code: number) => { res.statusCode = code; return res }, json: () => res }
+      let nextCalled = false
+      middleware(req, res, () => { nextCalled = true })
+      return { nextCalled, statusCode: res.statusCode }
+    }
+
+    it('allows tokens with admin role', () => {
+      expect(run(security.isAdmin(), security.authorize({ data: { role: security.roles.admin } })).nextCalled).to.equal(true)
+    })
+
+    it('rejects tokens with non-admin roles', () => {
+      for (const role of [security.roles.customer, security.roles.deluxe, security.roles.accounting]) {
+        expect(run(security.isAdmin(), security.authorize({ data: { role } }))).to.deep.equal({ nextCalled: false, statusCode: 403 })
+      }
+    })
+
+    it('rejects tokens without role', () => {
+      expect(run(security.isAdmin(), security.authorize()).statusCode).to.equal(403)
+    })
+  })
+
+  describe('isAdminOrSelf', () => {
+    const run = (token: string, id: string) => {
+      const req: any = { headers: { authorization: `Bearer ${token}` }, cookies: {}, params: { id } }
+      const res: any = { status: (code: number) => { res.statusCode = code; return res }, json: () => res }
+      let nextCalled = false
+      security.isAdminOrSelf()(req, res, () => { nextCalled = true })
+      return { nextCalled, statusCode: res.statusCode }
+    }
+
+    it('allows admins to access any user', () => {
+      expect(run(security.authorize({ data: { id: 1, role: security.roles.admin } }), '2').nextCalled).to.equal(true)
+    })
+
+    it('allows users to access their own record', () => {
+      expect(run(security.authorize({ data: { id: 2, role: security.roles.customer } }), '2').nextCalled).to.equal(true)
+    })
+
+    it('rejects users accessing another user', () => {
+      expect(run(security.authorize({ data: { id: 2, role: security.roles.customer } }), '1')).to.deep.equal({ nextCalled: false, statusCode: 403 })
+    })
+
+    it('rejects tokens without user id', () => {
+      expect(run(security.authorize(), '1').statusCode).to.equal(403)
+    })
+  })
 })
