@@ -27,7 +27,10 @@ describe('/#/privacy-security/data-export', () => {
       cy.visit('/#/privacy-security/data-export')
       cy.get('#formatControl').contains('JSON').click()
       cy.get('#submitButton').click()
-      cy.wait('@dataExport').its('response.statusCode').should('eq', 200)
+      cy.wait('@dataExport').then(({ response }) => {
+        expect(response?.statusCode).to.equal(200)
+        expect(JSON.parse(response?.body.userData).orders).to.have.length(0)
+      })
       cy.request({
         method: 'GET',
         url: '/api/Challenges/?name=GDPR Data Theft',
