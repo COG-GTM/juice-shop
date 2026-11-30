@@ -34,6 +34,8 @@ export function addBasketItem () {
     const user = security.authenticatedUsers.from(req)
     if (productIds.length > 1 || basketIds.length > 1 || quantities.length > 1) {
       res.status(400).json({ error: 'Duplicate keys are not allowed' })
+    } else if (['ProductId', 'BasketId', 'quantity'].some(key => typeof req.body[key] === 'object' && req.body[key] !== null)) {
+      res.status(400).json({ error: 'ProductId, BasketId and quantity must be single values' })
     } else if (!isOwnBasket(user, basketIds[0])) {
       res.status(401).send('{\'error\' : \'Invalid BasketId\'}')
     } else {
