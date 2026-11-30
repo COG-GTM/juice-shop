@@ -26,7 +26,11 @@ const loadSigningKeys = () => {
       privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
       publicKeyEncoding: { type: 'pkcs1', format: 'pem' }
     }).privateKey
-  const publicKey = crypto.createPublicKey(crypto.createPrivateKey(privateKey)).export({ type: 'pkcs1', format: 'pem' }).toString()
+  const keyObject = crypto.createPrivateKey(privateKey)
+  if (keyObject.asymmetricKeyType !== 'rsa' || (keyObject.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) {
+    throw new Error('JWT_PRIVATE_KEY must be an RSA private key of at least 2048 bits')
+  }
+  const publicKey = crypto.createPublicKey(keyObject).export({ type: 'pkcs1', format: 'pem' }).toString()
   return { privateKey, publicKey }
 }
 

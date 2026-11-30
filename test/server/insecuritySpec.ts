@@ -258,6 +258,11 @@ describe('insecurity', () => {
       expect(fresh.verify(fresh.authorize({ data: { email: 'admin@juice-sh.op' } }))).to.equal(true)
     })
 
+    it('rejects RSA keys smaller than 2048 bits', () => {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 })
+      expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString() })).to.throw('at least 2048 bits')
+    })
+
     it('rejects a public key at startup', () => {
       const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
       expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: publicKey.export({ type: 'pkcs1', format: 'pem' }).toString() })).to.throw()
