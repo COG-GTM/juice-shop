@@ -36,6 +36,10 @@ void describe('/rest/user/change-password', () => {
       .set({ Authorization: 'Bearer ' + token })
 
     assert.equal(res.status, 200)
+    assert.equal(res.body.user.email, 'kuni@be.rt')
+    for (const secret of ['password', 'totpSecret', 'deluxeToken']) {
+      assert.equal(secret in res.body.user, false)
+    }
   })
 
   void it('GET password change with passing wrong current password', async () => {
@@ -116,6 +120,9 @@ void describe('/rest/user/reset-password', () => {
       })
 
     assert.equal(res.status, 200)
+    for (const secret of ['password', 'totpSecret', 'deluxeToken']) {
+      assert.equal(secret in res.body.user, false)
+    }
   })
 
   void it('POST password reset for Bender with correct answer to his security question', async () => {
