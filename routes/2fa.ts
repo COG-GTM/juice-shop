@@ -82,7 +82,11 @@ async function findUserByPassword (req: Request, password: unknown) {
  */
 export async function status (req: Request, res: Response) {
   try {
-    const user = await findLoggedInUser(req)
+    const data = security.authenticatedUsers.from(req)
+    if (!data) {
+      throw new Error('You need to be logged in to see this')
+    }
+    const { data: user } = data
 
     if (user.totpSecret === '') {
       const secret = generateSecret()

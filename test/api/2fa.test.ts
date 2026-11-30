@@ -280,6 +280,38 @@ void describe('/rest/2fa/setup', () => {
   })
 })
 
+void describe('/rest/2fa/setup from a session with outdated 2fa state', () => {
+  void it('POST should fail if 2fa was enabled from another session', async () => {
+    const email = 'fooooosetupstale@bar.com'
+    const password = '123456'
+    const firstSecret = 'KDR5FXSOLNV6A5UAQYCKROSJZF7SVML7'
+    const secondSecret = 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH'
+
+    await register(app, { email, password })
+    const { token: staleToken } = await login(app, { email, password })
+    const { token: activeToken } = await login(app, { email, password })
+
+    const setupFor = async (token: string, secret: string) => await request(app)
+      .post('/rest/2fa/setup')
+      .set({
+        Authorization: 'Bearer ' + token,
+        'content-type': 'application/json'
+      })
+      .send({
+        password,
+        setupToken: security.authorize({
+          secret,
+          type: 'totp_setup_secret'
+        }),
+        initialToken: generateSync({ secret })
+      })
+
+    assert.equal((await setupFor(activeToken, firstSecret)).status, 200)
+    assert.equal((await setupFor(staleToken, secondSecret)).status, 401)
+    assert.equal(await storedTotpSecret(email), firstSecret)
+  })
+})
+
 void describe('/rest/2fa/disable', () => {
   void it('POST should be able to disable 2fa for account with 2fa enabled', async () => {
     const email = 'fooooodisable1@bar.com'
@@ -358,6 +390,16 @@ void describe('/rest/2fa/disable', () => {
       .send({ password })
     assert.equal(disableRes.status, 401)
     assert.equal(await storedTotpSecret(email), totpSecret)
+
+    const retryRes = await request(app)
+      .post('/rest/2fa/disable')
+      .set({
+        Authorization: 'Bearer ' + token,
+        'content-type': 'application/json'
+      })
+      .send({ password: newPassword })
+    assert.equal(retryRes.status, 200)
+    assert.equal(await storedTotpSecret(email), '')
   })
 })
 
