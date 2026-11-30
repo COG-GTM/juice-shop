@@ -62,7 +62,7 @@ const publicAddressLookup = (hostname: string, options: dns.LookupOptions, callb
   })
 }
 
-export async function fetchPublicImage (imageUrl: string, redirectsLeft = MAX_REDIRECTS): Promise<Buffer> {
+export async function fetchPublicImage (imageUrl: string, redirectsLeft = MAX_REDIRECTS, deadline = Date.now() + FETCH_TIMEOUT_MS): Promise<Buffer> {
   const url = new URL(imageUrl)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(`Blocked request with unsupported protocol ${url.protocol}`)
@@ -71,27 +71,40 @@ export async function fetchPublicImage (imageUrl: string, redirectsLeft = MAX_RE
   if (net.isIP(host) !== 0 && !isPublicAddress(host)) {
     throw new Error(`Blocked request to non-public address ${host}`)
   }
+  const timeLeft = deadline - Date.now()
+  if (timeLeft <= 0) {
+    throw new Error('image request timed out')
+  }
 
   return await new Promise<Buffer>((resolve, reject) => {
+    let responded = false
     const client = url.protocol === 'https:' ? https : http
     const request = client.get(url, { lookup: publicAddressLookup, headers: { Accept: 'image/*' } }, (response) => {
+      responded = true
       const status = response.statusCode ?? 0
       if (status >= 300 && status < 400 && response.headers.location) {
-        response.resume()
+        response.destroy()
         if (redirectsLeft <= 0) {
           reject(new Error('Too many redirects'))
           return
         }
-        fetchPublicImage(new URL(response.headers.location, url).href, redirectsLeft - 1).then(resolve, reject)
+        let location: string
+        try {
+          location = new URL(response.headers.location, url).href
+        } catch (error) {
+          reject(error)
+          return
+        }
+        fetchPublicImage(location, redirectsLeft - 1, deadline).then(resolve, reject)
         return
       }
       if (status < 200 || status >= 300) {
-        response.resume()
+        response.destroy()
         reject(new Error(`url returned status code ${status}`))
         return
       }
       if (!/^image\//i.test(response.headers['content-type'] ?? '')) {
-        response.resume()
+        response.destroy()
         reject(new Error('url did not return an image content type'))
         return
       }
@@ -113,9 +126,18 @@ export async function fetchPublicImage (imageUrl: string, redirectsLeft = MAX_RE
       })
       response.on('end', () => { resolve(Buffer.concat(chunks)) })
       response.on('error', reject)
+      response.on('close', () => { reject(new Error('image response closed before completion')) })
     })
-    const timer = setTimeout(() => { request.destroy(new Error('image request timed out')) }, FETCH_TIMEOUT_MS)
-    request.on('close', () => { clearTimeout(timer) })
+    const timer = setTimeout(() => { request.destroy(new Error('image request timed out')) }, timeLeft)
+    request.on('upgrade', (response, socket) => {
+      responded = true
+      socket.destroy()
+      reject(new Error('url attempted a protocol upgrade'))
+    })
+    request.on('close', () => {
+      clearTimeout(timer)
+      if (!responded) reject(new Error('image request closed without a response'))
+    })
     request.on('error', reject)
   })
 }
