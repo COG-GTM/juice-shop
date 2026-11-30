@@ -181,6 +181,11 @@ void describe('/api/Addresss/:id', () => {
   })
 
   void it('PUT update address of another user is rejected', async () => {
+    const before = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(authHeader)
+    assert.equal(before.status, 200)
+
     const res = await request(app)
       .put('/api/Addresss/' + addressId)
       .set(otherUserAuthHeader)
@@ -193,7 +198,7 @@ void describe('/api/Addresss/:id', () => {
       .get('/api/Addresss/' + addressId)
       .set(authHeader)
     assert.equal(ownerRes.status, 200)
-    assert.equal(ownerRes.body.data.fullName, 'Jimy')
+    assert.deepEqual(ownerRes.body.data, before.body.data)
 
     const otherUserRes = await request(app)
       .get('/api/Addresss/' + addressId)
