@@ -7,6 +7,7 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
+import config from 'config'
 import { createTestApp } from './helpers/setup'
 import * as utils from '../../lib/utils'
 
@@ -39,9 +40,8 @@ void describe('/rest/admin/application-configuration', () => {
     assert.ok(res.body.config !== null)
     assert.equal(typeof res.body.config.application.name, 'string')
     assert.equal(typeof res.body.config.hackingInstructor.isEnabled, 'boolean')
-    assert.ok(Array.isArray(res.body.config.application.googleOauth.authorizedRedirects))
-    assert.ok('url' in res.body.config.ctf.systemWideNotifications)
-    assert.ok('pollFrequencySeconds' in res.body.config.ctf.systemWideNotifications)
+    assert.deepEqual(res.body.config.application.googleOauth.authorizedRedirects, config.get('application.googleOauth.authorizedRedirects'))
+    assert.deepEqual(res.body.config.ctf.systemWideNotifications, config.get('ctf.systemWideNotifications'))
   })
 
   void it('GET application configuration does not expose internal or secret-bearing settings', async () => {
