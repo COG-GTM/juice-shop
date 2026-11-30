@@ -37,5 +37,22 @@ void describe('/rest/admin/application-configuration', () => {
     assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.equal(typeof res.body.config, 'object')
     assert.ok(res.body.config !== null)
+    assert.equal(typeof res.body.config.application.name, 'string')
+    assert.equal(typeof res.body.config.hackingInstructor.isEnabled, 'boolean')
+  })
+
+  void it('GET application configuration does not expose internal or secret-bearing settings', async () => {
+    const res = await request(app)
+      .get('/rest/admin/application-configuration')
+
+    assert.equal(res.status, 200)
+    const { config } = res.body
+    assert.equal(config.server, undefined)
+    assert.equal(config.memories, undefined)
+    assert.equal(config.products, undefined)
+    assert.equal(config.ctf.countryMapping, undefined)
+    assert.equal(config.application.chatBot.llmApiUrl, undefined)
+    assert.equal(config.application.chatBot.model, undefined)
+    assert.ok(!JSON.stringify(config).includes('geoStalking'))
   })
 })
