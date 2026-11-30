@@ -278,27 +278,57 @@ void describe('/api/Feedbacks/:id', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('DELETE existing feedback', async () => {
-    const captchaRes = await request(app)
-      .get('/rest/captcha')
-    assert.equal(captchaRes.status, 200)
-    assert.ok(captchaRes.headers['content-type']?.includes('application/json'))
-
-    const createRes = await request(app)
-      .post('/api/Feedbacks')
-      .set(jsonHeader)
-      .send({
-        comment: 'I will be gone soon!',
-        rating: 1,
-        captchaId: captchaRes.body.captchaId,
-        captcha: captchaRes.body.answer
-      })
-    assert.equal(createRes.status, 201)
-    assert.equal(typeof createRes.body.data.id, 'number')
-
+  void it('DELETE feedback of another user is forbidden', async () => {
     const res = await request(app)
-      .delete('/api/Feedbacks/' + createRes.body.data.id)
+      .delete('/api/Feedbacks/' + await createFeedback())
+      .set(await loginHeader('jim@juice-sh.op', 'ncc-1701'))
+    assert.equal(res.status, 403)
+  })
+
+  void it('DELETE feedback without known session is unauthorized', async () => {
+    const res = await request(app)
+      .delete('/api/Feedbacks/' + await createFeedback())
       .set(authHeader)
+    assert.equal(res.status, 401)
+  })
+
+  void it('DELETE own feedback', async () => {
+    const jimHeader = await loginHeader('jim@juice-sh.op', 'ncc-1701')
+    const res = await request(app)
+      .delete('/api/Feedbacks/' + await createFeedback(2))
+      .set(jimHeader)
+    assert.equal(res.status, 200)
+  })
+
+  void it('DELETE existing feedback as admin', async () => {
+    const res = await request(app)
+      .delete('/api/Feedbacks/' + await createFeedback())
+      .set(await loginHeader('admin@juice-sh.op', 'admin123'))
     assert.equal(res.status, 200)
   })
 })
+
+async function loginHeader (email: string, password: string) {
+  const { token } = await login(app, { email, password })
+  return { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+}
+
+async function createFeedback (UserId?: number) {
+  const captchaRes = await request(app)
+    .get('/rest/captcha')
+  assert.equal(captchaRes.status, 200)
+
+  const createRes = await request(app)
+    .post('/api/Feedbacks')
+    .set(jsonHeader)
+    .send({
+      comment: 'I will be gone soon!',
+      rating: 1,
+      UserId,
+      captchaId: captchaRes.body.captchaId,
+      captcha: captchaRes.body.answer
+    })
+  assert.equal(createRes.status, 201)
+  assert.equal(typeof createRes.body.data.id, 'number')
+  return createRes.body.data.id
+}
