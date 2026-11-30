@@ -32,6 +32,7 @@ void describe('/rest/track-order/:id', () => {
     for (const item of res.body.data) {
       assert.equal(typeof item.orderId, 'string')
       assert.equal(typeof item.email, 'string')
+      assert.equal(item.UserId, undefined)
       assert.equal(typeof item.totalPrice, 'number')
       assert.ok(Array.isArray(item.products))
       for (const product of item.products) {
