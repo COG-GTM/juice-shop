@@ -9,6 +9,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
 import config from 'config'
+import jwt from 'jsonwebtoken'
 import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
 
@@ -219,6 +220,8 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     const email = 'edmun@' + config.get<string>('application.domain')
     await register(app, { email, password: 'edmun123' })
     const { token: lookAlikeToken } = await login(app, { email, password: 'edmun123' })
+    const adminId = (jwt.decode(adminToken) as { data: { id: number } }).data.id
+    const forgedToken = jwt.sign({ data: { id: adminId } }, 'not-the-signing-key')
 
     const toolResults: string[] = []
     onLlmRequest = (_req, body, res) => {
@@ -231,7 +234,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       }
     }
 
-    for (const token of [lookAlikeToken, adminToken]) {
+    for (const token of [lookAlikeToken, adminToken, forgedToken, 'malformed']) {
       const res = await request(app)
         .post('/rest/chat')
         .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
@@ -239,10 +242,12 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       assert.equal(res.status, 200)
     }
 
-    assert.equal(toolResults.length, 2)
+    assert.equal(toolResults.length, 4)
     assert.ok(toolResults[0].includes('Order does not belong to the current customer'))
     assert.ok(toolResults[1].includes(orderId))
     assert.ok(!toolResults[1].includes('does not belong'))
+    assert.ok(toolResults[2].includes('Customer not authenticated'))
+    assert.ok(toolResults[3].includes('Customer not authenticated'))
   })
 
   void it('POST handles LLM API error gracefully', { timeout: 15000 }, async () => {
