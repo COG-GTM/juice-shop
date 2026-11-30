@@ -85,6 +85,26 @@ export async function status (req: Request, res: Response) {
   }
 }
 
+async function findUserByPassword (req: Request, password: unknown) {
+  const token = utils.jwtFrom(req)
+  const decoded = security.verify(token) && security.decode(token)
+  const userId = decoded?.data?.id
+  if (userId == null || security.authenticatedUsers.get(token) == null) {
+    throw new Error('Need to login before changing 2FA settings')
+  }
+
+  const userModel = await UserModel.findByPk(userId)
+  if (userModel == null) {
+    throw new Error('No such user found!')
+  }
+
+  if (typeof password !== 'string' || userModel.password !== security.hash(password)) {
+    throw new Error('Password doesnt match stored password')
+  }
+
+  return userModel
+}
+
 /**
  * Sets Up 2FA for a User
  * Requires 3 params:
@@ -96,19 +116,11 @@ export async function status (req: Request, res: Response) {
  */
 export async function setup (req: Request, res: Response) {
   try {
-    const data = security.authenticatedUsers.from(req)
-    if (!data) {
-      throw new Error('Need to login before setting up 2FA')
-    }
-    const { data: user } = data
-
     const { password, setupToken, initialToken } = req.body
 
-    if (user.password !== security.hash(password)) {
-      throw new Error('Password doesnt match stored password')
-    }
+    const userModel = await findUserByPassword(req, password)
 
-    if (user.totpSecret !== '') {
+    if (userModel.totpSecret !== '') {
       throw new Error('User has 2fa already setup')
     }
 
@@ -118,12 +130,6 @@ export async function setup (req: Request, res: Response) {
     }
     if (!verifySync({ secret, token: initialToken, epochTolerance: 30 }).valid) {
       throw new Error('Initial token doesnt match the secret from the setupToken')
-    }
-
-    // Update db model and cached object
-    const userModel = await UserModel.findByPk(user.id)
-    if (userModel == null) {
-      throw new Error('No such user found!')
     }
 
     userModel.totpSecret = secret
@@ -141,23 +147,9 @@ export async function setup (req: Request, res: Response) {
  */
 export async function disable (req: Request, res: Response) {
   try {
-    const data = security.authenticatedUsers.from(req)
-    if (!data) {
-      throw new Error('Need to login before setting up 2FA')
-    }
-    const { data: user } = data
-
     const { password } = req.body
 
-    if (user.password !== security.hash(password)) {
-      throw new Error('Password doesnt match stored password')
-    }
-
-    // Update db model and cached object
-    const userModel = await UserModel.findByPk(user.id)
-    if (userModel == null) {
-      throw new Error('No such user found!')
-    }
+    const userModel = await findUserByPassword(req, password)
 
     userModel.totpSecret = ''
     await userModel.save()

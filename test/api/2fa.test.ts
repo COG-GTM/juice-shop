@@ -328,4 +328,101 @@ void describe('/rest/2fa/disable', () => {
     assert.equal(statusRes2.status, 200)
     assert.equal(statusRes2.body.setup, true)
   })
+
+  void it('POST should not accept the password of an outdated session after a password change', async () => {
+    const email = 'fooooodisable3@bar.com'
+    const password = '123456'
+    const newPassword = '654321'
+    const totpSecret = 'KDR5FXSOLNV6A5UAQYCKROSJZF7SVML7'
+
+    await register(app, { email, password, totpSecret })
+    const { token } = await login(app, { email, password, totpSecret })
+
+    const changeRes = await request(app)
+      .get(`/rest/user/change-password?current=${password}&new=${newPassword}&repeat=${newPassword}`)
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(changeRes.status, 200)
+
+    const disableRes = await request(app)
+      .post('/rest/2fa/disable')
+      .set({
+        Authorization: 'Bearer ' + token,
+        'content-type': 'application/json'
+      })
+      .send({ password })
+    assert.equal(disableRes.status, 401)
+
+    const statusRes = await getStatus(token)
+    assert.equal(statusRes.body.setup, true)
+  })
+})
+
+void describe('2fa settings with tampered session claims', () => {
+  async function forgedTokenFor (victimEmail: string, victimPassword: string, victimTotpSecret: string | undefined, attackerPassword: string) {
+    const { token: victimToken } = await login(app, { email: victimEmail, password: victimPassword, totpSecret: victimTotpSecret })
+    const whoamiRes = await request(app)
+      .get('/rest/user/whoami')
+      .set({ Cookie: 'token=' + victimToken })
+    const victimId = whoamiRes.body.user.id
+    assert.equal(typeof victimId, 'number')
+
+    const forgedToken = security.authorize({
+      data: { id: victimId, email: victimEmail, password: security.hash(attackerPassword), totpSecret: '', role: 'customer' }
+    })
+    const cacheRes = await request(app)
+      .get('/rest/user/whoami')
+      .set({ Cookie: 'token=' + forgedToken })
+    assert.equal(cacheRes.body.user.id, victimId)
+
+    return { victimToken, forgedToken }
+  }
+
+  void it('POST /rest/2fa/disable should not trust the password hash from token claims', async () => {
+    const email = 'fooooodisable4@bar.com'
+    const password = '123456'
+    const totpSecret = 'KDR5FXSOLNV6A5UAQYCKROSJZF7SVML7'
+    await register(app, { email, password, totpSecret })
+
+    const { victimToken, forgedToken } = await forgedTokenFor(email, password, totpSecret, 'attacker')
+
+    const disableRes = await request(app)
+      .post('/rest/2fa/disable')
+      .set({
+        Authorization: 'Bearer ' + forgedToken,
+        'content-type': 'application/json'
+      })
+      .send({ password: 'attacker' })
+    assert.equal(disableRes.status, 401)
+
+    const statusRes = await getStatus(victimToken)
+    assert.equal(statusRes.body.setup, true)
+  })
+
+  void it('POST /rest/2fa/setup should not trust the password hash from token claims', async () => {
+    const email = 'fooooosetup-forged@bar.com'
+    const password = '123456'
+    const attackerSecret = 'ASFAKEQWSLDKFJLSDKJFFAKE7SVML7XX'
+    await register(app, { email, password })
+
+    const { victimToken, forgedToken } = await forgedTokenFor(email, password, undefined, 'attacker')
+
+    const setupRes = await request(app)
+      .post('/rest/2fa/setup')
+      .set({
+        Authorization: 'Bearer ' + forgedToken,
+        'content-type': 'application/json'
+      })
+      .send({
+        password: 'attacker',
+        setupToken: security.authorize({
+          secret: attackerSecret,
+          type: 'totp_setup_secret'
+        }),
+        initialToken: generateSync({ secret: attackerSecret })
+      })
+    assert.equal(setupRes.status, 401)
+
+    const statusRes = await getStatus(victimToken)
+    assert.equal(statusRes.body.setup, false)
+  })
 })
