@@ -6,10 +6,30 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
+import crypto from 'node:crypto'
+import jws from 'jws'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
 const expect = chai.expect
+
+const loadInsecurityWithEnv = (env: Record<string, string>): typeof security => {
+  const modulePath = require.resolve('../../lib/insecurity')
+  const cached = require.cache[modulePath]
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  Object.assign(process.env, env)
+  delete require.cache[modulePath]
+  try {
+    return require('../../lib/insecurity')
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    require.cache[modulePath] = cached
+  }
+}
 
 describe('insecurity', () => {
   describe('cutOffPoisonNullByte', () => {
@@ -201,6 +221,62 @@ describe('insecurity', () => {
       expect(security.hmac('admin123')).to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
       expect(security.hmac('password')).to.equal('da28fc4354f4a458508a461fbae364720c4249c27f10fccf68317fc4bf6531ed')
       expect(security.hmac('')).to.equal('f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')
+    })
+  })
+
+  describe('authorize', () => {
+    it('signs tokens that verify against the exported public key', () => {
+      const token = security.authorize({ data: { email: 'admin@juice-sh.op' } })
+      expect(security.verify(token)).to.equal(true)
+    })
+
+    it('rejects tokens signed with any other private key', () => {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const token = jws.sign({ header: { alg: 'RS256', typ: 'JWT' }, payload: { data: { email: 'admin@juice-sh.op' } }, secret: privateKey.export({ type: 'pkcs1', format: 'pem' }) })
+      expect(security.verify(token)).to.equal(false)
+    })
+  })
+
+  describe('deluxeToken', () => {
+    it('is not derived from the JWT signing key or public key', () => {
+      const email = 'admin@juice-sh.op'
+      expect(security.deluxeToken(email)).to.not.equal(crypto.createHmac('sha256', security.publicKey).update(email + security.roles.deluxe).digest('hex'))
+      expect(security.deluxeToken(email)).to.equal(security.deluxeToken(email))
+    })
+
+    it('is keyed with DELUXE_TOKEN_SECRET when configured', () => {
+      const email = 'admin@juice-sh.op'
+      const fresh = loadInsecurityWithEnv({ DELUXE_TOKEN_SECRET: 'configured-deluxe-secret' })
+      expect(fresh.deluxeToken(email)).to.equal(crypto.createHmac('sha256', 'configured-deluxe-secret').update(email + fresh.roles.deluxe).digest('hex'))
+    })
+  })
+
+  describe('JWT_PRIVATE_KEY', () => {
+    it('signs with the configured private key', () => {
+      const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const fresh = loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString().replace(/\n/g, '\\n') })
+      expect(fresh.publicKey).to.equal(publicKey.export({ type: 'pkcs1', format: 'pem' }))
+      expect(fresh.verify(fresh.authorize({ data: { email: 'admin@juice-sh.op' } }))).to.equal(true)
+    })
+
+    it('rejects non-RSA keys', () => {
+      const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
+      expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() })).to.throw('RSA private key')
+    })
+
+    it('rejects RSA keys smaller than 2048 bits', () => {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const createPrivateKey = sinon.stub(crypto, 'createPrivateKey').returns({ asymmetricKeyType: 'rsa', asymmetricKeyDetails: { modulusLength: 1024 } } as unknown as crypto.KeyObject)
+      try {
+        expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString() })).to.throw('at least 2048 bits')
+      } finally {
+        createPrivateKey.restore()
+      }
+    })
+
+    it('rejects a public key at startup', () => {
+      const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: publicKey.export({ type: 'pkcs1', format: 'pem' }).toString() })).to.throw()
     })
   })
 })
