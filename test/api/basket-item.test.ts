@@ -174,12 +174,20 @@ void describe('/api/BasketItems/:id', () => {
     assert.equal(res.status, 404)
   })
 
-  void it('PUT update basket item of another user is forbidden', async () => {
+  void it('PUT update basket item of another user is not found', async () => {
     const res = await request(app)
       .put('/api/BasketItems/1')
       .set(authHeader)
       .send({ quantity: 1 })
-    assert.equal(res.status, 403)
+    assert.equal(res.status, 404)
+  })
+
+  void it('PUT update basket item of another user without quantity is not found', async () => {
+    const res = await request(app)
+      .put('/api/BasketItems/1')
+      .set(authHeader)
+      .send({})
+    assert.equal(res.status, 404)
   })
 
   void it('DELETE basket item of another user is not found', async () => {

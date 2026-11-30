@@ -67,7 +67,7 @@ export function quantityCheckBeforeBasketItemUpdate () {
       const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
       const user = security.authenticatedUsers.from(req)
       if (item != null && !isOwnBasket(user, item.BasketId)) {
-        res.status(403).json({ error: 'Invalid BasketItem' })
+        res.status(404).json({ status: 'error', message: 'Not Found' })
         return
       }
       delete req.body.BasketId
