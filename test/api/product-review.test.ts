@@ -102,10 +102,11 @@ void describe('/rest/products/reviews', () => {
     assert.equal(review.message, 'Lorem Ipsum')
   })
 
-  void it('PATCH single product review can be edited with a valid token not yet in the session cache', async () => {
+  void it('PATCH single product review can be edited with a valid bearer token not yet in the session cache', async () => {
     const res = await request(app)
       .patch('/rest/products/reviews')
-      .set({ Authorization: `Bearer ${security.authorize({ data: { email: 'admin@juice-sh.op' } })}`, 'content-type': 'application/json' })
+      .set({ Authorization: `Bearer ${security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' } })}`, 'content-type': 'application/json' })
+      .set('Cookie', `token=${security.authorize({ data: { id: 2, email: 'jim@juice-sh.op' } })}`)
       .send({
         id: reviewId,
         message: 'Lorem Ipsum'
