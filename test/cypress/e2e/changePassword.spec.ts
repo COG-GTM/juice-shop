@@ -19,7 +19,7 @@ describe('/#/privacy-security/change-password', () => {
   })
 
   describe('challenge "changePasswordBenderChallenge"', () => {
-    it('should be able to change password via XSS-powered attack on password change without passing current password', () => {
+    it('should not be able to change password via XSS-powered attack on password change without passing current password', () => {
       cy.login({
         email: 'bender',
         password: 'OhG0dPlease1nsertLiquor!'
@@ -27,11 +27,27 @@ describe('/#/privacy-security/change-password', () => {
       cy.visit(
         '/#/search?q=%3Ciframe%20src%3D%22javascript%3Axmlhttp%20%3D%20new%20XMLHttpRequest%28%29%3B%20xmlhttp.open%28%27GET%27%2C%20%27http%3A%2F%2Flocalhost%3A3000%2Frest%2Fuser%2Fchange-password%3Fnew%3DslurmCl4ssic%26amp%3Brepeat%3DslurmCl4ssic%27%29%3B%20xmlhttp.setRequestHeader%28%27Authorization%27%2C%60Bearer%3D%24%7BlocalStorage.getItem%28%27token%27%29%7D%60%29%3B%20xmlhttp.send%28%29%3B%22%3E'
       )
-      cy.wait(2000)
-      cy.login({ email: 'bender', password: 'slurmCl4ssic' })
-      cy.url().should('match', /\/search/)
-
-      cy.expectChallengeSolved({ challenge: "Change Bender's Password" })
+      cy.get('#searchValue iframe').should('not.exist')
+      cy.window().then(async () => {
+        const response = await fetch(`${Cypress.config('baseUrl')}/rest/user/change-password`, {
+          method: 'POST',
+          cache: 'no-cache',
+          headers: {
+            'Content-type': 'application/json',
+            Authorization: `Bearer ${localStorage.getItem('token')}`
+          },
+          body: JSON.stringify({ new: 'slurmCl4ssic', repeat: 'slurmCl4ssic' })
+        })
+        expect(response.status).to.equal(401)
+      })
+      cy.task<string>('GetFromConfig', 'application.domain').then((appDomain: string) => {
+        cy.request({
+          method: 'POST',
+          url: '/rest/user/login',
+          body: { email: 'bender@' + appDomain, password: 'slurmCl4ssic' },
+          failOnStatusCode: false
+        }).its('status').should('eq', 401)
+      })
     })
   })
 })
