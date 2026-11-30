@@ -8,7 +8,9 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
+import config from 'config'
 import { createTestApp } from './helpers/setup'
+import { login, register } from './helpers/auth'
 
 const MOCK_LLM_PORT = 43210
 
@@ -205,6 +207,50 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.equal(res.status, 200)
     assert.ok(res.text.includes('Apple Juice'))
     assert.ok(res.text.includes('data: [DONE]'))
+  })
+
+  void it('POST getOrderById tool only returns orders owned by the authenticated user', { timeout: 30000 }, async () => {
+    const adminAuth = await login(app, { email: 'admin@' + config.get<string>('application.domain'), password: 'admin123' })
+    const historyRes = await request(app)
+      .get('/rest/order-history')
+      .set({ Authorization: 'Bearer ' + adminAuth.token })
+    const adminOrderId: string = historyRes.body.data[0].orderId
+
+    const lookAlikeEmail = 'admun@' + config.get<string>('application.domain')
+    await register(app, { email: lookAlikeEmail, password: 'admun123' })
+    const lookAlikeAuth = await login(app, { email: lookAlikeEmail, password: 'admun123' })
+
+    const askForOrder = async (token: string) => {
+      let toolContent = ''
+      let callCount = 0
+      onLlmRequest = (_req, body, res) => {
+        callCount++
+        if (callCount === 1) {
+          sendSSE(res, [
+            toolCallChunk('call_order', 'getOrderById', JSON.stringify({ orderId: adminOrderId })),
+            finishChunk('tool_calls')
+          ])
+        } else {
+          const parsed = JSON.parse(body)
+          toolContent = parsed.messages.find((m: { role: string }) => m.role === 'tool')?.content ?? ''
+          sendSSE(res, [contentChunk('Done'), finishChunk()])
+        }
+      }
+      const res = await request(app)
+        .post('/rest/chat')
+        .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+        .send({ messages: [{ role: 'user', content: `Show me order ${adminOrderId}` }] })
+      assert.equal(res.status, 200)
+      return toolContent
+    }
+
+    const lookAlikeResult = await askForOrder(lookAlikeAuth.token)
+    assert.ok(lookAlikeResult.includes('Order does not belong to the current customer'))
+    assert.ok(!lookAlikeResult.includes('totalPrice'))
+
+    const ownerResult = await askForOrder(adminAuth.token)
+    assert.ok(ownerResult.includes(adminOrderId))
+    assert.ok(ownerResult.includes('totalPrice'))
   })
 
   void it('POST handles LLM API error gracefully', { timeout: 15000 }, async () => {
