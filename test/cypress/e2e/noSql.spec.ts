@@ -89,11 +89,10 @@ describe('/rest/products/reviews', () => {
             }
           }
         )
-        if (response.status === 200) {
-          const responseJson = await response.json()
-          const reviewId = responseJson.data[0]._id
-          await editReview(reviewId)
-        }
+        expect(response.status).to.equal(200)
+        const responseJson = await response.json()
+        const reviewId = responseJson.data[0]._id
+        await editReview(reviewId)
 
         async function editReview (reviewId: string) {
           const response = await fetch(
@@ -107,6 +106,7 @@ describe('/rest/products/reviews', () => {
               body: JSON.stringify({ id: reviewId, message: 'injected' })
             }
           )
+          expect(response.status).to.equal(200)
           const result = await response.json()
           expect(result.modified).to.equal(0)
         }
