@@ -13,6 +13,8 @@ import config from 'config'
 
 let app: Express
 const authHeader = { Authorization: `Bearer ${security.authorize()}`, 'content-type': 'application/json' }
+const base64url = (part: object) => Buffer.from(JSON.stringify(part)).toString('base64url')
+const unsignedTokenHeader = { Authorization: `Bearer ${base64url({ typ: 'JWT', alg: 'none' })}.${base64url({ data: { id: 1 } })}.`, 'content-type': 'application/json' }
 
 before(async () => {
   const result = await createTestApp()
@@ -52,6 +54,19 @@ void describe('/api/SecurityAnswers', () => {
       })
 
     assert.equal(res.status, 401)
+  })
+
+  void it('GET and POST security answers are forbidden with an unsigned token', async () => {
+    const getRes = await request(app)
+      .get('/api/SecurityAnswers')
+      .set(unsignedTokenHeader)
+    assert.equal(getRes.status, 401)
+
+    const postRes = await request(app)
+      .post('/api/SecurityAnswers')
+      .set(unsignedTokenHeader)
+      .send({ UserId: 1, SecurityQuestionId: 1, answer: 'Horst' })
+    assert.equal(postRes.status, 401)
   })
 
   void it('POST security answer cannot be set for an account without one to hijack its password reset', async () => {
@@ -108,6 +123,14 @@ void describe('/api/SecurityAnswers/:id', () => {
     const res = await request(app)
       .get('/api/SecurityAnswers/1')
       .set(authHeader)
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET existing security answer by id is forbidden with an unsigned token', async () => {
+    const res = await request(app)
+      .get('/api/SecurityAnswers/1')
+      .set(unsignedTokenHeader)
 
     assert.equal(res.status, 401)
   })
