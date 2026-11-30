@@ -102,7 +102,19 @@ void describe('/rest/products/reviews', () => {
     assert.equal(review.message, 'Lorem Ipsum')
   })
 
-  void it('PATCH single product review editing needs a token of a known user', async () => {
+  void it('PATCH single product review can be edited with a valid token not yet in the session cache', async () => {
+    const res = await request(app)
+      .patch('/rest/products/reviews')
+      .set({ Authorization: `Bearer ${security.authorize({ data: { email: 'admin@juice-sh.op' } })}`, 'content-type': 'application/json' })
+      .send({
+        id: reviewId,
+        message: 'Lorem Ipsum'
+      })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.modified, 1)
+  })
+
+  void it('PATCH single product review editing needs a token carrying a user email', async () => {
     const res = await request(app)
       .patch('/rest/products/reviews')
       .set({ Authorization: `Bearer ${security.authorize()}`, 'content-type': 'application/json' })
