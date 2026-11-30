@@ -37,6 +37,7 @@ void describe('/rest/user/change-password', () => {
       .send({ current: 'kunigunde', new: 'foo', repeat: 'foo' })
 
     assert.equal(res.status, 200)
+    assert.deepEqual(Object.keys(res.body.user).sort(), ['email', 'id'])
 
     const relogin = await login(app, { email: 'kuni@be.rt', password: 'foo' })
     assert.ok(relogin.token)
@@ -84,6 +85,16 @@ void describe('/rest/user/change-password', () => {
     assert.equal(res.status, 500)
     assert.ok(res.headers['content-type']?.includes('text/html'))
     assert.ok(res.text.includes('<h1>' + config.get<string>('application.name') + ' (Express'))
+    assert.ok(res.text.includes('Error: Blocked illegal activity'))
+  })
+
+  void it('POST password change with an inherited object property as token is blocked', async () => {
+    const res = await request(app)
+      .post('/rest/user/change-password')
+      .set({ Authorization: 'Bearer constructor', 'content-type': 'application/json' })
+      .send({ current: 'foo', new: 'foo', repeat: 'foo' })
+
+    assert.equal(res.status, 500)
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 

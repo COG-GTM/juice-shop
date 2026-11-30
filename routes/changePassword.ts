@@ -6,6 +6,15 @@
 import { type Request, type Response, type NextFunction } from 'express'
 import { UserModel } from '../models/user'
 import * as security from '../lib/insecurity'
+import * as utils from '../lib/utils'
+
+export function sessionUserFor (authorization?: string) {
+  const token = authorization ? utils.unquote(authorization.substr('Bearer='.length)) : undefined
+  if (!token || !Object.prototype.hasOwnProperty.call(security.authenticatedUsers.tokenMap, token) || !security.verify(token)) {
+    return undefined
+  }
+  return security.authenticatedUsers.tokenMap[token]
+}
 
 export function changePassword () {
   return async ({ body, headers, connection }: Request, res: Response, next: NextFunction) => {
@@ -21,14 +30,8 @@ export function changePassword () {
       return
     }
 
-    const token = headers.authorization ? headers.authorization.substr('Bearer='.length) : null
-    if (token === null) {
-      next(new Error('Blocked illegal activity by ' + connection.remoteAddress))
-      return
-    }
-
-    const loggedInUser = security.authenticatedUsers.get(token)
-    if (!loggedInUser) {
+    const loggedInUser = sessionUserFor(headers.authorization)
+    if (!loggedInUser?.data?.id) {
       next(new Error('Blocked illegal activity by ' + connection.remoteAddress))
       return
     }
@@ -46,7 +49,7 @@ export function changePassword () {
       }
 
       await user.update({ password: newPassword })
-      res.json({ user })
+      res.json({ user: { id: user.id, email: user.email } })
     } catch (error) {
       next(error)
     }

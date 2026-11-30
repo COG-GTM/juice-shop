@@ -94,7 +94,7 @@ import { resetPassword } from './routes/resetPassword'
 import { serveLogFiles } from './routes/logfileServer'
 import { servePublicFiles } from './routes/fileServer'
 import { addMemory, getMemories } from './routes/memory'
-import { changePassword } from './routes/changePassword'
+import { changePassword, sessionUserFor } from './routes/changePassword'
 import { countryMapping } from './routes/countryMapping'
 import { retrieveAppVersion } from './routes/appVersion'
 import { captchas, verifyCaptcha } from './routes/captcha'
@@ -594,7 +594,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   /* Custom Restful API */
   app.post('/rest/user/login', login())
   app.get('/rest/user/change-password', (req: Request, res: Response) => { res.set('Allow', 'POST').sendStatus(405) })
-  app.post('/rest/user/change-password', rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false, keyGenerator ({ headers, ip }: { headers: any, ip: any }) { const user = security.authenticatedUsers.get(headers.authorization?.substr('Bearer='.length)); return user ? `user-${user.data.id}` : ip } }), utils.asyncHandler(changePassword()))
+  app.post('/rest/user/change-password', rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false, keyGenerator ({ headers, ip }: { headers: any, ip: any }) { const id = sessionUserFor(headers.authorization)?.data?.id; return id ? `user-${id}` : `ip-${ip}` } }), utils.asyncHandler(changePassword()))
   app.post('/rest/user/reset-password', utils.asyncHandler(resetPassword()))
   app.get('/rest/user/security-question', utils.asyncHandler(securityQuestion()))
   app.get('/rest/user/whoami', security.updateAuthenticatedUsers(), utils.asyncHandler(retrieveLoggedInUser()))
