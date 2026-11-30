@@ -50,5 +50,17 @@ void describe('/profile', () => {
       .redirects(0)
 
     assert.equal(res.status, 302)
+
+    const { bid } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+    const updateRes = await request(app)
+      .post('/profile')
+      .set('Cookie', authHeader.Cookie)
+      .field('username', 'Localhorst')
+      .redirects(0)
+    const updatedToken = /token=([^;]+)/.exec(String(updateRes.headers['set-cookie']))?.[1]
+    const basketRes = await request(app)
+      .get(`/rest/basket/${bid}`)
+      .set({ Authorization: 'Bearer ' + updatedToken })
+    assert.equal(basketRes.status, 200)
   })
 })

@@ -121,7 +121,7 @@ void describe('/rest/basket/:id', () => {
   })
 
   void it('GET basket is forbidden for a token without an associated basket', async () => {
-    const user = { data: { id: 1, email: 'admin@juice-sh.op' } }
+    const user = { data: { id: 9999, email: 'nobody@juice-sh.op' } }
     const token = security.authorize(user)
     security.authenticatedUsers.put(token, user as any)
     const res = await request(app)
