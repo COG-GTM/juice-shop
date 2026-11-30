@@ -23,15 +23,33 @@ void describe('/api/Complaints', () => {
   void it('POST new complaint', async () => {
     const res = await request(app)
       .post('/api/Complaints')
-      .set(authHeader)
+      .set(await loginHeader('jim@juice-sh.op', 'ncc-1701'))
       .send({
         message: 'You have no clue what https://github.com/eslint/eslint-scope/issues/39 means, do you???'
       })
     assert.equal(res.status, 201)
+    assert.equal(res.body.data.UserId, 2)
     assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.equal(typeof res.body.data.id, 'number')
     assert.equal(typeof res.body.data.createdAt, 'string')
     assert.equal(typeof res.body.data.updatedAt, 'string')
+  })
+
+  void it('POST new complaint ignores client-supplied UserId', async () => {
+    const res = await request(app)
+      .post('/api/Complaints')
+      .set(await loginHeader('jim@juice-sh.op', 'ncc-1701'))
+      .send({ message: 'Filed in the name of Bender', UserId: 3 })
+    assert.equal(res.status, 201)
+    assert.equal(res.body.data.UserId, 2)
+  })
+
+  void it('POST new complaint without known session is unauthorized', async () => {
+    const res = await request(app)
+      .post('/api/Complaints')
+      .set(authHeader)
+      .send({ message: 'Who am I?' })
+    assert.equal(res.status, 401)
   })
 
   void it('GET all complaints is forbidden via public API', async () => {
@@ -47,12 +65,12 @@ void describe('/api/Complaints', () => {
     const jimComplaint = await request(app)
       .post('/api/Complaints')
       .set(jimHeader)
-      .send({ message: 'Complaint by Jim', UserId: 2 })
+      .send({ message: 'Complaint by Jim' })
     assert.equal(jimComplaint.status, 201)
     const benderComplaint = await request(app)
       .post('/api/Complaints')
       .set(benderHeader)
-      .send({ message: 'Complaint by Bender', UserId: 3 })
+      .send({ message: 'Complaint by Bender', UserId: 2 })
     assert.equal(benderComplaint.status, 201)
 
     const res = await request(app)
