@@ -258,9 +258,9 @@ describe('insecurity', () => {
       expect(fresh.verify(fresh.authorize({ data: { email: 'admin@juice-sh.op' } }))).to.equal(true)
     })
 
-    it('rejects RSA keys smaller than 2048 bits', () => {
-      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 })
-      expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString() })).to.throw('at least 2048 bits')
+    it('rejects non-RSA keys', () => {
+      const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
+      expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() })).to.throw('RSA private key')
     })
 
     it('rejects a public key at startup', () => {
