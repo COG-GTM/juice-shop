@@ -12,6 +12,7 @@ import { login } from './helpers/auth'
 
 let app: Express
 let authHeader: { Authorization: string, 'content-type': string }
+let otherUserAuthHeader: { Authorization: string, 'content-type': string }
 let addressId: string
 
 before(
@@ -25,6 +26,15 @@ before(
     })
     authHeader = {
       Authorization: 'Bearer ' + token,
+      'content-type': 'application/json'
+    }
+
+    const { token: otherUserToken } = await login(app, {
+      email: 'amy@juice-sh.op',
+      password: 'K1f.....................'
+    })
+    otherUserAuthHeader = {
+      Authorization: 'Bearer ' + otherUserToken,
       'content-type': 'application/json'
     }
   },
@@ -168,6 +178,43 @@ void describe('/api/Addresss/:id', () => {
       .set(authHeader)
       .send({ zipCode: 'NX 10111111' })
     assert.equal(res.status, 400)
+  })
+
+  void it('PUT update address of another user is rejected', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set(otherUserAuthHeader)
+      .send({ fullName: 'Amy' })
+    assert.equal(res.status, 400)
+    assert.equal(res.body.status, 'error')
+    assert.equal(res.body.data, 'Malicious activity detected.')
+
+    const ownerRes = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(authHeader)
+    assert.equal(ownerRes.status, 200)
+    assert.equal(ownerRes.body.data.fullName, 'Jimy')
+
+    const otherUserRes = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(otherUserAuthHeader)
+    assert.equal(otherUserRes.status, 400)
+  })
+
+  void it('PUT update address cannot change its id or owner', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set(authHeader)
+      .send({ id: 1, UserId: 11, city: 'Boston' })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.id, addressId)
+    assert.equal(res.body.data.city, 'Boston')
+    assert.notEqual(res.body.data.UserId, 11)
+
+    const otherUserRes = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(otherUserAuthHeader)
+    assert.equal(otherUserRes.status, 400)
   })
 
   void it('DELETE address by id', async () => {
