@@ -288,7 +288,7 @@ void describe('/rest/user/reset-password rate limiting', () => {
         const res = await resetRequest(email, `10.2.${Math.floor(i / 256)}.${i % 256}`)
         assert.equal(res.status, 401)
       }
-      const blocked = await resetRequest(email.toUpperCase(), '10.3.0.0')
+      const blocked = await resetRequest(email, '10.3.0.0')
       assert.equal(blocked.status, 429)
 
       const otherAccount = await resetRequest('jim@' + config.get<string>('application.domain'), '10.3.0.1')

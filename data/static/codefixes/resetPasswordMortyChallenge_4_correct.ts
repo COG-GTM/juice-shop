@@ -8,5 +8,5 @@
     windowMs: 5 * 60 * 1000,
     max: 100,
     legacyHeaders: false,
-    keyGenerator ({ body }) { return typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '' }
+    keyGenerator ({ body }) { return typeof body?.email === 'string' ? crypto.createHash('sha256').update(body.email).digest('hex') : '' }
   }))

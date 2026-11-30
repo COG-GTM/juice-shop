@@ -2,6 +2,7 @@
  * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
  * SPDX-License-Identifier: MIT
  */
+import crypto from 'node:crypto'
 import i18n from 'i18n'
 import cors from 'cors'
 import fs from 'node:fs'
@@ -348,7 +349,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     windowMs: 5 * 60 * 1000,
     max: 100,
     legacyHeaders: false,
-    keyGenerator ({ body }: { body: any }) { return typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '' }
+    keyGenerator ({ body }: { body: any }) { return typeof body?.email === 'string' ? crypto.createHash('sha256').update(body.email).digest('hex') : '' }
   }))
   // vuln-code-snippet end resetPasswordMortyChallenge
 
