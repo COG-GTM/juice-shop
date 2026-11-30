@@ -2,6 +2,7 @@
  * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
  * SPDX-License-Identifier: MIT
  */
+import crypto from 'node:crypto'
 import i18n from 'i18n'
 import cors from 'cors'
 import fs from 'node:fs'
@@ -339,11 +340,16 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   // vuln-code-snippet start resetPasswordMortyChallenge
   /* Rate limiting */
-  app.enable('trust proxy')
+  app.set('trust proxy', config.get<number>('server.trustedProxyHops'))
   app.use('/rest/user/reset-password', rateLimit({
     windowMs: 5 * 60 * 1000,
     max: 100,
-    keyGenerator ({ headers, ip }: { headers: any, ip: any }) { return headers['X-Forwarded-For'] ?? ip } // vuln-code-snippet vuln-line resetPasswordMortyChallenge
+    keyGenerator ({ ip }: { ip: any }) { return ip } // vuln-code-snippet vuln-line resetPasswordMortyChallenge
+  }), rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 100,
+    legacyHeaders: false,
+    keyGenerator ({ body }: { body: any }) { return typeof body?.email === 'string' ? crypto.createHash('sha256').update(body.email).digest('hex') : '' }
   }))
   // vuln-code-snippet end resetPasswordMortyChallenge
 

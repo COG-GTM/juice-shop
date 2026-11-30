@@ -1136,27 +1136,52 @@
 	},
 	"resetPasswordMortyChallenge_1.ts": {
 		"added": [
-			2
+			2,
+			7,
+			8,
+			9,
+			10,
+			11
 		],
 		"removed": []
 	},
 	"resetPasswordMortyChallenge_2.ts": {
-		"added": [],
-		"removed": []
+		"added": [
+			2,
+			7,
+			8,
+			9,
+			10,
+			11
+		],
+		"removed": [
+			2
+		]
 	},
 	"resetPasswordMortyChallenge_3.ts": {
 		"added": [
+			2,
 			4,
-			5
+			5,
+			7,
+			8,
+			9,
+			10,
+			11
 		],
 		"removed": [
+			2,
 			4,
 			5
 		]
 	},
 	"resetPasswordMortyChallenge_4_correct.ts": {
-		"added": [],
-		"removed": []
+		"added": [
+			11
+		],
+		"removed": [
+			11
+		]
 	},
 	"resetPasswordUvoginChallenge_1.yml": {
 		"added": [],

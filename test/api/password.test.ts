@@ -244,6 +244,21 @@ void describe('/rest/user/reset-password', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
+  void it('POST password reset with a non-string email address is blocked', async () => {
+    const res = await request(app)
+      .post('/rest/user/reset-password')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: ['jim@' + config.get<string>('application.domain')],
+        answer: 'Samuel',
+        new: 'abcdef',
+        repeat: 'abcdef'
+      })
+
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('Error: Blocked illegal activity'))
+  })
+
   void it('POST password reset with no answer to the security question throws a 412 error', async () => {
     const res = await request(app)
       .post('/rest/user/reset-password')
@@ -258,5 +273,43 @@ void describe('/rest/user/reset-password', () => {
     assert.ok(res.headers['content-type']?.includes('text/html'))
     assert.ok(res.text.includes('<h1>' + config.get<string>('application.name') + ' (Express'))
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
+  })
+})
+
+void describe('/rest/user/reset-password rate limiting', () => {
+  const resetRequest = (email: unknown, forwardedFor: string) => request(app)
+    .post('/rest/user/reset-password')
+    .set({ 'content-type': 'application/json', 'X-Forwarded-For': forwardedFor })
+    .send({ email, answer: 'guess', new: 'abcdef', repeat: 'abcdef' })
+
+  void it('POST password reset is rate limited per client IP regardless of spoofed X-Forwarded-For headers', async () => {
+    const first = await resetRequest('ratelimit-ip-0@juice-sh.op', '10.0.0.0')
+    assert.notEqual(first.status, 429)
+    const remaining = Number(first.headers['x-ratelimit-remaining'])
+    assert.ok(remaining > 0)
+    for (let i = 1; i <= remaining; i++) {
+      const res = await resetRequest(`ratelimit-ip-${i}@juice-sh.op`, `10.0.${Math.floor(i / 256)}.${i % 256}`)
+      assert.notEqual(res.status, 429)
+    }
+    const blocked = await resetRequest('ratelimit-ip-last@juice-sh.op', '10.1.0.0')
+    assert.equal(blocked.status, 429)
+  })
+
+  void it('POST password reset is rate limited per target account across client IPs', async () => {
+    app.set('trust proxy', true)
+    try {
+      const email = 'ratelimit-account@' + config.get<string>('application.domain')
+      for (let i = 0; i < 100; i++) {
+        const res = await resetRequest(email, `10.2.${Math.floor(i / 256)}.${i % 256}`)
+        assert.equal(res.status, 401)
+      }
+      const blocked = await resetRequest(email, '10.3.0.0')
+      assert.equal(blocked.status, 429)
+
+      const otherAccount = await resetRequest('jim@' + config.get<string>('application.domain'), '10.3.0.1')
+      assert.equal(otherAccount.status, 401)
+    } finally {
+      app.set('trust proxy', 0)
+    }
   })
 })
