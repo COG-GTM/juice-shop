@@ -728,10 +728,17 @@
 	},
 	"forgedReviewChallenge_1.ts": {
 		"added": [
-			6
+			9,
+			10,
+			11,
+			12,
+			13,
+			16
 		],
 		"removed": [
-			6
+			11,
+			12,
+			13
 		]
 	},
 	"forgedReviewChallenge_2_correct.ts": {
@@ -740,11 +747,14 @@
 	},
 	"forgedReviewChallenge_3.ts": {
 		"added": [
-			6,
-			7
+			9,
+			10,
+			11,
+			12,
+			13
 		],
 		"removed": [
-			6
+			11
 		]
 	},
 	"localXssChallenge_1.ts": {
@@ -854,35 +864,27 @@
 	},
 	"noSqlReviewsChallenge_1.ts": {
 		"added": [
-			6
+			9
 		],
 		"removed": [
-			4,
-			6,
-			8,
-			9,
-			6
+			9
 		]
 	},
 	"noSqlReviewsChallenge_2.ts": {
 		"added": [
-			6
+			9,
+			10,
+			11,
+			12,
+			13
 		],
 		"removed": [
-			6
+			11
 		]
 	},
 	"noSqlReviewsChallenge_3_correct.ts": {
-		"added": [
-			6
-		],
-		"removed": [
-			4,
-			6,
-			8,
-			9,
-			6
-		]
+		"added": [],
+		"removed": []
 	},
 	"redirectChallenge_1.ts": {
 		"added": [],
