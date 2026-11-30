@@ -280,6 +280,13 @@ void describe('/api/Feedbacks/:id', () => {
 
   void it('DELETE feedback of another user is forbidden', async () => {
     const res = await request(app)
+      .delete('/api/Feedbacks/' + await createFeedback(3))
+      .set(await loginHeader('jim@juice-sh.op', 'ncc-1701'))
+    assert.equal(res.status, 403)
+  })
+
+  void it('DELETE anonymous feedback as non-admin is forbidden', async () => {
+    const res = await request(app)
       .delete('/api/Feedbacks/' + await createFeedback())
       .set(await loginHeader('jim@juice-sh.op', 'ncc-1701'))
     assert.equal(res.status, 403)
