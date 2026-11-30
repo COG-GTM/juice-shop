@@ -113,9 +113,7 @@ describe('ScoreBoardComponent', () => {
         configService.getApplicationConfiguration.mockReturnValue(of({
             challenges: {
                 restrictToTutorialsFirst: false,
-                codingChallengesEnabled: 'solved',
-                showHints: true,
-                showMitigations: true
+                codingChallengesEnabled: 'solved'
             },
             ctf: {
                 showFlagsInNotifications: true

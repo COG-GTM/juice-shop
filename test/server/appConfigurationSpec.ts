@@ -6,6 +6,7 @@
 import sinon from 'sinon'
 import chai from 'chai'
 import sinonChai from 'sinon-chai'
+import config from 'config'
 import { retrieveAppConfiguration } from '../../routes/appConfiguration'
 const expect = chai.expect
 chai.use(sinonChai)
@@ -35,5 +36,20 @@ describe('appConfiguration', () => {
     // eslint-disable-next-line @typescript-eslint/no-unused-expressions
     expect(returnedConfig.application.chatBot).to.exist
     expect(returnedConfig.application.chatBot).to.not.have.property('llmApiUrl')
+  })
+
+  it('should keep null sections null instead of turning them into empty objects', () => {
+    const stub = sinon.stub(config.util, 'toObject').returns({ application: { googleOauth: null }, ctf: { systemWideNotifications: null } })
+    try {
+      req = {}
+      res = { json: sinon.spy() }
+
+      retrieveAppConfiguration()(req, res)
+      const returnedConfig = res.json.firstCall.args[0].config
+      expect(returnedConfig.application.googleOauth).to.equal(null)
+      expect(returnedConfig.ctf.systemWideNotifications).to.equal(null)
+    } finally {
+      stub.restore()
+    }
   })
 })
