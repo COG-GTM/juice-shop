@@ -26,6 +26,17 @@ void describe('/rest/memories', () => {
     assert.equal(res.status, 200)
   })
 
+  void it('GET memories only exposes the username of the posting user', async () => {
+    const res = await request(app)
+      .get('/rest/memories')
+    assert.equal(res.status, 200)
+    const usersWithMemories = res.body.data.filter((memory: any) => memory.User)
+    assert.ok(usersWithMemories.length > 0)
+    for (const memory of usersWithMemories) {
+      assert.deepEqual(Object.keys(memory.User), ['username'])
+    }
+  })
+
   void it('GET memories via a valid authorization token', async () => {
     const { token } = await login(app, {
       email: 'jim@' + config.get<string>('application.domain'),
