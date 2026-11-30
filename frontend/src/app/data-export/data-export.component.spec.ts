@@ -99,12 +99,14 @@ describe('DataExportComponent', () => {
 
     it('should show the confirmation and fetch user data and reset data export form on requesting data export', () => {
         dataSubjectService.dataExport.mockReturnValue(of({ confirmation: 'Data being exported', userData: '{ user data }' }))
-        vi.spyOn(window, 'open').mockReturnValue({ document } as any)
+        const exportDocument = document.implementation.createHTMLDocument('')
+        vi.spyOn(window, 'open').mockReturnValue({ document: exportDocument } as any)
         vi.spyOn(component, 'resetForm')
         vi.spyOn(component, 'ngOnInit')
         component.save()
         expect(component.confirmation).toBe('Data being exported')
         expect(component.userData).toBe('{ user data }')
+        expect(exportDocument.body.querySelector('pre')?.textContent).toBe('{ user data }')
         expect(component.error).toBeNull()
         expect(component.ngOnInit).toHaveBeenCalled()
         expect(component.resetForm).toHaveBeenCalled()
@@ -118,6 +120,7 @@ describe('DataExportComponent', () => {
         component.showUserData(userData)
         const pre = exportDocument.body.querySelector('pre')
         expect(pre?.textContent).toBe(userData)
+        expect(pre?.style.whiteSpace).toBe('pre-wrap')
         expect(exportDocument.body.querySelector('script')).toBeNull()
         expect(exportDocument.body.querySelector('img')).toBeNull()
         expect(writeSpy).not.toHaveBeenCalled()

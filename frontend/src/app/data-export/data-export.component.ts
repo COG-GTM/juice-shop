@@ -86,6 +86,8 @@ export class DataExportComponent implements OnInit {
     const exportWindow = window.open('', '_blank', 'width=500')
     if (exportWindow) {
       const pre = exportWindow.document.createElement('pre')
+      pre.style.whiteSpace = 'pre-wrap'
+      pre.style.overflowWrap = 'anywhere'
       pre.textContent = userData
       exportWindow.document.body.appendChild(pre)
     }
