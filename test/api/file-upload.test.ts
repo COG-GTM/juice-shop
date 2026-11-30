@@ -113,6 +113,16 @@ void describe('/file-upload', () => {
     })
   }
 
+  void it('POST file type YAML does not execute !!js/function tags', async () => {
+    const file = path.resolve(__dirname, '../files/yamlFunctionInjection.yml')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 410)
+    assert.equal(process.env.JUICE_SHOP_YAML_RCE, undefined)
+    assert.ok(res.text.includes('unknown tag'))
+  })
+
   void it('POST file too large for API', async () => {
     const file = path.resolve(__dirname, '../files/invalidSizeForServer.pdf')
     const res = await request(app)
