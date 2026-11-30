@@ -141,4 +141,6 @@ const UserModelInit = (sequelize: Sequelize) => { // vuln-code-snippet start wea
   })
 }
 
-export { User as UserModel, UserModelInit }
+const sensitiveUserAttributes = ['password', 'totpSecret', 'deluxeToken', 'lastLoginIp']
+
+export { User as UserModel, UserModelInit, sensitiveUserAttributes }

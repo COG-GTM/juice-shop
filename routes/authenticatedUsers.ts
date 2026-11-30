@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: MIT
  */
 import { type Request, type Response, type NextFunction } from 'express'
-import { UserModel } from '../models/user'
+import { UserModel, sensitiveUserAttributes } from '../models/user'
 import { decode } from 'jsonwebtoken'
 import * as security from '../lib/insecurity'
 
 async function retrieveUserList (req: Request, res: Response, next: NextFunction) {
   try {
-    const users = await UserModel.findAll()
+    const users = await UserModel.findAll({ attributes: { exclude: sensitiveUserAttributes } })
 
     res.json({
       status: 'success',
@@ -23,8 +23,6 @@ async function retrieveUserList (req: Request, res: Response, next: NextFunction
 
         return {
           ...user.dataValues,
-          password: user.password?.replace(/./g, '*'),
-          totpSecret: user.totpSecret?.replace(/./g, '*'),
           lastLoginTime
         }
       })
