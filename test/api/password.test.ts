@@ -136,9 +136,12 @@ void describe('/rest/user/change-password', () => {
       password: 'OhG0dPlease1nsertLiquor!'
     })
 
-    await request(app)
+    const res = await request(app)
       .get('/rest/user/change-password?new=slurmCl4ssic&repeat=slurmCl4ssic')
       .set({ Authorization: 'Bearer ' + token })
+
+    assert.ok(!res.text.includes('Password cannot be empty'))
+    assert.ok(!res.text.includes('Current password is not correct'))
 
     await login(app, {
       email: 'bender@' + config.get<string>('application.domain'),
