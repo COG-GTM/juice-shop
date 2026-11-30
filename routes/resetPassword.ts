@@ -19,7 +19,7 @@ export function resetPassword () {
     const answer = body.answer
     const newPassword = body.new
     const repeatPassword = body.repeat
-    if (!email || !answer) {
+    if (!email || typeof email !== 'string' || !answer) {
       next(new Error('Blocked illegal activity by ' + connection.remoteAddress))
       return
     }

@@ -244,6 +244,21 @@ void describe('/rest/user/reset-password', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
+  void it('POST password reset with a non-string email address is blocked', async () => {
+    const res = await request(app)
+      .post('/rest/user/reset-password')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: ['jim@' + config.get<string>('application.domain')],
+        answer: 'Samuel',
+        new: 'abcdef',
+        repeat: 'abcdef'
+      })
+
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('Error: Blocked illegal activity'))
+  })
+
   void it('POST password reset with no answer to the security question throws a 412 error', async () => {
     const res = await request(app)
       .post('/rest/user/reset-password')
