@@ -4,19 +4,25 @@
  */
 
 import { type Request, type Response, type NextFunction } from 'express'
-import * as challengeUtils from '../lib/challengeUtils'
-import { challenges } from '../data/datacache'
 import { UserModel } from '../models/user'
 import * as security from '../lib/insecurity'
+import * as utils from '../lib/utils'
+
+export function sessionUserFor (authorization?: string) {
+  const token = authorization ? utils.unquote(authorization.substr('Bearer='.length)) : undefined
+  if (!token || !Object.prototype.hasOwnProperty.call(security.authenticatedUsers.tokenMap, token) || !security.verify(token)) {
+    return undefined
+  }
+  return security.authenticatedUsers.tokenMap[token]
+}
 
 export function changePassword () {
-  return async ({ query, headers, connection }: Request, res: Response, next: NextFunction) => {
-    const currentPassword = query.current as string
-    const newPassword = query.new as string
-    const newPasswordInString = newPassword?.toString()
-    const repeatPassword = query.repeat
+  return async ({ body, headers, connection }: Request, res: Response, next: NextFunction) => {
+    const currentPassword = typeof body?.current === 'string' ? body.current : ''
+    const newPassword = typeof body?.new === 'string' ? body.new : ''
+    const repeatPassword = typeof body?.repeat === 'string' ? body.repeat : ''
 
-    if (!newPassword || newPassword === 'undefined') {
+    if (!newPassword) {
       res.status(401).send(res.__('Password cannot be empty.'))
       return
     } else if (newPassword !== repeatPassword) {
@@ -24,20 +30,9 @@ export function changePassword () {
       return
     }
 
-    const token = headers.authorization ? headers.authorization.substr('Bearer='.length) : null
-    if (token === null) {
+    const loggedInUser = sessionUserFor(headers.authorization)
+    if (!loggedInUser?.data?.id) {
       next(new Error('Blocked illegal activity by ' + connection.remoteAddress))
-      return
-    }
-
-    const loggedInUser = security.authenticatedUsers.get(token)
-    if (!loggedInUser) {
-      next(new Error('Blocked illegal activity by ' + connection.remoteAddress))
-      return
-    }
-
-    if (currentPassword && security.hash(currentPassword) !== loggedInUser.data.password) {
-      res.status(401).send(res.__('Current password is not correct.'))
       return
     }
 
@@ -48,12 +43,13 @@ export function changePassword () {
         return
       }
 
-      await user.update({ password: newPasswordInString })
-      challengeUtils.solveIf(
-        challenges.changePasswordBenderChallenge,
-        () => user.id === 3 && !currentPassword && user.password === security.hash('slurmCl4ssic')
-      )
-      res.json({ user })
+      if (!currentPassword || security.hash(currentPassword) !== user.password) {
+        res.status(401).send(res.__('Current password is not correct.'))
+        return
+      }
+
+      await user.update({ password: newPassword })
+      res.json({ user: { id: user.id, email: user.email } })
     } catch (error) {
       next(error)
     }
