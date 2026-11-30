@@ -6,6 +6,7 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
 import crypto from 'node:crypto'
 import jws from 'jws'
 import * as security from '../../lib/insecurity'
@@ -261,6 +262,16 @@ describe('insecurity', () => {
     it('rejects non-RSA keys', () => {
       const { privateKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
       expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() })).to.throw('RSA private key')
+    })
+
+    it('rejects RSA keys smaller than 2048 bits', () => {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const createPrivateKey = sinon.stub(crypto, 'createPrivateKey').returns({ asymmetricKeyType: 'rsa', asymmetricKeyDetails: { modulusLength: 1024 } } as unknown as crypto.KeyObject)
+      try {
+        expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString() })).to.throw('at least 2048 bits')
+      } finally {
+        createPrivateKey.restore()
+      }
     })
 
     it('rejects a public key at startup', () => {
