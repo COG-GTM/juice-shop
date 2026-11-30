@@ -100,6 +100,33 @@ void describe('/profile/image/url', () => {
     assert.equal(res.status, 302)
   })
 
+  for (const imageUrl of [
+    'http://127.0.0.1:3000/solve/challenges/server-side?key=tRy_H4rd3r_n0thIng_iS_Imp0ssibl3',
+    'http://localhost:3000/rest/admin/application-configuration',
+    'http://169.254.169.254/latest/meta-data/iam/security-credentials/x.jpg',
+    'file:///etc/passwd',
+    "https://a.png; script-src 'unsafe-inline' 'self' 'unsafe-eval'"
+  ]) {
+    void it(`POST profile image URL does not fetch or store ${imageUrl}`, async () => {
+      const { token } = await login(app, {
+        email: `jim@${config.get<string>('application.domain')}`,
+        password: 'ncc-1701'
+      })
+      const before = await request(app).get('/rest/user/whoami').set('Cookie', `token=${token}`)
+
+      const res = await request(app)
+        .post('/profile/image/url')
+        .set('Cookie', `token=${token}`)
+        .field('imageUrl', imageUrl)
+        .redirects(0)
+
+      assert.equal(res.status, 302)
+      const after = await request(app).get('/rest/user/whoami').set('Cookie', `token=${token}`)
+      assert.equal(after.body.user.profileImage, before.body.user.profileImage)
+      assert.ok(!after.body.user.profileImage.includes(imageUrl))
+    })
+  }
+
   void it('POST profile image URL forbidden for anonymous user', { skip: 'FIXME runs into "socket hang up"' }, async () => {
     const res = await request(app)
       .post('/profile/image/url')
