@@ -9,6 +9,9 @@ describe('/', () => {
       })
       cy.visit('/')
       cy.wait(2000)
+      cy.window().then((win) => {
+        cy.request({ url: '/api/Users', headers: { Authorization: `Bearer ${win.localStorage.getItem('token')}` }, failOnStatusCode: false }).its('status').should('equal', 401)
+      })
       cy.request('/api/Challenges/?name=Unsigned JWT').its('body.data.0.solved').should('equal', false)
     })
   })
@@ -26,6 +29,9 @@ describe('/', () => {
           cy.visit('/#/')
 
           cy.wait(2000)
+          cy.window().then((win) => {
+            cy.request({ url: '/api/Users', headers: { Authorization: `Bearer ${win.localStorage.getItem('token')}` }, failOnStatusCode: false }).its('status').should('equal', 401)
+          })
           cy.request('/api/Challenges/?name=Forged Signed JWT').its('body.data.0.solved').should('equal', false)
         }
       })
