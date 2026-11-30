@@ -277,7 +277,7 @@ void describe('/rest/user/whoami', () => {
   void it('GET who-am-i request returns nothing on expired auth token', async () => {
     const res = await request(app)
       .get('/rest/user/whoami')
-      .set({ Authorization: `Bearer ${security.authorize({ status: 'success', data: { id: 1, email: 'admin@juice-sh.op' }, exp: 1566248224 })}` })
+      .set('Cookie', `token=${security.authorize({ status: 'success', data: { id: 1, email: 'admin@juice-sh.op' }, exp: 1566248224 })}`)
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.deepEqual(res.body.user, {})
