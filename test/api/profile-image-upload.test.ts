@@ -84,6 +84,12 @@ void describe('/profile/image/url', () => {
       if (req.url?.endsWith('.svg')) {
         res.writeHead(200, { 'Content-Type': 'image/svg+xml' })
         res.end('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(`xss`)</script></svg>')
+      } else if (req.url === '/real.png') {
+        res.writeHead(200, { 'Content-Type': 'image/png' })
+        res.end(Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), Buffer.from('png body')]))
+      } else if (req.url === '/real.gif') {
+        res.writeHead(200, { 'Content-Type': 'image/gif' })
+        res.end(Buffer.from('GIF89a gif body'))
       } else if (req.url === '/disguised.png') {
         res.writeHead(200, { 'Content-Type': 'image/png' })
         res.end('<html><script>alert(`xss`)</script></html>')
@@ -125,6 +131,15 @@ void describe('/profile/image/url', () => {
     const user = await uploadImageUrlAsJim(`${imageServerUrl}/cat.png`)
     assert.equal(user?.profileImage, '/assets/public/images/uploads/2.jpg')
     assert.deepEqual(fs.readFileSync(`${uploadsDir}/2.jpg`), fs.readFileSync(path.resolve(__dirname, '../files/validProfileImage.jpg')))
+  })
+
+  void it('POST profile image URL stores PNG and GIF under detected extension', async () => {
+    let user = await uploadImageUrlAsJim(`${imageServerUrl}/real.png`)
+    assert.equal(user?.profileImage, '/assets/public/images/uploads/2.png')
+    assert.ok(fs.readFileSync(`${uploadsDir}/2.png`).toString().endsWith('png body'))
+    user = await uploadImageUrlAsJim(`${imageServerUrl}/real.gif`)
+    assert.equal(user?.profileImage, '/assets/public/images/uploads/2.gif')
+    assert.equal(fs.readFileSync(`${uploadsDir}/2.gif`).toString(), 'GIF89a gif body')
   })
 
   void it('POST profile image URL does not store SVG on own origin', async () => {
