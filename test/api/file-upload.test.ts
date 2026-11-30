@@ -113,6 +113,14 @@ void describe('/file-upload', () => {
     })
   }
 
+  void it('POST file type YAML does not echo parsed content', async () => {
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', Buffer.from('complaint: secretYamlContent'), 'complaint.yml')
+    assert.equal(res.status, 410)
+    assert.ok(!res.text.includes('secretYamlContent'))
+  })
+
   void it('POST file type YAML does not execute !!js/function tags', async () => {
     const file = path.resolve(__dirname, '../files/yamlFunctionInjection.yml')
     const res = await request(app)
