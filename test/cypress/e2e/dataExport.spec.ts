@@ -23,9 +23,11 @@ describe('/#/privacy-security/data-export', () => {
     it('should not be possible to steal admin user data by causing email clash during export', () => {
       cy.login({ email: 'admun', password: 'admun123' })
 
+      cy.intercept('POST', '/rest/user/data-export').as('dataExport')
       cy.visit('/#/privacy-security/data-export')
       cy.get('#formatControl').contains('JSON').click()
       cy.get('#submitButton').click()
+      cy.wait('@dataExport').its('response.statusCode').should('eq', 200)
       cy.request({
         method: 'GET',
         url: '/api/Challenges/?name=GDPR Data Theft',
