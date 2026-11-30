@@ -50,6 +50,31 @@ export async function verify (req: Request, res: Response) {
   }
 }
 
+async function findLoggedInUser (req: Request) {
+  const token = utils.jwtFrom(req)
+  const decoded = security.verify(token) && security.decode(token)
+  const userId = decoded?.data?.id
+  if (userId == null || security.authenticatedUsers.get(token) == null) {
+    throw new Error('You need to be logged in for this')
+  }
+
+  const userModel = await UserModel.findByPk(userId)
+  if (userModel == null) {
+    throw new Error('No such user found!')
+  }
+  return userModel
+}
+
+async function findUserByPassword (req: Request, password: unknown) {
+  const userModel = await findLoggedInUser(req)
+
+  if (typeof password !== 'string' || userModel.password !== security.hash(password)) {
+    throw new Error('Password doesnt match stored password')
+  }
+
+  return userModel
+}
+
 /**
  * Check the 2FA status of the currently signed-in user.
  *
@@ -57,11 +82,7 @@ export async function verify (req: Request, res: Response) {
  */
 export async function status (req: Request, res: Response) {
   try {
-    const data = security.authenticatedUsers.from(req)
-    if (!data) {
-      throw new Error('You need to be logged in to see this')
-    }
-    const { data: user } = data
+    const user = await findLoggedInUser(req)
 
     if (user.totpSecret === '') {
       const secret = generateSecret()
@@ -83,26 +104,6 @@ export async function status (req: Request, res: Response) {
   } catch (error) {
     res.status(401).send()
   }
-}
-
-async function findUserByPassword (req: Request, password: unknown) {
-  const token = utils.jwtFrom(req)
-  const decoded = security.verify(token) && security.decode(token)
-  const userId = decoded?.data?.id
-  if (userId == null || security.authenticatedUsers.get(token) == null) {
-    throw new Error('Need to login before changing 2FA settings')
-  }
-
-  const userModel = await UserModel.findByPk(userId)
-  if (userModel == null) {
-    throw new Error('No such user found!')
-  }
-
-  if (typeof password !== 'string' || userModel.password !== security.hash(password)) {
-    throw new Error('Password doesnt match stored password')
-  }
-
-  return userModel
 }
 
 /**

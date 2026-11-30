@@ -11,12 +11,18 @@ import jwt from 'jsonwebtoken'
 import { generateSync } from 'otplib'
 import type { Express } from 'express'
 import * as security from '../../lib/insecurity'
+import { UserModel } from '../../models/user'
 import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
 
 const jsonHeader = { 'content-type': 'application/json' }
 
 let app: Express
+
+async function storedTotpSecret (email: string) {
+  const user = await UserModel.findOne({ where: { email } })
+  return user?.totpSecret
+}
 
 function getStatus (token: string) {
   return request(app)
@@ -351,9 +357,7 @@ void describe('/rest/2fa/disable', () => {
       })
       .send({ password })
     assert.equal(disableRes.status, 401)
-
-    const statusRes = await getStatus(token)
-    assert.equal(statusRes.body.setup, true)
+    assert.equal(await storedTotpSecret(email), totpSecret)
   })
 })
 
@@ -374,7 +378,7 @@ void describe('2fa settings with tampered session claims', () => {
       .set({ Cookie: 'token=' + forgedToken })
     assert.equal(cacheRes.body.user.id, victimId)
 
-    return { victimToken, forgedToken }
+    return { forgedToken }
   }
 
   void it('POST /rest/2fa/disable should not trust the password hash from token claims', async () => {
@@ -383,7 +387,7 @@ void describe('2fa settings with tampered session claims', () => {
     const totpSecret = 'KDR5FXSOLNV6A5UAQYCKROSJZF7SVML7'
     await register(app, { email, password, totpSecret })
 
-    const { victimToken, forgedToken } = await forgedTokenFor(email, password, totpSecret, 'attacker')
+    const { forgedToken } = await forgedTokenFor(email, password, totpSecret, 'attacker')
 
     const disableRes = await request(app)
       .post('/rest/2fa/disable')
@@ -393,9 +397,7 @@ void describe('2fa settings with tampered session claims', () => {
       })
       .send({ password: 'attacker' })
     assert.equal(disableRes.status, 401)
-
-    const statusRes = await getStatus(victimToken)
-    assert.equal(statusRes.body.setup, true)
+    assert.equal(await storedTotpSecret(email), totpSecret)
   })
 
   void it('POST /rest/2fa/setup should not trust the password hash from token claims', async () => {
@@ -404,7 +406,7 @@ void describe('2fa settings with tampered session claims', () => {
     const attackerSecret = 'ASFAKEQWSLDKFJLSDKJFFAKE7SVML7XX'
     await register(app, { email, password })
 
-    const { victimToken, forgedToken } = await forgedTokenFor(email, password, undefined, 'attacker')
+    const { forgedToken } = await forgedTokenFor(email, password, undefined, 'attacker')
 
     const setupRes = await request(app)
       .post('/rest/2fa/setup')
@@ -421,8 +423,6 @@ void describe('2fa settings with tampered session claims', () => {
         initialToken: generateSync({ secret: attackerSecret })
       })
     assert.equal(setupRes.status, 401)
-
-    const statusRes = await getStatus(victimToken)
-    assert.equal(statusRes.body.setup, false)
+    assert.equal(await storedTotpSecret(email), '')
   })
 })
