@@ -339,10 +339,16 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   // vuln-code-snippet start resetPasswordMortyChallenge
   /* Rate limiting */
+  app.set('trust proxy', config.get<number>('server.trustedProxyHops'))
   app.use('/rest/user/reset-password', rateLimit({
     windowMs: 5 * 60 * 1000,
     max: 100,
-    keyGenerator ({ socket, body }: { socket: any, body: any }) { return `${socket.remoteAddress}|${String(body?.email ?? '').trim().toLowerCase()}` } // vuln-code-snippet vuln-line resetPasswordMortyChallenge
+    keyGenerator ({ ip }: { ip: any }) { return ip } // vuln-code-snippet vuln-line resetPasswordMortyChallenge
+  }), rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 100,
+    legacyHeaders: false,
+    keyGenerator ({ body }: { body: any }) { return typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '' }
   }))
   // vuln-code-snippet end resetPasswordMortyChallenge
 
@@ -454,20 +460,20 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   /* Verify the 2FA Token */
   app.post('/rest/2fa/verify',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false, keyGenerator: ({ socket }: Request) => socket.remoteAddress ?? '' }),
+    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
     utils.asyncHandler(twoFactorAuth.verify)
   )
   /* Check 2FA Status for the current User */
   app.get('/rest/2fa/status', security.isAuthorized(), utils.asyncHandler(twoFactorAuth.status))
   /* Enable 2FA for the current User */
   app.post('/rest/2fa/setup',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false, keyGenerator: ({ socket }: Request) => socket.remoteAddress ?? '' }),
+    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
     security.isAuthorized(),
     utils.asyncHandler(twoFactorAuth.setup)
   )
   /* Disable 2FA Status for the current User */
   app.post('/rest/2fa/disable',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false, keyGenerator: ({ socket }: Request) => socket.remoteAddress ?? '' }),
+    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
     security.isAuthorized(),
     utils.asyncHandler(twoFactorAuth.disable)
   )

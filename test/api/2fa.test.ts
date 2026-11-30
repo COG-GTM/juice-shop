@@ -331,14 +331,21 @@ void describe('/rest/2fa/disable', () => {
 })
 
 void describe('/rest/2fa/verify rate limiting', () => {
-  void it('POST verify is rate limited even with spoofed X-Forwarded-For headers', async () => {
-    let res
-    for (let i = 0; i <= 100; i++) {
-      res = await request(app)
-        .post('/rest/2fa/verify')
-        .set({ ...jsonHeader, 'X-Forwarded-For': `10.0.${Math.floor(i / 256)}.${i % 256}` })
-        .send({ tmpToken: 'invalid', totpToken: '123456' })
+  const verifyRequest = (forwardedFor: string) => request(app)
+    .post('/rest/2fa/verify')
+    .set({ ...jsonHeader, 'X-Forwarded-For': forwardedFor })
+    .send({ tmpToken: 'invalid', totpToken: '123456' })
+
+  void it('POST verify is rate limited per client IP regardless of spoofed X-Forwarded-For headers', async () => {
+    const first = await verifyRequest('10.0.0.0')
+    assert.notEqual(first.status, 429)
+    const remaining = Number(first.headers['x-ratelimit-remaining'])
+    assert.ok(remaining > 0)
+    for (let i = 1; i <= remaining; i++) {
+      const res = await verifyRequest(`10.0.${Math.floor(i / 256)}.${i % 256}`)
+      assert.notEqual(res.status, 429)
     }
-    assert.equal(res?.status, 429)
+    const blocked = await verifyRequest('10.1.0.0')
+    assert.equal(blocked.status, 429)
   })
 })
