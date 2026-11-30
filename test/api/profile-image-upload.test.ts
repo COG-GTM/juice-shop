@@ -79,7 +79,7 @@ void describe('/profile/image/url', () => {
     const res = await request(app)
       .post('/profile/image/url')
       .set('Cookie', `token=${token}`)
-      .field('imageUrl', 'cataas.com/cat')
+      .field('imageUrl', 'https://cataas.com/cat')
       .redirects(0)
 
     assert.equal(res.status, 302)
@@ -112,7 +112,7 @@ void describe('/profile/image/url', () => {
         email: `jim@${config.get<string>('application.domain')}`,
         password: 'ncc-1701'
       })
-      const before = await request(app).get('/rest/user/whoami').set('Cookie', `token=${token}`)
+      const before = await request(app).get('/profile').set('Cookie', `token=${token}`)
 
       const res = await request(app)
         .post('/profile/image/url')
@@ -121,9 +121,9 @@ void describe('/profile/image/url', () => {
         .redirects(0)
 
       assert.equal(res.status, 302)
-      const after = await request(app).get('/rest/user/whoami').set('Cookie', `token=${token}`)
-      assert.equal(after.body.user.profileImage, before.body.user.profileImage)
-      assert.ok(!after.body.user.profileImage.includes(imageUrl))
+      const after = await request(app).get('/profile').set('Cookie', `token=${token}`)
+      assert.equal(after.headers['content-security-policy'], before.headers['content-security-policy'])
+      assert.ok(!after.headers['content-security-policy'].includes(imageUrl))
     })
   }
 

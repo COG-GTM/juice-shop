@@ -7,10 +7,14 @@ import http from 'node:http'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import dns from 'node:dns'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import { type AddressInfo } from 'node:net'
 import sinon from 'sinon'
 import chai from 'chai'
-import { isPublicAddress, fetchPublicImage } from '../../routes/profileImageUrlUpload'
+import * as security from '../../lib/insecurity'
+import { UserModel } from '../../models/user'
+import { isPublicAddress, fetchPublicImage, profileImageUrlUpload } from '../../routes/profileImageUrlUpload'
 
 const expect = chai.expect
 
@@ -58,9 +62,11 @@ describe('profileImageUrlUpload', () => {
   describe('fetchPublicImage', () => {
     let server: http.Server
     let port: number
+    let internalHits = 0
 
     before((done) => {
       server = http.createServer((req, res) => {
+        internalHits++
         res.writeHead(200, { 'Content-Type': 'image/png' })
         res.end('internal secret')
       }).listen(0, '127.0.0.1', () => {
@@ -93,6 +99,10 @@ describe('profileImageUrlUpload', () => {
       await expectBlocked(`http://localhost:${port}/`, /non-public address/)
     })
 
+    it('never reaches the internal server', () => {
+      expect(internalHits).to.equal(0)
+    })
+
     it('rejects hostnames when any resolved address is non-public', async () => {
       sinon.stub(dns, 'lookup').callsFake(((hostname: string, options: any, callback: any) => {
         callback(null, [{ address: '8.8.8.8', family: 4 }, { address: '127.0.0.1', family: 4 }])
@@ -103,6 +113,30 @@ describe('profileImageUrlUpload', () => {
     it('re-validates redirect targets', async () => {
       stubResponse(302, { location: 'http://169.254.169.254/latest/meta-data/' })
       await expectBlocked('http://images.example/cat.png', /non-public address/)
+    })
+
+    it('rejects malformed redirect targets', async () => {
+      stubResponse(302, { location: 'http://[' })
+      await expectBlocked('http://images.example/cat.png', /Invalid URL/)
+    })
+
+    it('rejects requests that close without a response', async () => {
+      sinon.stub(http, 'get').callsFake((() => {
+        const req: any = new EventEmitter()
+        process.nextTick(() => req.emit('close'))
+        return req
+      }) as any)
+      await expectBlocked('http://images.example/cat.png', /closed without a response/)
+    })
+
+    it('enforces one deadline across redirects', async () => {
+      try {
+        await fetchPublicImage('http://images.example/cat.png', 3, Date.now() - 1)
+      } catch (err) {
+        expect((err as Error).message).to.match(/timed out/)
+        return
+      }
+      expect.fail('expired deadline was not enforced')
     })
 
     it('rejects responses without an image content type', async () => {
@@ -118,6 +152,50 @@ describe('profileImageUrlUpload', () => {
     it('returns the body of a public image', async () => {
       stubResponse(200, { 'content-type': 'image/png' }, 'png')
       expect((await fetchPublicImage('http://images.example/cat.png')).toString()).to.equal('png')
+    })
+  })
+
+  describe('route', () => {
+    const user = { data: { id: 42 } }
+    let writeFile: sinon.SinonStub
+    let update: sinon.SinonSpy
+    let res: any
+
+    beforeEach(() => {
+      sinon.stub(security.authenticatedUsers, 'get').returns(user as any)
+      writeFile = sinon.stub(fs, 'writeFile').resolves()
+      update = sinon.spy()
+      sinon.stub(UserModel, 'findByPk').resolves({ update } as any)
+      res = { location: sinon.spy(), redirect: sinon.spy() }
+    })
+
+    afterEach(() => {
+      sinon.restore()
+    })
+
+    it('saves a fetched image under a sniffed extension and stores its local path', async () => {
+      stubResponse(200, { 'content-type': 'image/jpeg' }, await fs.readFile(path.resolve(__dirname, '../files/validProfileImage.jpg')))
+      const next = sinon.spy()
+      await profileImageUrlUpload()({ body: { imageUrl: 'http://images.example/cat.svg' }, cookies: { token: 't' } } as any, res, next)
+      sinon.assert.calledWith(writeFile, 'frontend/dist/frontend/assets/public/images/uploads/42.jpg')
+      sinon.assert.calledWith(update, { profileImage: '/assets/public/images/uploads/42.jpg' })
+      sinon.assert.notCalled(next)
+      sinon.assert.calledOnce(res.redirect)
+    })
+
+    it('leaves the profile unchanged when the body is not a supported image', async () => {
+      stubResponse(200, { 'content-type': 'image/svg+xml' }, '<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+      await profileImageUrlUpload()({ body: { imageUrl: 'http://images.example/cat.svg' }, cookies: { token: 't' } } as any, res, sinon.spy())
+      sinon.assert.notCalled(writeFile)
+      sinon.assert.notCalled(update)
+      sinon.assert.calledOnce(res.redirect)
+    })
+
+    it('does not store the submitted URL when fetching fails', async () => {
+      await profileImageUrlUpload()({ body: { imageUrl: "https://a.png; script-src 'unsafe-inline'" }, cookies: { token: 't' } } as any, res, sinon.spy())
+      sinon.assert.notCalled(writeFile)
+      sinon.assert.notCalled(update)
+      sinon.assert.calledOnce(res.redirect)
     })
   })
 })

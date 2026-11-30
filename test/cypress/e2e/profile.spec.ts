@@ -24,7 +24,6 @@ describe('/profile', () => {
         "https://a.png; script-src 'unsafe-inline' 'self' 'unsafe-eval'"
       )
       cy.get('#submitUrl').click()
-      cy.request('/rest/user/whoami').its('body.user.profileImage').should('not.contain', 'script-src')
       cy.request('/profile').its('headers.content-security-policy').should('not.contain', "'unsafe-inline'")
     })
   })
