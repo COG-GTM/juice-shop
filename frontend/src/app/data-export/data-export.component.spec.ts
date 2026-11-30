@@ -99,15 +99,36 @@ describe('DataExportComponent', () => {
 
     it('should show the confirmation and fetch user data and reset data export form on requesting data export', () => {
         dataSubjectService.dataExport.mockReturnValue(of({ confirmation: 'Data being exported', userData: '{ user data }' }))
-        vi.spyOn(window, 'open').mockReturnValue({ document: { write: vi.fn() } } as any)
+        const exportDocument = document.implementation.createHTMLDocument('')
+        vi.spyOn(window, 'open').mockReturnValue({ document: exportDocument } as any)
         vi.spyOn(component, 'resetForm')
         vi.spyOn(component, 'ngOnInit')
         component.save()
         expect(component.confirmation).toBe('Data being exported')
         expect(component.userData).toBe('{ user data }')
+        expect(exportDocument.body.querySelector('pre')?.textContent).toBe('{ user data }')
         expect(component.error).toBeNull()
         expect(component.ngOnInit).toHaveBeenCalled()
         expect(component.resetForm).toHaveBeenCalled()
+    })
+
+    it('should render exported user data as plain text instead of HTML', () => {
+        const exportDocument = document.implementation.createHTMLDocument('')
+        const writeSpy = vi.spyOn(exportDocument, 'write')
+        vi.spyOn(window, 'open').mockReturnValue({ document: exportDocument } as any)
+        const userData = '{ "message": "<img src=x onerror=alert(1)><script>document.title=\'x\'</script>" }'
+        component.showUserData(userData)
+        const pre = exportDocument.body.querySelector('pre')
+        expect(pre?.textContent).toBe(userData)
+        expect(pre?.style.whiteSpace).toBe('pre-wrap')
+        expect(exportDocument.body.querySelector('script')).toBeNull()
+        expect(exportDocument.body.querySelector('img')).toBeNull()
+        expect(writeSpy).not.toHaveBeenCalled()
+    })
+
+    it('should not fail when the export window is blocked', () => {
+        vi.spyOn(window, 'open').mockReturnValue(null)
+        expect(() => { component.showUserData('{}') }).not.toThrow()
     })
 
     it('should clear the form and display error if exporting data fails', () => {
