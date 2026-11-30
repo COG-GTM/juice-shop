@@ -593,6 +593,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   /* Custom Restful API */
   app.post('/rest/user/login', login())
+  app.get('/rest/user/change-password', (req: Request, res: Response) => { res.set('Allow', 'POST').sendStatus(405) })
   app.post('/rest/user/change-password', rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false, keyGenerator ({ headers, ip }: { headers: any, ip: any }) { const user = security.authenticatedUsers.get(headers.authorization?.substr('Bearer='.length)); return user ? `user-${user.data.id}` : ip } }), utils.asyncHandler(changePassword()))
   app.post('/rest/user/reset-password', utils.asyncHandler(resetPassword()))
   app.get('/rest/user/security-question', utils.asyncHandler(securityQuestion()))
