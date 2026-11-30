@@ -13,6 +13,23 @@ import type { UserModel } from 'models/user'
 import type { Request } from 'express'
 const expect = chai.expect
 
+const loadInsecurityWithEnv = (env: Record<string, string>): typeof security => {
+  const modulePath = require.resolve('../../lib/insecurity')
+  const cached = require.cache[modulePath]
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]))
+  Object.assign(process.env, env)
+  delete require.cache[modulePath]
+  try {
+    return require('../../lib/insecurity')
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    require.cache[modulePath] = cached
+  }
+}
+
 describe('insecurity', () => {
   describe('cutOffPoisonNullByte', () => {
     it('returns string unchanged if it contains no null byte', () => {
@@ -224,6 +241,26 @@ describe('insecurity', () => {
       const email = 'admin@juice-sh.op'
       expect(security.deluxeToken(email)).to.not.equal(crypto.createHmac('sha256', security.publicKey).update(email + security.roles.deluxe).digest('hex'))
       expect(security.deluxeToken(email)).to.equal(security.deluxeToken(email))
+    })
+
+    it('is keyed with DELUXE_TOKEN_SECRET when configured', () => {
+      const email = 'admin@juice-sh.op'
+      const fresh = loadInsecurityWithEnv({ DELUXE_TOKEN_SECRET: 'configured-deluxe-secret' })
+      expect(fresh.deluxeToken(email)).to.equal(crypto.createHmac('sha256', 'configured-deluxe-secret').update(email + fresh.roles.deluxe).digest('hex'))
+    })
+  })
+
+  describe('JWT_PRIVATE_KEY', () => {
+    it('signs with the configured private key', () => {
+      const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const fresh = loadInsecurityWithEnv({ JWT_PRIVATE_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }).toString().replace(/\n/g, '\\n') })
+      expect(fresh.publicKey).to.equal(publicKey.export({ type: 'pkcs1', format: 'pem' }))
+      expect(fresh.verify(fresh.authorize({ data: { email: 'admin@juice-sh.op' } }))).to.equal(true)
+    })
+
+    it('rejects a public key at startup', () => {
+      const { publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      expect(() => loadInsecurityWithEnv({ JWT_PRIVATE_KEY: publicKey.export({ type: 'pkcs1', format: 'pem' }).toString() })).to.throw()
     })
   })
 })

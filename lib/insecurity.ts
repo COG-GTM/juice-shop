@@ -26,7 +26,7 @@ const loadSigningKeys = () => {
       privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
       publicKeyEncoding: { type: 'pkcs1', format: 'pem' }
     }).privateKey
-  const publicKey = crypto.createPublicKey(privateKey).export({ type: 'pkcs1', format: 'pem' }).toString()
+  const publicKey = crypto.createPublicKey(crypto.createPrivateKey(privateKey)).export({ type: 'pkcs1', format: 'pem' }).toString()
   return { privateKey, publicKey }
 }
 
