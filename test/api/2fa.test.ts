@@ -289,7 +289,9 @@ void describe('/rest/2fa/setup from a session with outdated 2fa state', () => {
 
     await register(app, { email, password })
     const { token: staleToken } = await login(app, { email, password })
+    await new Promise(resolve => setTimeout(resolve, 1100))
     const { token: activeToken } = await login(app, { email, password })
+    assert.notEqual(staleToken, activeToken)
 
     const setupFor = async (token: string, secret: string) => await request(app)
       .post('/rest/2fa/setup')
