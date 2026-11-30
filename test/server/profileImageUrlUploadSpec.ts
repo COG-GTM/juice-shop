@@ -30,8 +30,6 @@ async function expectBlocked (url: string, message: RegExp) {
 
 function stubResponse (statusCode: number, headers: Record<string, string>, body: Buffer | string = '') {
   return sinon.stub(http, 'get').callsFake(((url: any, options: any, callback: any) => {
-    expect(options.agent).to.be.instanceOf(http.Agent)
-    expect(options.agent).to.not.equal(http.globalAgent)
     const req: any = new EventEmitter()
     req.destroy = (err?: Error) => { if (err) req.emit('error', err) }
     const res: any = new PassThrough()
@@ -152,8 +150,11 @@ describe('profileImageUrlUpload', () => {
     })
 
     it('returns the body of a public image', async () => {
-      stubResponse(200, { 'content-type': 'image/png' }, 'png')
+      const get = stubResponse(200, { 'content-type': 'image/png' }, 'png')
       expect((await fetchPublicImage('http://images.example/cat.png')).toString()).to.equal('png')
+      const { agent } = get.firstCall.args[1] as http.RequestOptions
+      expect(agent).to.be.instanceOf(http.Agent)
+      expect(agent).to.not.equal(http.globalAgent)
     })
   })
 
