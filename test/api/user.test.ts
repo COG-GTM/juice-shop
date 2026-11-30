@@ -7,6 +7,7 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
+import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 import { challenges } from '../../data/datacache'
@@ -46,6 +47,18 @@ void describe('/api/Users', () => {
       assert.equal(user.deluxeToken, undefined)
       assert.equal(user.lastLoginIp, undefined)
     }
+  })
+
+  void it('GET all users with login-issued tokens is limited to admins', async () => {
+    const admin = await login(app, { email: 'admin@' + config.get<string>('application.domain'), password: 'admin123' })
+    const customer = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
+    const adminRes = await request(app).get('/api/Users').set({ Authorization: 'Bearer ' + admin.token })
+    assert.equal(adminRes.status, 200)
+    assert.ok(adminRes.body.data.length > 0)
+    const customerRes = await request(app).get('/api/Users').set({ Authorization: 'Bearer ' + customer.token })
+    assert.equal(customerRes.status, 403)
+    const ownRes = await request(app).get('/api/Users/2').set({ Authorization: 'Bearer ' + customer.token })
+    assert.equal(ownRes.status, 200)
   })
 
   void it('GET all users is forbidden for non-admin users', async () => {
