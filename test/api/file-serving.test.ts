@@ -219,11 +219,16 @@ void describe('Hidden URL', () => {
   void it('access log does not contain query strings', async () => {
     const id = Date.now()
     const marker = 'querySecret' + id
+    const logDate = utils.toISO8601(new Date())
     await request(app)
       .get('/rest/products/search?q=' + marker)
       .set('Referer', `http://localhost/logtest-${id}?q=${marker}`)
     await new Promise((resolve) => setTimeout(resolve, 1000))
-    const log = fs.readFileSync(path.resolve('logs/access.log.' + utils.toISO8601(new Date()))).toString()
+    const log = [...new Set([logDate, utils.toISO8601(new Date())])]
+      .map((date) => path.resolve('logs/access.log.' + date))
+      .filter((file) => fs.existsSync(file))
+      .map((file) => fs.readFileSync(file).toString())
+      .join('')
     assert.ok(log.includes(`"GET /rest/products/search HTTP/1.1" 200 30 "http://localhost/logtest-${id}"`))
     assert.ok(!log.includes(marker))
   })
