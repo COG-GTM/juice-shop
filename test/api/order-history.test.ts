@@ -102,6 +102,10 @@ void describe('/rest/order-history/orders', () => {
       .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
 
     assert.equal(res.status, 200)
+    assert.ok(res.body.data.length > 0)
+    for (const order of res.body.data) {
+      assert.equal(order.UserId, undefined)
+    }
   })
 })
 
