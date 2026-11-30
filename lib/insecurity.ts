@@ -88,7 +88,8 @@ export const authenticatedUsers: IAuthenticatedUsers = {
   },
   updateFrom: function (req: Request, user: ResponseWithUser) {
     const token = utils.jwtFrom(req)
-    this.put(token, user)
+    const bid = this.get(token)?.bid
+    this.put(token, bid === undefined ? user : { ...user, bid })
   }
 }
 

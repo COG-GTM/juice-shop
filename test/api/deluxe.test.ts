@@ -80,7 +80,7 @@ void describe('/rest/deluxe-membership', () => {
   })
 
   void it('POST upgrade deluxe membership status for customers with card payment', async () => {
-    const { token } = await login(app, {
+    const { token, bid } = await login(app, {
       email: `bender@${config.get<string>('application.domain')}`,
       password: 'OhG0dPlease1nsertLiquor!'
     })
@@ -102,6 +102,11 @@ void describe('/rest/deluxe-membership', () => {
 
     assert.equal(res.status, 200)
     assert.equal(res.body.status, 'success')
+
+    const basketRes = await request(app)
+      .get(`/rest/basket/${bid}`)
+      .set({ Authorization: 'Bearer ' + res.body.data.token })
+    assert.equal(basketRes.status, 200)
   })
 
   void it('POST upgrade deluxe membership status for customers with wallet payment', async () => {
