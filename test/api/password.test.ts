@@ -37,6 +37,9 @@ void describe('/rest/user/change-password', () => {
       .send({ current: 'kunigunde', new: 'foo', repeat: 'foo' })
 
     assert.equal(res.status, 200)
+
+    const relogin = await login(app, { email: 'kuni@be.rt', password: 'foo' })
+    assert.ok(relogin.token)
   })
 
   void it('POST password change with passing wrong current password', async () => {
