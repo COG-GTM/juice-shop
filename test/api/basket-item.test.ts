@@ -53,6 +53,7 @@ void describe('/api/BasketItems', () => {
   void it('GET all basket items ignores BasketId filter for another basket', async () => {
     const res = await request(app).get('/api/BasketItems?BasketId=1').set(authHeader)
     assert.equal(res.status, 200)
+    assert.ok(res.body.data.length > 0)
     assert.ok(res.body.data.every((item: { BasketId: number }) => item.BasketId === 2))
   })
 
