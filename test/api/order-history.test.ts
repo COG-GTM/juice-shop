@@ -9,7 +9,8 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { login, register } from './helpers/auth'
+import * as security from '../../lib/insecurity'
 
 let app: Express
 
@@ -46,6 +47,19 @@ void describe('/rest/order-history', () => {
     assert.equal(res.body.data[1].products[0].name, 'Eggfruit Juice (500ml)')
     assert.equal(res.body.data[1].products[0].price, 8.99)
     assert.equal(res.body.data[1].products[0].total, 26.97)
+  })
+
+  void it('GET no orders of another customer whose email differs only in vowels', async () => {
+    const email = 'odmun@' + config.get<string>('application.domain')
+    await register(app, { email, password: 'odmun123' })
+    const { token } = await login(app, { email, password: 'odmun123' })
+
+    const res = await request(app)
+      .get('/rest/order-history')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.data, [])
   })
 })
 
@@ -131,5 +145,16 @@ void describe('/rest/order-history/:id/delivery-status', () => {
       .send({ delivered: false })
 
     assert.equal(res.status, 200)
+  })
+
+  void it('GET no orders when the token carries an operator instead of a user id', async () => {
+    const token = security.authorize({ data: { id: { $gt: 0 }, email: 'operator@' + config.get<string>('application.domain') } })
+    await request(app).get('/rest/user/whoami').set({ Authorization: 'Bearer ' + token })
+
+    const res = await request(app)
+      .get('/rest/order-history')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.data, [])
   })
 })
