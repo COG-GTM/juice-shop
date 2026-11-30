@@ -5,6 +5,7 @@
 
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import request from 'supertest'
 import config from 'config'
 import jwt from 'jsonwebtoken'
@@ -70,6 +71,26 @@ void describe('/rest/2fa/verify', () => {
       .set(jsonHeader)
       .send({
         tmpToken: tmpTokenWurstbrot,
+        totpToken
+      })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST should fail if a tmp token is RS256-signed with a different key', async () => {
+    const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const tmpToken = jwt.sign({
+      userId: 10,
+      type: 'password_valid_needs_second_factor_token'
+    }, privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), { algorithm: 'RS256' })
+
+    const totpToken = generateSync({ secret: 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH' })
+
+    const res = await request(app)
+      .post('/rest/2fa/verify')
+      .set(jsonHeader)
+      .send({
+        tmpToken,
         totpToken
       })
 

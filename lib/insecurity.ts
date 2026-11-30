@@ -8,6 +8,8 @@ import crypto from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 import { type UserModel } from 'models/user'
 import expressJwt from 'express-jwt'
+// @ts-expect-error FIXME no typescript definitions for express-jwt internals :(
+import UnauthorizedError from 'express-jwt/lib/errors/UnauthorizedError'
 import jwt from 'jsonwebtoken'
 import jws from 'jws'
 import sanitizeHtmlLib from 'sanitize-html'
@@ -51,10 +53,29 @@ export const cutOffPoisonNullByte = (str: string) => {
   return str
 }
 
-export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
-export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
-export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
-export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
+const jwtAlgorithm = 'RS256'
+
+export const hasPinnedAlgorithm = (token: string) => {
+  try {
+    return jws.decode(token)?.header?.alg === jwtAlgorithm
+  } catch {
+    return false
+  }
+}
+
+const requirePinnedAlgorithm = (middleware: (req: Request, res: Response, next: NextFunction) => void) => (req: Request, res: Response, next: NextFunction) => {
+  const token = utils.jwtFrom(req)
+  if (token !== undefined && !hasPinnedAlgorithm(token)) {
+    next(new UnauthorizedError('invalid_token', { message: `jwt algorithm must be ${jwtAlgorithm}` }))
+    return
+  }
+  middleware(req, res, next)
+}
+
+export const isAuthorized = () => requirePinnedAlgorithm(expressJwt(({ secret: publicKey, algorithms: [jwtAlgorithm] }) as any))
+export const denyAll = () => requirePinnedAlgorithm(expressJwt({ secret: '' + Math.random(), algorithms: [jwtAlgorithm] } as any))
+export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: jwtAlgorithm })
+export const verify = (token: string) => token ? hasPinnedAlgorithm(token) && (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
 export const decode = (token: string) => { return jws.decode(token)?.payload }
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
@@ -187,7 +208,7 @@ export const appendUserId = () => {
 
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
   const token = req.cookies.token || utils.jwtFrom(req)
-  if (token) {
+  if (token && hasPinnedAlgorithm(token)) {
     jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
       if (err === null) {
         if (authenticatedUsers.get(token) === undefined) {
