@@ -6,6 +6,8 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import crypto from 'node:crypto'
+import sinon from 'sinon'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -109,6 +111,49 @@ describe('insecurity', () => {
       expect(security.authenticatedUsers.from({ headers: {} } as unknown as Request)).to.equal(undefined)
       expect(security.authenticatedUsers.from({} as unknown as Request)).to.equal(undefined)
     })
+  })
+
+  describe('JWT algorithm pinning', () => {
+    const forgeToken = (alg: string, sign: (input: string) => string) => {
+      const header = Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ data: { email: 'admin@juice-sh.op', role: security.roles.admin } })).toString('base64url')
+      return `${header}.${payload}.${sign(`${header}.${payload}`)}`
+    }
+    const unsignedToken = () => forgeToken('none', () => '')
+    const publicKeyHmacToken = () => forgeToken('HS256', (input) => crypto.createHmac('sha256', security.publicKey).update(input).digest('base64url'))
+
+    it('verify accepts tokens issued by authorize', () => {
+      expect(security.verify(security.authorize({ data: { email: 'admin@juice-sh.op' } }))).to.equal(true)
+    })
+
+    it('verify rejects unsigned tokens', () => {
+      expect(security.verify(unsignedToken())).to.equal(false)
+    })
+
+    it('verify rejects tokens HMAC-signed with the public RSA key', () => {
+      expect(security.verify(publicKeyHmacToken())).to.equal(false)
+    })
+
+    it('isAuthorized accepts tokens issued by authorize', () => {
+      const next = sinon.spy()
+      security.isAuthorized()({ headers: { authorization: `Bearer ${security.authorize({ data: {} })}` } } as unknown as Request, {} as any, next)
+      expect(next.calledOnceWithExactly()).to.equal(true)
+    })
+
+    for (const [name, token] of [['unsigned tokens', unsignedToken], ['tokens HMAC-signed with the public RSA key', publicKeyHmacToken]] as const) {
+      it(`isAuthorized rejects ${name}`, () => {
+        const next = sinon.spy()
+        security.isAuthorized()({ headers: { authorization: `Bearer ${token()}` } } as unknown as Request, {} as any, next)
+        expect(next.calledOnce).to.equal(true)
+        expect(next.firstCall.args[0]?.status).to.equal(401)
+      })
+
+      it(`denyAll rejects ${name}`, () => {
+        const next = sinon.spy()
+        security.denyAll()({ headers: { authorization: `Bearer ${token()}` } } as unknown as Request, {} as any, next)
+        expect(next.firstCall.args[0]?.status).to.equal(401)
+      })
+    }
   })
 
   describe('sanitizeHtml', () => {

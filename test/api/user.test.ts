@@ -5,6 +5,7 @@
 
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
@@ -27,6 +28,21 @@ const jsonHeader = { 'content-type': 'application/json' }
 void describe('/api/Users', () => {
   void it('GET all users is forbidden via public API', async () => {
     const res = await request(app).get('/api/Users')
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET all users rejects unsigned JWTs', async () => {
+    const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
+    const payload = Buffer.from(JSON.stringify({ data: { email: 'admin@juice-sh.op', role: security.roles.admin } })).toString('base64url')
+    const res = await request(app).get('/api/Users').set({ Authorization: `Bearer ${header}.${payload}.` })
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET all users rejects JWTs HMAC-signed with the public RSA key', async () => {
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+    const payload = Buffer.from(JSON.stringify({ data: { email: 'admin@juice-sh.op', role: security.roles.admin } })).toString('base64url')
+    const signature = crypto.createHmac('sha256', security.publicKey).update(`${header}.${payload}`).digest('base64url')
+    const res = await request(app).get('/api/Users').set({ Authorization: `Bearer ${header}.${payload}.${signature}` })
     assert.equal(res.status, 401)
   })
 
