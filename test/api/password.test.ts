@@ -260,3 +260,23 @@ void describe('/rest/user/reset-password', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 })
+
+void describe('/rest/user/reset-password rate limiting', () => {
+  void it('POST password reset is rate limited per account even with spoofed X-Forwarded-For headers', async () => {
+    const email = 'morty@' + config.get<string>('application.domain')
+    let res
+    for (let i = 0; i <= 100; i++) {
+      res = await request(app)
+        .post('/rest/user/reset-password')
+        .set({ 'content-type': 'application/json', 'X-Forwarded-For': `10.0.${Math.floor(i / 256)}.${i % 256}` })
+        .send({ email, answer: 'guess' + i, new: 'abcdef', repeat: 'abcdef' })
+    }
+    assert.equal(res?.status, 429)
+
+    const otherAccountRes = await request(app)
+      .post('/rest/user/reset-password')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'jim@' + config.get<string>('application.domain'), answer: 'guess', new: 'abcdef', repeat: 'abcdef' })
+    assert.equal(otherAccountRes.status, 401)
+  })
+})

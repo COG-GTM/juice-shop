@@ -1135,23 +1135,24 @@
 		]
 	},
 	"resetPasswordMortyChallenge_1.ts": {
-		"added": [
-			2
-		],
+		"added": [],
 		"removed": []
 	},
 	"resetPasswordMortyChallenge_2.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			2
+		]
 	},
 	"resetPasswordMortyChallenge_3.ts": {
 		"added": [
-			4,
-			5
+			3,
+			4
 		],
 		"removed": [
-			4,
-			5
+			2,
+			3,
+			4
 		]
 	},
 	"resetPasswordMortyChallenge_4_correct.ts": {

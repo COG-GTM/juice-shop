@@ -329,3 +329,16 @@ void describe('/rest/2fa/disable', () => {
     assert.equal(statusRes2.body.setup, true)
   })
 })
+
+void describe('/rest/2fa/verify rate limiting', () => {
+  void it('POST verify is rate limited even with spoofed X-Forwarded-For headers', async () => {
+    let res
+    for (let i = 0; i <= 100; i++) {
+      res = await request(app)
+        .post('/rest/2fa/verify')
+        .set({ ...jsonHeader, 'X-Forwarded-For': `10.0.${Math.floor(i / 256)}.${i % 256}` })
+        .send({ tmpToken: 'invalid', totpToken: '123456' })
+    }
+    assert.equal(res?.status, 429)
+  })
+})
