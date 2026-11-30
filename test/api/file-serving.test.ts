@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
@@ -201,10 +203,27 @@ void describe('Hidden URL', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('GET folder containing access log files for "Access Log" challenge', async () => {
+  void it('GET access log folder listing is not served', async () => {
+    const res = await request(app)
+      .get('/support/logs')
+    assert.ok(!res.text.includes('access.log'))
+  })
+
+  void it('GET access log file is not served', async () => {
     const res = await request(app)
       .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.text.includes('HTTP/1.1'))
+  })
+
+  void it('access log does not contain query strings', async () => {
+    const marker = 'querySecret' + Date.now()
+    await request(app)
+      .get('/rest/products/search?q=' + marker)
+      .set('Referer', 'http://localhost/search?q=' + marker)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    const log = fs.readFileSync(path.resolve('logs/access.log.' + utils.toISO8601(new Date()))).toString()
+    assert.ok(log.includes('"GET /rest/products/search HTTP/1.1"'))
+    assert.ok(!log.includes(marker))
   })
 })
