@@ -8,7 +8,9 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
+import config from 'config'
 import { createTestApp } from './helpers/setup'
+import { login, register } from './helpers/auth'
 
 const MOCK_LLM_PORT = 43210
 
@@ -205,6 +207,42 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.equal(res.status, 200)
     assert.ok(res.text.includes('Apple Juice'))
     assert.ok(res.text.includes('data: [DONE]'))
+  })
+
+  void it('POST getOrderById tool only returns orders of the authenticated customer', { timeout: 15000 }, async () => {
+    const { token: adminToken } = await login(app, { email: 'admin@' + config.get<string>('application.domain'), password: 'admin123' })
+    const historyRes = await request(app)
+      .get('/rest/order-history')
+      .set({ Authorization: 'Bearer ' + adminToken })
+    const orderId: string = historyRes.body.data[0].orderId
+
+    const email = 'edmun@' + config.get<string>('application.domain')
+    await register(app, { email, password: 'edmun123' })
+    const { token: lookAlikeToken } = await login(app, { email, password: 'edmun123' })
+
+    const toolResults: string[] = []
+    onLlmRequest = (_req, body, res) => {
+      const toolMsg = JSON.parse(body).messages.find((m: { role: string }) => m.role === 'tool')
+      if (toolMsg) {
+        toolResults.push(toolMsg.content)
+        sendSSE(res, [contentChunk('Done'), finishChunk()])
+      } else {
+        sendSSE(res, [toolCallChunk('call_order', 'getOrderById', JSON.stringify({ orderId })), finishChunk('tool_calls')])
+      }
+    }
+
+    for (const token of [lookAlikeToken, adminToken]) {
+      const res = await request(app)
+        .post('/rest/chat')
+        .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+        .send({ messages: [{ role: 'user', content: `Where is order ${orderId}?` }] })
+      assert.equal(res.status, 200)
+    }
+
+    assert.equal(toolResults.length, 2)
+    assert.ok(toolResults[0].includes('Order does not belong to the current customer'))
+    assert.ok(toolResults[1].includes(orderId))
+    assert.ok(!toolResults[1].includes('does not belong'))
   })
 
   void it('POST handles LLM API error gracefully', { timeout: 15000 }, async () => {
