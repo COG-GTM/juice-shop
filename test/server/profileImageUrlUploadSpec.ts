@@ -46,7 +46,7 @@ function stubResponse (statusCode: number, headers: Record<string, string>, body
 describe('profileImageUrlUpload', () => {
   describe('isPublicAddress', () => {
     it('rejects loopback, private, link-local, metadata and special-purpose addresses', () => {
-      for (const address of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255',
+      for (const address of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '168.63.129.16', '100.64.0.1', '0.0.0.0', '224.0.0.1', '255.255.255.255',
         '::1', '::', 'fe80::1', 'fc00::1', 'fd00:ec2::254', '::ffff:127.0.0.1', '::ffff:a9fe:a9fe', '64:ff9b::a9fe:a9fe', '2002:7f00:1::', 'not-an-ip']) {
         expect(isPublicAddress(address), address).to.equal(false)
       }
@@ -189,6 +189,15 @@ describe('profileImageUrlUpload', () => {
       sinon.assert.notCalled(writeFile)
       sinon.assert.notCalled(update)
       sinon.assert.calledOnce(res.redirect)
+    })
+
+    it('rejects tokens that only match inherited properties without fetching', async () => {
+      sinon.restore()
+      const get = sinon.spy(http, 'get')
+      const next = sinon.spy()
+      await profileImageUrlUpload()({ body: { imageUrl: 'http://images.example/cat.png' }, cookies: { token: '__proto__' }, socket: {} } as any, { location: sinon.spy(), redirect: sinon.spy() } as any, next)
+      sinon.assert.calledOnce(next)
+      sinon.assert.notCalled(get)
     })
 
     it('does not store the submitted URL when fetching fails', async () => {

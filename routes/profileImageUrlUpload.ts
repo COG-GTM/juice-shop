@@ -24,7 +24,7 @@ const allowedImageExtensions = ['jpg', 'png', 'gif', 'webp']
 const nonPublicIPv4 = new net.BlockList()
 const nonPublicIPv6 = new net.BlockList()
 for (const [network, prefix] of [
-  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['168.63.129.16', 32], ['169.254.0.0', 16],
   ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16],
   ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]
 ] as const) {
@@ -36,6 +36,10 @@ for (const [network, prefix] of [
 ] as const) {
   nonPublicIPv6.addSubnet(network, prefix, 'ipv6')
 }
+
+// Dedicated agents so environment proxy settings cannot route around publicAddressLookup
+const directHttpAgent = new http.Agent()
+const directHttpsAgent = new https.Agent()
 
 export function isPublicAddress (address: string): boolean {
   const family = net.isIP(address)
@@ -78,8 +82,8 @@ export async function fetchPublicImage (imageUrl: string, redirectsLeft = MAX_RE
 
   return await new Promise<Buffer>((resolve, reject) => {
     let responded = false
-    const client = url.protocol === 'https:' ? https : http
-    const request = client.get(url, { lookup: publicAddressLookup, headers: { Accept: 'image/*' } }, (response) => {
+    const [client, agent] = url.protocol === 'https:' ? [https, directHttpsAgent] : [http, directHttpAgent]
+    const request = client.get(url, { agent, lookup: publicAddressLookup, headers: { Accept: 'image/*' } }, (response) => {
       responded = true
       const status = response.statusCode ?? 0
       if (status >= 300 && status < 400 && response.headers.location) {
@@ -146,7 +150,7 @@ export function profileImageUrlUpload () {
   return async (req: Request, res: Response, next: NextFunction) => {
     if (req.body.imageUrl !== undefined) {
       const loggedInUser = security.authenticatedUsers.get(req.cookies.token)
-      if (!loggedInUser) {
+      if (loggedInUser?.data?.id === undefined) {
         next(new Error('Blocked illegal activity by ' + req.socket.remoteAddress))
         return
       }
