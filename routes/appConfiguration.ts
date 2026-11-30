@@ -53,7 +53,7 @@ function pick (source: any, allowlist: Allowlist): Record<string, unknown> {
   if (source === null || typeof source !== 'object') return result
   for (const [key, rule] of Object.entries(allowlist)) {
     if (source[key] === undefined || !Object.prototype.hasOwnProperty.call(source, key)) continue
-    result[key] = rule === true ? structuredClone(source[key]) : pick(source[key], rule)
+    result[key] = rule === true || source[key] === null ? structuredClone(source[key]) : pick(source[key], rule)
   }
   return result
 }
