@@ -21,7 +21,7 @@ import * as z85 from 'z85'
 
 export const revokedKeyFingerprints = ['b03e0bd15881d52c061a4d27025dabc5f983ad6676a882915fc60a03545ee1ac']
 
-export const keyFingerprint = (key: crypto.KeyObject) => crypto.createHash('sha256').update(crypto.createPublicKey(key).export({ type: 'spki', format: 'der' })).digest('hex')
+export const keyFingerprint = (key: crypto.KeyObject) => crypto.createHash('sha256').update((key.type === 'public' ? key : crypto.createPublicKey(key)).export({ type: 'spki', format: 'der' })).digest('hex')
 
 const validateSigningKey = (key: crypto.KeyObject, revoked: string[]) => {
   if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) {
