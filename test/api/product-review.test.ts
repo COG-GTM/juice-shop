@@ -105,6 +105,15 @@ void describe('/rest/products/:id/reviews', () => {
     assert.equal(res.status, 400)
   })
 
+  void it('PUT product review is rejected for a product id beyond the safe integer range', async () => {
+    const { token } = await login(app, await seededCredentials('jim'))
+    const res = await request(app)
+      .put(`/rest/products/${'9'.repeat(400)}/reviews`)
+      .set({ Authorization: `Bearer ${token}` })
+      .send({ message: 'Oversized product id' })
+    assert.equal(res.status, 400)
+  })
+
   void it('PUT product review is rejected for a product that does not exist', async () => {
     const { token } = await login(app, await seededCredentials('jim'))
     const res = await request(app)

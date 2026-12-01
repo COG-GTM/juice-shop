@@ -18,7 +18,7 @@ export function createProductReviews () {
     if (!author) {
       return res.status(401).json({ status: 'error', message: 'Unauthorized' })
     }
-    if (!/^\d+$/.test(req.params.id)) {
+    if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(Number(req.params.id))) {
       return res.status(400).json({ status: 'error', message: 'Invalid product id' })
     }
     const message = req.body?.message
