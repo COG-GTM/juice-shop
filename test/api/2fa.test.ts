@@ -140,6 +140,20 @@ void describe('/rest/2fa/status', () => {
 
     assert.equal(res.status, 401)
   })
+
+  void it('GET rate limit is counted per user and not consumed by anonymous requests', async () => {
+    for (let i = 0; i < 101; i++) {
+      assert.equal((await request(app).get('/rest/2fa/status')).status, 401)
+    }
+    const { token: jimToken } = await login(app, { email: `jim@${config.get<string>('application.domain')}`, password: 'ncc-1701' })
+    const { token: adminToken } = await login(app, { email: `admin@${config.get<string>('application.domain')}`, password: 'admin123' })
+
+    for (let i = 0; i < 100; i++) {
+      assert.equal((await getStatus(jimToken)).status, 200)
+    }
+    assert.equal((await getStatus(jimToken)).status, 429)
+    assert.equal((await getStatus(adminToken)).status, 200)
+  })
 })
 
 void describe('/rest/2fa/setup', () => {
