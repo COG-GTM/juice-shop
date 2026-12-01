@@ -139,6 +139,7 @@ export function placeOrder () {
             fileWriter.removeAllListeners('finish')
             fileWriter.on('finish', () => { fs.unlink(path.join('ftp/', pdfFile), () => {}) })
             doc.end()
+            await basket.update({ coupon: null })
             res.status(400).json({ error: res.__('Order total must not be negative.') })
             return
           }
