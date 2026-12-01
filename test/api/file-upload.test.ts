@@ -119,8 +119,10 @@ void describe('/file-upload', () => {
     const res = await request(app)
       .post('/file-upload')
       .set('Content-Type', `multipart/form-data; boundary=${boundary}`)
+      .set('Accept', 'application/json')
       .send(body)
     assert.equal(res.status, 500)
+    assert.equal(res.body.error.message, 'Field name missing')
 
     const file = path.resolve(__dirname, '../files/validSizeAndTypeForClient.pdf')
     const followUp = await request(app)
