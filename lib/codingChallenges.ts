@@ -151,7 +151,14 @@ export function parseCodingChallengeInfo (source: string, filename?: string): Co
 
 export function loadCodingChallengeInfos (directory = './data/static/codefixes'): ReadonlyMap<string, CodingChallengeInfo> {
   const infos = new Map<string, CodingChallengeInfo>()
-  for (const file of readdirSync(directory).filter(file => file.endsWith('.info.yml'))) {
+  let files: string[]
+  try {
+    files = readdirSync(directory)
+  } catch (err) {
+    logger.warn(`Coding challenge info directory ${directory} could not be read; hints and fix explanations will be unavailable: ${err instanceof Error ? err.message : String(err)}`)
+    return infos
+  }
+  for (const file of files.filter(file => file.endsWith('.info.yml'))) {
     try {
       infos.set(file.slice(0, -'.info.yml'.length), parseCodingChallengeInfo(readFileSync(path.join(directory, file), 'utf8'), file))
     } catch (err) {

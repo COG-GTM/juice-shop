@@ -99,6 +99,10 @@ describe('codingChallengeInfo', () => {
       fs.rmSync(directory, { recursive: true, force: true })
     }
   })
+
+  it('should return no infos instead of throwing when the directory is missing', () => {
+    expect(loadCodingChallengeInfos(path.join(os.tmpdir(), 'codefixes-does-not-exist')).size).to.equal(0)
+  })
 })
 
 describe('checkCorrectFix', () => {
