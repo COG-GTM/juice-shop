@@ -1,0 +1,92 @@
+/*
+ * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
+ * SPDX-License-Identifier: MIT
+ */
+
+import sinon from 'sinon'
+import chai from 'chai'
+import sinonChai from 'sinon-chai'
+import config from 'config'
+import { oauthLogin } from '../../routes/oauthLogin'
+import { UserModel } from '../../models/user'
+import { BasketModel } from '../../models/basket'
+const expect = chai.expect
+chai.use(sinonChai)
+
+describe('oauthLogin', () => {
+  const clientId = config.get<string>('application.googleOauth.clientId')
+  let req: any
+  let res: any
+  let fetchStub: sinon.SinonStub
+
+  const tokenInfo = (info: Record<string, unknown>, ok = true) => ({ ok, json: async () => info })
+
+  beforeEach(() => {
+    req = { body: { accessToken: 'ACCESS_TOKEN' } }
+    res = { status: sinon.stub(), send: sinon.spy(), json: sinon.spy() }
+    res.status.returns(res)
+    fetchStub = sinon.stub(globalThis, 'fetch')
+    sinon.stub(BasketModel, 'findOrCreate').resolves([{ id: 7 }] as any)
+  })
+
+  afterEach(() => {
+    sinon.restore()
+  })
+
+  it('should reject requests without an access token', async () => {
+    req.body = {}
+    await oauthLogin()(req, res)
+    expect(res.status).to.have.been.calledWith(400)
+    expect(fetchStub.called).to.equal(false)
+  })
+
+  it('should reject access tokens Google does not accept', async () => {
+    fetchStub.resolves(tokenInfo({}, false))
+    await oauthLogin()(req, res)
+    expect(res.status).to.have.been.calledWith(401)
+  })
+
+  it('should reject access tokens issued for another OAuth client', async () => {
+    fetchStub.resolves(tokenInfo({ aud: 'other-client', azp: 'other-client', email: 'alice@example.com', email_verified: 'true', expires_in: '3599' }))
+    await oauthLogin()(req, res)
+    expect(res.status).to.have.been.calledWith(401)
+  })
+
+  it('should reject access tokens without a verified email', async () => {
+    fetchStub.resolves(tokenInfo({ aud: clientId, email: 'alice@example.com', email_verified: 'false', expires_in: '3599' }))
+    await oauthLogin()(req, res)
+    expect(res.status).to.have.been.calledWith(401)
+  })
+
+  it('should refuse to sign into an existing password account', async () => {
+    fetchStub.resolves(tokenInfo({ aud: clientId, email: 'alice@example.com', email_verified: 'true', expires_in: '3599' }))
+    sinon.stub(UserModel, 'findOne').resolves({ id: 1, email: 'alice@example.com', isOAuthUser: false, totpSecret: '' } as any)
+    await oauthLogin()(req, res)
+    expect(res.status).to.have.been.calledWith(401)
+    expect(res.json.called).to.equal(false)
+  })
+
+  it('should create an OAuth account with a random password and issue a session', async () => {
+    fetchStub.resolves(tokenInfo({ aud: clientId, email: 'alice@example.com', email_verified: 'true', expires_in: '3599' }))
+    sinon.stub(UserModel, 'findOne').resolves(null)
+    const create = sinon.stub(UserModel, 'create').resolves({ id: 2, email: 'alice@example.com', isOAuthUser: true, totpSecret: '' } as any)
+
+    await oauthLogin()(req, res)
+
+    const created = create.firstCall.args[0] as any
+    expect(created.email).to.equal('alice@example.com')
+    expect(created.isOAuthUser).to.equal(true)
+    expect(created.password).to.match(/^[0-9a-f]{64}$/)
+    expect(created.password).to.not.equal(Buffer.from('moc.elpmaxe@ecila').toString('base64'))
+    expect(res.json).to.have.been.calledWithMatch({ authentication: { bid: 7, umail: 'alice@example.com' } })
+    expect(fetchStub.firstCall.args[1].body).to.equal('access_token=ACCESS_TOKEN')
+  })
+
+  it('should require the second factor for OAuth accounts with 2FA enabled', async () => {
+    fetchStub.resolves(tokenInfo({ aud: clientId, email: 'alice@example.com', email_verified: 'true', expires_in: '3599' }))
+    sinon.stub(UserModel, 'findOne').resolves({ id: 2, email: 'alice@example.com', isOAuthUser: true, totpSecret: 'SECRET' } as any)
+    await oauthLogin()(req, res)
+    expect(res.status).to.have.been.calledWith(401)
+    expect(res.json).to.have.been.calledWithMatch({ status: 'totp_token_required' })
+  })
+})
