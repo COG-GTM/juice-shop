@@ -42,8 +42,7 @@ export function consumeWallet (address: string, now = Date.now()) {
 }
 
 interface ExploitProvider {
-  websocket: { onerror: ((error: any) => void) | null, onclose: (() => void) | null }
-  destroy: () => unknown
+  websocket: { onerror: ((error: any) => void) | null, onclose: (() => void) | null, close: () => void }
 }
 
 export const LISTENER_RETRY_DELAY_MS = 60 * 1000
@@ -65,8 +64,9 @@ function releaseExploitListener (listener: Promise<void>, provider?: ExploitProv
   if (provider !== undefined) {
     provider.websocket.onerror = null
     provider.websocket.onclose = null
+    // provider.destroy() would reject a still-queued eth_subscribe that ethers never catches, crashing the process
     try {
-      void Promise.resolve(provider.destroy()).catch(() => {})
+      provider.websocket.close()
     } catch {}
   }
 }

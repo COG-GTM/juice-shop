@@ -96,7 +96,7 @@ describe('web3Wallet', () => {
       exploitHandler = undefined
       subscribeError = undefined
       class WebSocketProvider {
-        websocket: any = { onerror: null, onclose: null }
+        websocket: any = { onerror: null, onclose: null, close: sinon.spy() }
         destroy = sinon.spy()
         constructor () { providers.push(this) }
       }
@@ -134,14 +134,15 @@ describe('web3Wallet', () => {
       expect(walletsConnected.size).to.equal(0)
     })
 
-    it('destroys the provider and stores nothing when subscribing to the contract fails', async () => {
+    it('closes the socket and stores nothing when subscribing to the contract fails', async () => {
       subscribeError = new Error('subscribe failed')
 
       await contractExploitListener()(validRequest(), res)
 
       expect(res.status).to.have.been.calledWith(500)
       expect(providers.length).to.equal(1)
-      expect(providers[0].destroy.calledOnce).to.equal(true)
+      expect(providers[0].websocket.close.calledOnce).to.equal(true)
+      expect(providers[0].destroy.called).to.equal(false)
       expect(walletsConnected.size).to.equal(0)
 
       subscribeError = undefined
@@ -155,11 +156,12 @@ describe('web3Wallet', () => {
       expect(walletsConnected.has(address(1))).to.equal(true)
     })
 
-    it('destroys a failed provider and throttles reconnects', async () => {
+    it('closes a failed socket and throttles reconnects', async () => {
       await contractExploitListener()(validRequest(), res)
       providers[0].websocket.onerror(new Error('401'))
 
-      expect(providers[0].destroy.calledOnce).to.equal(true)
+      expect(providers[0].websocket.close.calledOnce).to.equal(true)
+      expect(providers[0].destroy.called).to.equal(false)
       for (let i = 0; i < 10; i++) {
         await contractExploitListener()(validRequest(), res)
       }
@@ -175,7 +177,8 @@ describe('web3Wallet', () => {
       await contractExploitListener()(validRequest(), res)
       providers[0].websocket.onclose()
 
-      expect(providers[0].destroy.calledOnce).to.equal(true)
+      expect(providers[0].websocket.close.calledOnce).to.equal(true)
+      expect(providers[0].destroy.called).to.equal(false)
       now = LISTENER_RETRY_DELAY_MS
       await contractExploitListener()(validRequest(), res)
       expect(providers.length).to.equal(2)
