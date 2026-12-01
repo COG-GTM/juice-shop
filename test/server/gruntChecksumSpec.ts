@@ -32,6 +32,7 @@ function loadChecksumTask (): () => void {
 
 describe('grunt checksum task', () => {
   const cwd = process.cwd()
+  const expectedChecksumLine = `${crypto.createHash('sha256').update('ZIPDATA').digest('hex')}  juice-shop.zip\n`
   let tmp: string
 
   beforeEach(() => {
@@ -50,7 +51,7 @@ describe('grunt checksum task', () => {
   it('writes SHA-256 checksum files for packaged archives', () => {
     loadChecksumTask()()
 
-    expect(fs.readFileSync('dist/juice-shop.zip.sha256', 'utf8')).to.equal(crypto.createHash('sha256').update('ZIPDATA').digest('hex'))
+    expect(fs.readFileSync('dist/juice-shop.zip.sha256', 'utf8')).to.equal(expectedChecksumLine)
     expect(fs.existsSync('dist/juice-shop.zip.md5')).to.equal(false)
   })
 
@@ -69,6 +70,16 @@ describe('grunt checksum task', () => {
     loadChecksumTask()()
 
     expect(fs.existsSync('dist/juice-shop.zip.sha256.sha256')).to.equal(false)
-    expect(fs.readFileSync('dist/juice-shop.zip.sha256', 'utf8')).to.equal(crypto.createHash('sha256').update('ZIPDATA').digest('hex'))
+    expect(fs.readFileSync('dist/juice-shop.zip.sha256', 'utf8')).to.equal(expectedChecksumLine)
+  })
+
+  it('removes stale .md5 files instead of checksumming them', () => {
+    fs.writeFileSync('dist/juice-shop.zip.md5', 'stale')
+
+    loadChecksumTask()()
+
+    expect(fs.existsSync('dist/juice-shop.zip.md5')).to.equal(false)
+    expect(fs.existsSync('dist/juice-shop.zip.md5.sha256')).to.equal(false)
+    expect(fs.readFileSync('dist/juice-shop.zip.sha256', 'utf8')).to.equal(expectedChecksumLine)
   })
 })

@@ -71,11 +71,12 @@ module.exports = function (grunt) {
   grunt.registerTask('checksum', 'Create .sha256 checksum files', function () {
     const fs = require('node:fs')
     const crypto = require('node:crypto')
-    fs.readdirSync('dist/').filter(file => !file.endsWith('.sha256')).forEach(file => {
+    fs.readdirSync('dist/').filter(file => !file.endsWith('.sha256') && !file.endsWith('.md5')).forEach(file => {
       const buffer = fs.readFileSync('dist/' + file)
       const sha256Hash = crypto.createHash('sha256').update(buffer).digest('hex')
       const sha256FileName = 'dist/' + file + '.sha256'
-      grunt.file.write(sha256FileName, sha256Hash)
+      grunt.file.write(sha256FileName, `${sha256Hash}  ${file}\n`)
+      fs.rmSync('dist/' + file + '.md5', { force: true })
       grunt.log.write(`Checksum ${sha256Hash} written to file ${sha256FileName}.`).verbose.write('...').ok()
       grunt.log.writeln()
     })
