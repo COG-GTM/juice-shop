@@ -165,8 +165,10 @@ void describe('/rest/products/reviews', () => {
       })
     assert.equal(res.status, 400)
 
-    const reviews = await request(app).get('/rest/products/2/reviews')
-    assert.ok(reviews.body.data.every((review: { message: string }) => review.message !== 'trololololololololololololololololololololololololololol'))
+    for (const productId of [1, 2]) {
+      const reviews = await request(app).get(`/rest/products/${productId}/reviews`)
+      assert.ok(reviews.body.data.every((review: { message: string }) => review.message !== 'trololololololololololololololololololololololololololol'))
+    }
   })
 
   void it('PATCH product review with a $where selector is rejected', async () => {
@@ -179,8 +181,10 @@ void describe('/rest/products/reviews', () => {
       })
     assert.equal(res.status, 400)
 
-    const reviews = await request(app).get('/rest/products/2/reviews')
-    assert.ok(reviews.body.data.every((review: { message: string }) => review.message !== 'pwned' && review.message !== 'pwned via $where'))
+    for (const productId of [1, 2]) {
+      const reviews = await request(app).get(`/rest/products/${productId}/reviews`)
+      assert.ok(reviews.body.data.every((review: { message: string }) => review.message !== 'pwned' && review.message !== 'pwned via $where'))
+    }
   })
 
   void it('PATCH product review with a non-string message is rejected', async () => {
