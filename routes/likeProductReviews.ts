@@ -8,6 +8,23 @@ import { type Request, type Response, type NextFunction } from 'express'
 import * as security from '../lib/insecurity'
 import * as db from '../data/mongodb'
 
+// MarsDB updates are read-modify-write without isolation, so likes on the same review are serialized
+const pendingLikes = new Map<string, Promise<unknown>>()
+
+async function serializedPerReview<T> (id: string, task: () => Promise<T>): Promise<T> {
+  const previous = pendingLikes.get(id) ?? Promise.resolve()
+  const current = previous.then(task)
+  const tail = current.catch(() => {})
+  pendingLikes.set(id, tail)
+  try {
+    return await current
+  } finally {
+    if (pendingLikes.get(id) === tail) {
+      pendingLikes.delete(id)
+    }
+  }
+}
+
 export function likeProductReviews () {
   return async (req: Request, res: Response, next: NextFunction) => {
     const id = req.body.id
@@ -18,21 +35,24 @@ export function likeProductReviews () {
     if (typeof id !== 'string') {
       return res.status(400).json({ error: 'Wrong Params' })
     }
+    const email = user.data.email
 
     try {
-      const review = await db.reviewsCollection.findOne({ _id: id })
-      if (!review) {
-        return res.status(404).json({ error: 'Not found' })
-      }
-
-      const result = await db.reviewsCollection.update(
-        { _id: id, likedBy: { $ne: user.data.email } },
-        { $inc: { likesCount: 1 }, $push: { likedBy: user.data.email } }
-      )
-      if (result.modified === 0) {
-        return res.status(403).json({ error: 'Not allowed' })
-      }
-      res.json(result)
+      const outcome = await serializedPerReview(id, async () => {
+        const review = await db.reviewsCollection.findOne({ _id: id })
+        if (!review) {
+          return { status: 404, body: { error: 'Not found' } }
+        }
+        if (review.likedBy.includes(email)) {
+          return { status: 403, body: { error: 'Not allowed' } }
+        }
+        const result = await db.reviewsCollection.update(
+          { _id: id },
+          { $inc: { likesCount: 1 }, $push: { likedBy: email } }
+        )
+        return { status: 200, body: result }
+      })
+      res.status(outcome.status).json(outcome.body)
     } catch (err) {
       res.status(400).json({ error: 'Wrong Params' })
     }
