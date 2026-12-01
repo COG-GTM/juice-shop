@@ -77,7 +77,7 @@ void describe('/file-upload resource limits', () => {
     const started = Date.now()
     const res = await request(app).post('/file-upload').set(jimHeader).attach('file', Buffer.from(yaml), 'emptyStrings.yml')
     assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`)
-    assert.equal(res.status, 503)
+    assert.equal(res.status, utils.isChallengeEnabled(challenges.yamlBombChallenge) ? 503 : 410)
   })
 
   void it('POST file without authentication is still rejected with 401', async () => {
