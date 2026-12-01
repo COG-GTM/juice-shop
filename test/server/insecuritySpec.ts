@@ -253,6 +253,21 @@ describe('insecurity', () => {
       }
     })
 
+    it('refuses a public key configured as the signing key', () => {
+      const pem = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+      expect(() => security.loadJwtKeyPair({ JUICE_SHOP_JWT_PRIVATE_KEY: pem })).to.throw()
+    })
+
+    it('refuses RSA signing keys shorter than 2048 bits', () => {
+      const pem = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+      expect(() => security.loadJwtKeyPair({ JUICE_SHOP_JWT_PRIVATE_KEY: pem })).to.throw(/at least 2048 bits/)
+    })
+
+    it('refuses non-RSA signing keys', () => {
+      const pem = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+      expect(() => security.loadJwtKeyPair({ JUICE_SHOP_JWT_PRIVATE_KEY: pem })).to.throw(/RSA private key/)
+    })
+
     it('treats only paths below a directory as inside it', () => {
       expect(security.isPathInside('/app/encryptionkeys', '/app/encryptionkeys/jwt.key', path.posix)).to.equal(true)
       expect(security.isPathInside('/app/encryptionkeys', '/app/encryptionkeys/..jwt.key', path.posix)).to.equal(true)
