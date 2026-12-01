@@ -232,8 +232,12 @@ void describe('Hidden URL', () => {
     await request(app)
       .get('/rest/' + pathMarker + '?secret=' + queryMarker)
       .set({ Referer: 'http://localhost:3000/' + pathMarker + '?secret=' + queryMarker })
-    await new Promise(resolve => setTimeout(resolve, 500))
-    const log = fs.readFileSync(path.resolve('logs/access.log.' + utils.toISO8601(new Date())), 'utf8')
+    const logFile = path.resolve('logs/access.log.' + utils.toISO8601(new Date()))
+    let log = ''
+    for (let i = 0; i < 50 && !log.includes(pathMarker); i++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''
+    }
     assert.ok(log.includes('"GET /rest/' + pathMarker + ' HTTP/1.1"'))
     assert.ok(log.includes('"http://localhost:3000/' + pathMarker + '"'))
     assert.ok(!log.includes(queryMarker))
