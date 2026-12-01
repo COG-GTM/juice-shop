@@ -11,6 +11,8 @@ import config from 'config'
 import path from 'node:path'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { challenges } from '../../data/datacache'
+import * as utils from '../../lib/utils'
 
 let app: Express
 
@@ -296,7 +298,10 @@ void describe('/rest/user/data-export', () => {
     assert.ok(!/[<>&]/.test(res.body.userData))
     const parsedData = JSON.parse(res.body.userData)
     const storedUsername = JSON.parse(Buffer.from(updatedToken.split('.')[1], 'base64url').toString()).data.username
-    assert.ok(storedUsername.includes('<') && storedUsername.includes('>') && storedUsername.includes('Tom &'))
+    assert.ok(storedUsername.includes('Tom &'))
+    if (utils.isChallengeEnabled(challenges.persistedXssUserChallenge)) {
+      assert.ok(storedUsername.includes('<') && storedUsername.includes('>'))
+    }
     assert.equal(parsedData.username, storedUsername)
     assert.ok(parsedData.reviews.some(({ message }: { message: string }) => message === reviewMessage))
   })
