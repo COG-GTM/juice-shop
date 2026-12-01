@@ -17,7 +17,7 @@ export function applyCoupon () {
 
       const basket = body.UserId !== undefined ? await BasketModel.findOne({ where: { id, UserId: body.UserId } }) : null
       if (!basket) {
-        return res.status(403).json({ status: 'error', message: 'You are not allowed to modify this basket.' })
+        return res.status(403).send('You are not allowed to modify this basket.')
       }
 
       await basket.update({ coupon: coupon?.toString() })

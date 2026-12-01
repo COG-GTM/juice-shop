@@ -333,6 +333,7 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
       .put('/rest/basket/1/coupon/' + encodeURIComponent(forgedCoupon))
       .set(authHeader)
     assert.equal(res.status, 403)
+    assert.equal(res.text, 'You are not allowed to modify this basket.')
     assert.equal((await BasketModel.findByPk(1))?.coupon, couponBefore)
   })
 
