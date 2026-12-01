@@ -134,7 +134,7 @@ export function placeOrder () {
           doc.font('Times-Roman').fontSize(15).text(req.__('Thank you for your order!'))
 
           challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 })
-          if (!(totalPrice >= 0)) {
+          if (!(Math.round(totalPrice * 100) >= 0)) {
             fileWriter.removeAllListeners('finish')
             fileWriter.on('finish', () => { fs.unlink(path.join('ftp/', pdfFile), () => {}) })
             doc.end()
