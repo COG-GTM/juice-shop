@@ -132,7 +132,7 @@ describe('insecurity', () => {
       expect(cookies).to.deep.equal([['token', token, { sameSite: 'lax', secure: false }]])
     })
 
-    it('does not restore or reissue legacy tokens that still carry password or TOTP claims', async () => {
+    it('restores legacy tokens without their password or TOTP claims and does not reissue them as cookie', async () => {
       const token = 'legacy.credential.token'
       const verifyStub = sinon.stub(jwt, 'verify').callsFake((_token: any, _key: any, callback: any) => callback(null, { data: { id: 4712, email: 'legacy@juice-sh.op', password: 'hash', totpSecret: 'SECRET' } }))
       const cookies: any[] = []
@@ -147,7 +147,7 @@ describe('insecurity', () => {
       }
 
       expect(cookies).to.deep.equal([])
-      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+      expect(security.authenticatedUsers.get(token)?.data).to.deep.equal({ id: 4712, email: 'legacy@juice-sh.op' })
     })
   })
 
