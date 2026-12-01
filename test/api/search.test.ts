@@ -100,6 +100,24 @@ void describe('/rest/products/search', () => {
     assert.equal(res.body.data.length, 0)
   })
 
+  void it('GET product search treats a where-clause terminating payload as a literal search term', async () => {
+    const res = await request(app)
+      .get("/rest/products/search?q='))--")
+    assert.equal(res.status, 200)
+    assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.equal(res.body.data.length, 0)
+  })
+
+  void it('GET product search ignores a non-string search parameter', async () => {
+    const productsRes = await request(app)
+      .get('/api/Products')
+    const searchRes = await request(app)
+      .get("/rest/products/search?q[]=')) union select id,'2','3',email,password,'6','7','8','9' from users--&q[]=x")
+    assert.equal(searchRes.status, 200)
+    assert.ok(searchRes.headers['content-type']?.includes('application/json'))
+    assert.equal(searchRes.body.data.length, productsRes.body.data.length)
+  })
+
   void it('GET product search with empty search parameter returns all products', async () => {
     const productsRes = await request(app)
       .get('/api/Products')
