@@ -50,6 +50,13 @@ describe('profileImageFetch', () => {
       }
     })
 
+    it('rejects ports reserved for non-HTTP protocols', () => {
+      for (const url of ['http://example.com:25/a.png', 'https://example.com:22/a.png', 'http://example.com:6667/a.png', 'http://93.184.216.34:10080/a.png']) {
+        expect(() => parseProfileImageUrl(url), url).to.throw(ProfileImageFetchError, /port is not allowed/)
+      }
+      expect(parseProfileImageUrl('https://example.com:8443/a.png').port).to.equal('8443')
+    })
+
     it('accepts absolute http and https URLs', () => {
       expect(parseProfileImageUrl('https://example.com/a.png').hostname).to.equal('example.com')
       expect(parseProfileImageUrl('http://example.com/a.png').hostname).to.equal('example.com')
