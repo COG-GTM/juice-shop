@@ -5,11 +5,12 @@
 
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { login, register } from './helpers/auth'
 
 let app: Express
 
@@ -46,6 +47,50 @@ void describe('/rest/order-history', () => {
     assert.equal(res.body.data[1].products[0].name, 'Eggfruit Juice (500ml)')
     assert.equal(res.body.data[1].products[0].price, 8.99)
     assert.equal(res.body.data[1].products[0].total, 26.97)
+  })
+
+  void it('GET order history does not include orders of a user with a vowel-colliding email', async () => {
+    const email = 'odmin@' + config.get<string>('application.domain')
+    const password = randomUUID()
+    await register(app, { email, password })
+    const { token } = await login(app, { email, password })
+
+    const res = await request(app)
+      .get('/rest/order-history')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.data, [])
+  })
+
+  void it('GET order history does not include orders for an account registered with the masked email of another user', async () => {
+    const email = ('admin@' + config.get<string>('application.domain')).replace(/[aeiou]/gi, '*')
+    const password = randomUUID()
+    await register(app, { email, password })
+    const { token } = await login(app, { email, password })
+
+    const res = await request(app)
+      .get('/rest/order-history')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.data, [])
+  })
+
+  void it('GET order history includes an order the customer just placed', async () => {
+    const { token } = await login(app, {
+      email: 'admin@' + config.get<string>('application.domain'),
+      password: 'admin123'
+    })
+    const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+
+    const checkout = await request(app).post('/rest/basket/1/checkout').set(authHeader)
+    assert.equal(checkout.status, 200)
+
+    const res = await request(app).get('/rest/order-history').set(authHeader)
+
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.some((order: { orderId: string }) => order.orderId === checkout.body.orderConfirmation))
   })
 })
 
