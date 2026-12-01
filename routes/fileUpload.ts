@@ -99,7 +99,7 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
             parser.on('entry', function (entry: any) {
               const absolutePath = path.resolve(complaintsDir, entry.path)
               challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
-              if (!extraction.aborted && entry.type === 'File' && isInsideComplaintsDir(absolutePath)) {
+              if (!extraction.aborted && entry.type === 'File' && !entry.path.includes('\0') && isInsideComplaintsDir(absolutePath)) {
                 extractWithinSizeLimit(entry, absolutePath, extraction, next)
               } else {
                 entry.autodrain()

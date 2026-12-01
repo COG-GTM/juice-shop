@@ -174,6 +174,16 @@ void describe('/file-upload', () => {
     }
   })
 
+  void it('POST zip file with null byte in entry name is skipped', async () => {
+    const file = path.resolve(__dirname, '../files/nullByteEntry.zip')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 204)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    assert.equal(fs.readdirSync(path.resolve('uploads/complaints')).filter((name) => name.startsWith('nullbyte') || name.endsWith('.part')).length, 0)
+  })
+
   void it('POST zip file with password protection', async () => {
     const file = path.resolve(__dirname, '../files/passwordProtected.zip')
     const res = await request(app)
