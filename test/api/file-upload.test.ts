@@ -113,6 +113,24 @@ void describe('/file-upload', () => {
     })
   }
 
+  void it('POST file with empty field name is rejected without crashing the server', async () => {
+    const boundary = 'emptyFieldNameBoundary'
+    const body = `--${boundary}\r\nContent-Disposition: form-data; name=""; filename="test.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\r\n--${boundary}--\r\n`
+    const res = await request(app)
+      .post('/file-upload')
+      .set('Content-Type', `multipart/form-data; boundary=${boundary}`)
+      .set('Accept', 'application/json')
+      .send(body)
+    assert.equal(res.status, 500)
+    assert.equal(res.body.error.message, 'Field name missing')
+
+    const file = path.resolve(__dirname, '../files/validSizeAndTypeForClient.pdf')
+    const followUp = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(followUp.status, 204)
+  })
+
   void it('POST file too large for API', async () => {
     const file = path.resolve(__dirname, '../files/invalidSizeForServer.pdf')
     const res = await request(app)
