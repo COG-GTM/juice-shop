@@ -94,11 +94,16 @@ export const sanitizeSecure = (html: string): string => {
 }
 
 const revokedTokens = new Map<string, number>()
+const revocationPruneIntervalMs = 60 * 1000
+let lastRevocationPrune = 0
 
 export const revokeToken = (token: string) => {
   const now = Date.now()
-  for (const [revoked, expiresAt] of revokedTokens) {
-    if (expiresAt <= now) revokedTokens.delete(revoked)
+  if (now - lastRevocationPrune >= revocationPruneIntervalMs) {
+    lastRevocationPrune = now
+    for (const [revoked, expiresAt] of revokedTokens) {
+      if (expiresAt <= now) revokedTokens.delete(revoked)
+    }
   }
   const payload = decode(utils.unquote(token))
   const exp = payload?.exp
