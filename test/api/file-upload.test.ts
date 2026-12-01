@@ -127,6 +127,25 @@ void describe('/file-upload', () => {
       assert.doesNotMatch(res.text, /root:.*:0:0:/)
     })
 
+    void it('POST XML with a long internal entity chain referenced from an attribute is rejected quickly', async () => {
+      const length = 6200
+      let entities = ''
+      let references = ''
+      for (let i = 0; i < length; i++) {
+        entities += `<!ENTITY e${i} "&e${i + 1};">`
+        references += `&e${i};`
+      }
+      const payload = Buffer.from(`<?xml version="1.0"?><!DOCTYPE foo [${entities}<!ENTITY e${length} SYSTEM "file:///etc/passwd">]><foo a="${references}">x</foo>`)
+      const started = Date.now()
+      const res = await request(app)
+        .post('/file-upload')
+        .set(authHeader)
+        .attach('file', payload, 'entityChain.xml')
+      assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`)
+      assert.equal(res.status, 410)
+      assert.doesNotMatch(res.text, /root:.*:0:0:/)
+    })
+
     void it('POST XML with XXE attack using a bare file path is rejected without disclosing the file', async () => {
       const payload = Buffer.from('<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "/etc/passwd">]><foo>&xxe;</foo>')
       const res = await uploadSolvesFileDisclosure(async () => await request(app)

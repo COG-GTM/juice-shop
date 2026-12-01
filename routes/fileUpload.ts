@@ -394,27 +394,40 @@ function reachableExternalEntities (data: string) {
   return externalTargets
 }
 
-function referencesExternalEntity (key: string, declarations: Map<string, { external: boolean, value: string }>) {
-  const pending = [key]
-  const visited = new Set<string>()
-  while (pending.length > 0) {
-    const current = pending.pop() as string
-    const declaration = declarations.get(current)
-    if (declaration === undefined || visited.has(current)) continue
-    if (declaration.external) return true
-    visited.add(current)
-    for (const [, name] of declaration.value.matchAll(/&([^\s;&%#<>"'[\]]+);/g)) pending.push('&' + name)
+function entitiesReferencingExternal (declarations: Map<string, { external: boolean, value: string }>) {
+  const referencedBy = new Map<string, string[]>()
+  const pending: string[] = []
+  for (const [key, declaration] of declarations) {
+    if (!key.startsWith('&')) continue
+    if (declaration.external) {
+      pending.push(key)
+      continue
+    }
+    for (const [, name] of declaration.value.matchAll(/&([^\s;&%#<>"'[\]]+);/g)) {
+      const referencers = referencedBy.get('&' + name) ?? []
+      referencers.push(key)
+      referencedBy.set('&' + name, referencers)
+    }
   }
-  return false
+  const external = new Set<string>(pending)
+  while (pending.length > 0) {
+    for (const referencer of referencedBy.get(pending.pop() as string) ?? []) {
+      if (!external.has(referencer)) {
+        external.add(referencer)
+        pending.push(referencer)
+      }
+    }
+  }
+  return external
 }
 
 const entityReferenceAt = /&([^\s;&%#<>"'[\]]+);/y
 
 function stripDeclaredReferences (text: string, declarations: Map<string, { external: boolean, value: string }>) {
-  const externalReferences = new Map<string, boolean>()
+  let externalReferences: Set<string> | null = null
   const isExternal = (key: string) => {
-    if (!externalReferences.has(key)) externalReferences.set(key, referencesExternalEntity(key, declarations))
-    return externalReferences.get(key) === true
+    externalReferences ??= entitiesReferencingExternal(declarations)
+    return externalReferences.has(key)
   }
   let result = ''
   let index = 0
