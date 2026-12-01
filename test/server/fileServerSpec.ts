@@ -45,6 +45,16 @@ describe('fileServer', () => {
     expect(res.sendFile).to.have.been.calledWith(path.resolve('ftp', 'incident-support.kdbx'))
   })
 
+  it('should pass unexpected errors to the Express error handler', async () => {
+    const error = new Error('sendFile failed')
+    res.sendFile = sinon.stub().throws(error)
+    req.params.file = 'announcement_encrypted.md'
+
+    await servePublicFiles()(req, res, next)
+
+    expect(next).to.have.been.calledWith(error)
+  })
+
   it('should serve PDF files from folder /ftp', async () => {
     const lstat = sinon.stub(fs, 'lstat').resolves({ isFile: () => true } as any)
     req.params.file = 'order_1234.pdf'

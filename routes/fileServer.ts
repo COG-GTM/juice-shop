@@ -16,14 +16,14 @@ const allowlistedFileTypes = ['.md', '.pdf']
 const allowlistedFileNames = ['incident-support.kdbx']
 
 export function servePublicFiles () {
-  return async ({ params }: Request, res: Response, next: NextFunction) => {
+  return ({ params }: Request, res: Response, next: NextFunction) => {
     const file = params.file
 
     if (file.includes('/')) {
       res.status(403)
       next(new Error('File names cannot contain forward slashes!'))
     } else {
-      await serveAllowlistedFile(file, res, next)
+      return serveAllowlistedFile(file, res, next).catch(next)
     }
   }
 
