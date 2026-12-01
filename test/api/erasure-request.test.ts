@@ -111,4 +111,16 @@ void describe('/dataerasure', () => {
     assert.ok(res.text.includes('juice-shop'))
     assert.ok(res.text.includes('......'))
   })
+
+  void it('POST erasure request with the coupon signing key file as layout parameter is blocked', async () => {
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+
+    const res = await request(app)
+      .post('/dataerasure/')
+      .set({ Cookie: 'token=' + token })
+      .send({ layout: '../data/juiceshop.coupon.key' })
+
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('File access not allowed'))
+  })
 })
