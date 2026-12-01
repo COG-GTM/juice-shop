@@ -164,6 +164,7 @@ describe('insecurity', () => {
     it('leaves bare ampersands unescaped', () => {
       expect(security.sanitizeSecure('a&b@example.com')).to.equal('a&b@example.com')
       expect(security.sanitizeSecure('Fish & chips')).to.equal('Fish & chips')
+      expect(security.sanitizeSecure('sales&plus@example.com')).to.equal('sales&plus@example.com')
     })
 
     it('settles deeply nested entities in a single pass', () => {
