@@ -153,7 +153,7 @@ void describe('/rest/basket/:id/checkout', () => {
     const itemRes = await request(app)
       .post('/api/BasketItems')
       .set(authHeader)
-      .send({ BasketId: 2, ProductId: 1, quantity: 1 })
+      .send({ BasketId: 2, ProductId: 3, quantity: 1 })
     assert.equal(itemRes.status, 200)
 
     const res = await request(app)
@@ -166,6 +166,30 @@ void describe('/rest/basket/:id/checkout', () => {
     const jimAfter = await request(app).get('/rest/wallet/balance').set(authHeader)
     assert.equal(amyAfter.body.data, amyBefore.body.data)
     assert.ok(jimAfter.body.data < jimBefore.body.data)
+  })
+
+  void it('POST placing an order credits bonus points to the authenticated user, not a foreign UserId in the body', async () => {
+    const { token: amyToken } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: 'K1f.....................' })
+    const amyHeader = { Authorization: 'Bearer ' + amyToken, 'content-type': 'application/json' }
+    const amyBefore = await request(app).get('/rest/wallet/balance').set(amyHeader)
+    const jimBefore = await request(app).get('/rest/wallet/balance').set(authHeader)
+
+    const itemRes = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send({ BasketId: 2, ProductId: 3, quantity: 2 })
+    assert.equal(itemRes.status, 200)
+
+    const res = await request(app)
+      .post('/rest/basket/2/checkout')
+      .set(authHeader)
+      .send({ UserId: 11, orderDetails: { paymentId: '1' } })
+    assert.equal(res.status, 200)
+
+    const amyAfter = await request(app).get('/rest/wallet/balance').set(amyHeader)
+    const jimAfter = await request(app).get('/rest/wallet/balance').set(authHeader)
+    assert.equal(amyAfter.body.data, amyBefore.body.data)
+    assert.equal(jimAfter.body.data, jimBefore.body.data + 2)
   })
 
   void it('POST placing an order for a non-existing basket fails', async () => {
