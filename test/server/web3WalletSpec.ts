@@ -96,7 +96,7 @@ describe('web3Wallet', () => {
       exploitHandler = undefined
       subscribeError = undefined
       class WebSocketProvider {
-        websocket: any = { onerror: null }
+        websocket: any = { onerror: null, onclose: null }
         destroy = sinon.spy()
         constructor () { providers.push(this) }
       }
@@ -166,6 +166,16 @@ describe('web3Wallet', () => {
       expect(providers.length).to.equal(1)
       expect(res.status).to.have.been.calledWith(500)
 
+      now = LISTENER_RETRY_DELAY_MS
+      await contractExploitListener()(validRequest(), res)
+      expect(providers.length).to.equal(2)
+    })
+
+    it('reconnects after the provider socket closes cleanly', async () => {
+      await contractExploitListener()(validRequest(), res)
+      providers[0].websocket.onclose()
+
+      expect(providers[0].destroy.calledOnce).to.equal(true)
       now = LISTENER_RETRY_DELAY_MS
       await contractExploitListener()(validRequest(), res)
       expect(providers.length).to.equal(2)

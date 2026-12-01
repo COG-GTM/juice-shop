@@ -42,7 +42,7 @@ export function consumeWallet (address: string, now = Date.now()) {
 }
 
 interface ExploitProvider {
-  websocket: { onerror: ((error: any) => void) | null }
+  websocket: { onerror: ((error: any) => void) | null, onclose: (() => void) | null }
   destroy: () => unknown
 }
 
@@ -64,6 +64,7 @@ function releaseExploitListener (listener: Promise<void>, provider?: ExploitProv
   lastListenerFailureAt = listenerDeps.now()
   if (provider !== undefined) {
     provider.websocket.onerror = null
+    provider.websocket.onclose = null
     try {
       void Promise.resolve(provider.destroy()).catch(() => {})
     } catch {}
@@ -82,6 +83,10 @@ function ensureExploitListener (): Promise<void> {
     provider = wsProvider as unknown as ExploitProvider
     provider.websocket.onerror = (error: any) => {
       logger.error(`WebSocket error (Contract Exploit Listener): ${error?.message ?? error}`)
+      releaseExploitListener(listener, provider)
+    }
+    provider.websocket.onclose = () => {
+      logger.warn('WebSocket closed (Contract Exploit Listener)')
       releaseExploitListener(listener, provider)
     }
     const contract = new Contract(web3WalletAddress, web3WalletABI, wsProvider as any)
