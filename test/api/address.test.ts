@@ -160,6 +160,8 @@ void describe('/api/Addresss/:id', () => {
       .set(authHeader)
       .send({ mobileNum: '10000000000' })
     assert.equal(res.status, 400)
+    assert.equal(res.body.errors[0].field, 'mobileNum')
+    assert.equal(res.body.errors[0].value, undefined)
   })
 
   void it('PUT update address by id with invalid pin code is forbidden', async () => {
@@ -168,6 +170,59 @@ void describe('/api/Addresss/:id', () => {
       .set(authHeader)
       .send({ zipCode: 'NX 10111111' })
     assert.equal(res.status, 400)
+  })
+
+  void it('PUT update address of another user is rejected and leaves it unchanged', async () => {
+    const before = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(authHeader)
+    const { token } = await login(app, {
+      email: 'bender@juice-sh.op',
+      password: 'OhG0dPlease1nsertLiquor!'
+    })
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ fullName: 'Mallory' })
+    assert.equal(res.status, 404)
+    assert.equal(res.body.message, 'Not Found')
+
+    const check = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(authHeader)
+    assert.equal(check.status, 200)
+    assert.deepEqual(check.body.data, before.body.data)
+  })
+
+  void it('PUT update address of another user with invalid fields returns 404', async () => {
+    const { token } = await login(app, {
+      email: 'bender@juice-sh.op',
+      password: 'OhG0dPlease1nsertLiquor!'
+    })
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ zipCode: 'NX 10111111' })
+    assert.equal(res.status, 404)
+  })
+
+  void it('PUT update address with malformed id returns 404 without database details', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + encodeURIComponent("1' OR '1'='1"))
+      .set(authHeader)
+      .send({ fullName: 'Mallory' })
+    assert.equal(res.status, 404)
+    assert.deepEqual(res.body, { message: 'Not Found', errors: [] })
+  })
+
+  void it('PUT update address cannot change the owning UserId', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set(authHeader)
+      .send({ id: 999999, UserId: 1 })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.id, addressId)
+    assert.notEqual(res.body.data.UserId, 1)
   })
 
   void it('DELETE address by id', async () => {
