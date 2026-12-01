@@ -453,6 +453,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.get('/api/Deliverys/:id', utils.asyncHandler(delivery.getDeliveryMethod()))
   // vuln-code-snippet end changeProductChallenge
 
+  const twoFactorUserRateLimit = () => rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false, keyGenerator: (req) => 'user-' + String(security.decode(utils.jwtFrom(req) ?? '')?.data?.id) })
   /* Verify the 2FA Token */
   app.post('/rest/2fa/verify',
     rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
@@ -461,19 +462,19 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   /* Check 2FA Status for the current User */
   app.get('/rest/2fa/status',
     security.isAuthorized(),
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false, keyGenerator: (req) => 'user-' + String(security.decode(utils.jwtFrom(req) ?? '')?.data?.id) }),
+    twoFactorUserRateLimit(),
     utils.asyncHandler(twoFactorAuth.status)
   )
   /* Enable 2FA for the current User */
   app.post('/rest/2fa/setup',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
     security.isAuthorized(),
+    twoFactorUserRateLimit(),
     utils.asyncHandler(twoFactorAuth.setup)
   )
   /* Disable 2FA Status for the current User */
   app.post('/rest/2fa/disable',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
     security.isAuthorized(),
+    twoFactorUserRateLimit(),
     utils.asyncHandler(twoFactorAuth.disable)
   )
   /* Verifying DB related challenges can be postponed until the next request for challenges is coming via finale */
