@@ -6,8 +6,10 @@
 import type { ChallengeModel } from 'models/challenge'
 
 import * as utils from '../../lib/utils'
+import logger from '../../lib/logger'
 
 import chai from 'chai'
+import sinon from 'sinon'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -274,6 +276,21 @@ describe('utils', () => {
       const dest = path.join(tmpDir, 'missing.png')
       await utils.downloadToFile(`${baseUrl}/missing.png`, dest)
       expect(fs.existsSync(dest)).to.equal(false)
+    })
+
+    it('logs the underlying cause when the request fails', async () => {
+      const closed = http.createServer()
+      await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve))
+      const { port } = closed.address() as AddressInfo
+      await new Promise<void>((resolve) => closed.close(() => { resolve() }))
+      const warn = sinon.stub(logger, 'warn')
+      try {
+        await utils.downloadToFile(`http://127.0.0.1:${port}/image.png`, path.join(tmpDir, 'image.png'))
+        expect(warn.calledOnce).to.equal(true)
+        expect(warn.firstCall.args[0]).to.contain('fetch failed').and.to.contain('ECONNREFUSED')
+      } finally {
+        warn.restore()
+      }
     })
 
     it('rejects non-http protocols', async () => {
