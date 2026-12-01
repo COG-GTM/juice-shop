@@ -94,8 +94,16 @@ describe('OAuthComponent', () => {
         sessionStorage.setItem('oauthState', 'STATE')
         component.ngOnInit()
         expect(localStorage.getItem('totp_tmp_token')).toBe('TMP')
-        expect(router.navigate).toHaveBeenCalledWith(['/2fa/enter'])
+        expect(router.navigate).toHaveBeenCalledWith(['/2fa/enter'], { replaceUrl: true })
         localStorage.removeItem('totp_tmp_token')
+    })
+
+    it('replaces the callback history entry after a successful OAuth login', () => {
+        const router = TestBed.inject(Router)
+        vi.spyOn(router, 'navigate').mockResolvedValue(true)
+        sessionStorage.setItem('oauthState', 'STATE')
+        component.ngOnInit()
+        expect(router.navigate).toHaveBeenCalledWith(['/'], { replaceUrl: true })
     })
 
     it('passes the OAuth access token to the server-side login', () => {
