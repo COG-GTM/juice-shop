@@ -11,6 +11,8 @@ import config from 'config'
 import path from 'node:path'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { challenges } from '../../data/datacache'
+import * as utils from '../../lib/utils'
 
 let app: Express
 
@@ -264,5 +266,43 @@ void describe('/rest/user/data-export', () => {
     assert.equal(parsedData.email, 'jim@' + config.get<string>('application.domain'))
     assert.equal(parsedData.memories[0].caption, 'Valid Image')
     assert.ok(parsedData.memories[0].imageUrl.includes('assets/public/images/uploads/valid-image'))
+  })
+
+  void it('Export data escapes HTML from the username and reviews', async () => {
+    const email = 'mc.safesearch@' + config.get<string>('application.domain')
+    const { token } = await login(app, { email, password: 'Mr. N00dles' })
+    const reviewMessage = '<img src=x onerror=alert(1)> Tom & Jerry'
+
+    const reviewRes = await request(app)
+      .put('/rest/products/1/reviews')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ message: reviewMessage, author: email })
+    assert.equal(reviewRes.status, 201)
+
+    const profileRes = await request(app)
+      .post('/profile')
+      .set('Cookie', 'token=' + token)
+      .type('form')
+      .send({ username: '<<a|ascript>alert(1)</script> Tom & Jerry' })
+      .redirects(0)
+    assert.equal(profileRes.status, 302)
+    const updatedToken = /token=([^;]+)/.exec(String(profileRes.headers['set-cookie']))?.[1]
+    assert.ok(updatedToken)
+
+    const res = await request(app)
+      .post('/rest/user/data-export')
+      .set({ Authorization: 'Bearer ' + updatedToken, 'content-type': 'application/json' })
+      .send({ format: '1' })
+
+    assert.equal(res.status, 200)
+    assert.ok(!/[<>&]/.test(res.body.userData))
+    const parsedData = JSON.parse(res.body.userData)
+    const storedUsername = JSON.parse(Buffer.from(updatedToken.split('.')[1], 'base64url').toString()).data.username
+    assert.ok(storedUsername.includes('Tom &'))
+    if (utils.isChallengeEnabled(challenges.persistedXssUserChallenge)) {
+      assert.ok(storedUsername.includes('<') && storedUsername.includes('>'))
+    }
+    assert.equal(parsedData.username, storedUsername)
+    assert.ok(parsedData.reviews.some(({ message }: { message: string }) => message === reviewMessage))
   })
 })
