@@ -9,6 +9,8 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
+import { loadStaticUserData } from '../../data/staticData'
+import { UserModel } from '../../models/user'
 
 let app: Express
 
@@ -50,6 +52,24 @@ void describe('/rest/user/login', () => {
       .send({
         email: 'otto@mei.er',
         password: 'ooootto'
+      })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('does not seed the removed testing account', async () => {
+    const users = await loadStaticUserData()
+    assert.equal(users.some(({ email }) => email === 'testing'), false)
+    assert.equal(await UserModel.findOne({ where: { email: 'testing@' + config.get<string>('application.domain') } }), null)
+  })
+
+  void it('POST login for the removed testing account is rejected', async () => {
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'testing@' + config.get<string>('application.domain'),
+        password: 'not-the-old-password'
       })
 
     assert.equal(res.status, 401)
