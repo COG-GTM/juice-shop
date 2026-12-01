@@ -17,6 +17,8 @@ const tamperingProductId = config.get<ProductConfig[]>('products').findIndex((pr
 let app: Express
 const authHeader = { Authorization: 'Bearer ' + security.authorize(), 'content-type': 'application/json' }
 const jsonHeader = { 'content-type': 'application/json' }
+const base64Url = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+const unsignedAuthHeader = { Authorization: 'Bearer ' + base64Url({ typ: 'JWT', alg: 'none' }) + '.' + base64Url({ data: { email: 'attacker@juice-sh.op', role: 'admin' } }) + '.', 'content-type': 'application/json' }
 
 before(async () => {
   const result = await createTestApp()
@@ -121,6 +123,29 @@ void describe('/api/Products/:id', () => {
     const res = await request(app)
       .delete('/api/Products/1')
       .set(authHeader)
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST new product is forbidden via API with unsigned JWT', async () => {
+    const res = await request(app)
+      .post('/api/Products')
+      .set(unsignedAuthHeader)
+      .send({
+        name: 'XSS Juice (42ml)',
+        description: '<iframe src="javascript:alert(`xss`)">',
+        price: 9999.99,
+        image: 'xss3juice.jpg'
+      })
+    assert.equal(res.status, 401)
+  })
+
+  void it('PUT update existing product is forbidden via API with unsigned JWT', async () => {
+    const res = await request(app)
+      .put('/api/Products/' + tamperingProductId)
+      .set(unsignedAuthHeader)
+      .send({
+        description: '<iframe src="javascript:alert(`xss`)">'
+      })
     assert.equal(res.status, 401)
   })
 })
