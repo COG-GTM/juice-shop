@@ -14,8 +14,7 @@ export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     const orderLinesData = body.orderLinesData
     if (orderLinesData !== undefined && !isValidOrderLinesData(orderLinesData)) {
-      res.status(400)
-      next(new Error('Invalid orderLinesData: expected a JSON order line or array of order lines'))
+      res.status(400).json({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
       return
     }
     res.json({ cid: body.cid, orderNo: uniqueOrderNumber(), paymentDue: dateTwoWeeksFromNow() })

@@ -54,6 +54,9 @@ void describe('/b2b/v2/orders', () => {
       })
 
     assert.equal(res.status, 400)
+    assert.match(res.headers['content-type'], /application\/json/)
+    assert.deepEqual(res.body, { error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
+    assert.ok(!res.text.includes('routes/b2bOrder'))
   })
 
   void it('POST new B2B order accepts order lines in documented JSON format', async () => {
