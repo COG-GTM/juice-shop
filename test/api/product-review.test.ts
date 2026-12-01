@@ -162,10 +162,11 @@ void describe('/rest/products/:id/reviews', () => {
     const credentials = await seededCredentials('amy')
     const sessionless = security.authorize({ data: { id: 1, email: 'jwt.only@juice-sh.op' } } as any)
     for (let i = 0; i < 11; i++) {
-      await request(app)
+      const res = await request(app)
         .put('/rest/products/1/reviews')
         .set({ Authorization: `Bearer ${sessionless}`, 'X-Forwarded-For': credentials.email })
         .send({ message: '' })
+      assert.equal(res.status, 401)
     }
 
     const { token } = await login(app, credentials)
