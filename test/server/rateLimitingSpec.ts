@@ -19,7 +19,13 @@ const requestWithBody = (body: any) => ({ body }) as unknown as Request
 describe('rateLimiting', () => {
   describe('trustedProxyHops', () => {
     it('does not trust any proxy by default', () => {
-      expect(rateLimiting.trustedProxyHops(undefined)).to.equal(false)
+      const configured = process.env.JUICE_SHOP_TRUSTED_PROXY_HOPS
+      delete process.env.JUICE_SHOP_TRUSTED_PROXY_HOPS
+      try {
+        expect(rateLimiting.trustedProxyHops()).to.equal(false)
+      } finally {
+        if (configured !== undefined) process.env.JUICE_SHOP_TRUSTED_PROXY_HOPS = configured
+      }
       expect(rateLimiting.trustedProxyHops('')).to.equal(false)
     })
 
@@ -52,7 +58,7 @@ describe('rateLimiting', () => {
     })
 
     it('ignores X-Forwarded-For without a configured proxy', async () => {
-      const app = proxiedApp(rateLimiting.trustedProxyHops(undefined))
+      const app = proxiedApp(rateLimiting.trustedProxyHops(''))
       expect((await request(app).get('/').set('X-Forwarded-For', '203.0.113.1')).status).to.equal(200)
       expect((await request(app).get('/').set('X-Forwarded-For', '203.0.113.2')).status).to.equal(429)
     })
