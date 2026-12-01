@@ -42,6 +42,16 @@ describe('/rest/products/search', () => {
         })
     })
 
+    it('query param in product search endpoint should not be susceptible to UNION SQL injection against the database schema', () => {
+      cy.request(
+        "/rest/products/search?q=')) union select sql,'2','3','4','5','6','7','8','9' from sqlite_master--"
+      )
+        .its('body')
+        .then((sourceContent) => {
+          expect(sourceContent.data).to.have.length(0)
+        })
+    })
+
     it('search query should not reveal logically deleted products', () => {
       cy.request("/rest/products/search?q='))--")
         .its('body')
