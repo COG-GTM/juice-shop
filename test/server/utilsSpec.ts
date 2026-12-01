@@ -8,6 +8,11 @@ import type { ChallengeModel } from 'models/challenge'
 import * as utils from '../../lib/utils'
 
 import chai from 'chai'
+import fs from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
 const expect = chai.expect
 
 describe('utils', () => {
@@ -206,6 +211,51 @@ describe('utils', () => {
 
     it('prepends single-digit days with a zero', () => {
       expect(utils.toISO8601(new Date('2025-12-01T00:00:00Z'))).to.equal('2025-12-01')
+    })
+  })
+  describe('downloadToFile', () => {
+    let server: http.Server
+    let baseUrl: string
+    let tmpDir: string
+
+    before((done) => {
+      server = http.createServer((req, res) => {
+        if (req.url === '/image.png') {
+          res.writeHead(200, { 'Content-Type': 'image/png' })
+          res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+        } else {
+          res.writeHead(404)
+          res.end()
+        }
+      })
+      server.listen(0, '127.0.0.1', () => {
+        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+        done()
+      })
+    })
+
+    after((done) => {
+      server.close(done)
+    })
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'juice-shop-download-'))
+    })
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    })
+
+    it('writes the downloaded response body to the destination file', async () => {
+      const dest = path.join(tmpDir, 'image.png')
+      await utils.downloadToFile(`${baseUrl}/image.png`, dest)
+      expect(fs.readFileSync(dest)).to.deep.equal(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    })
+
+    it('does not create the destination file on a non-successful response', async () => {
+      const dest = path.join(tmpDir, 'missing.png')
+      await utils.downloadToFile(`${baseUrl}/missing.png`, dest)
+      expect(fs.existsSync(dest)).to.equal(false)
     })
   })
 })
