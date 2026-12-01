@@ -229,15 +229,17 @@ describe('PaymentComponent', () => {
     })
 
     it('should validate campaign coupon codes on the server', () => {
-        basketService.applyCoupon.mockReturnValue(throwError('Invalid coupon.'))
+        basketService.applyCoupon.mockReturnValue(throwError(() => ({ status: 404, error: 'Invalid coupon.' })))
+        translateService.get.mockReturnValue(of('Translation of INVALID_COUPON'))
         sessionStorage.setItem('bid', '4')
 
         component.couponControl.setValue('WMNSDY2019')
         component.applyCoupon()
 
         expect(basketService.applyCoupon).toHaveBeenCalledWith(4, 'WMNSDY2019')
+        expect(translateService.get).toHaveBeenCalledWith('INVALID_COUPON')
         expect(component.couponConfirmation).toBeUndefined()
-        expect(component.couponError).toBe('Invalid coupon.')
+        expect(component.couponError).toEqual({ error: 'Translation of INVALID_COUPON' })
     })
 
     it('should translate DISCOUNT_APPLIED message', () => {

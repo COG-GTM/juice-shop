@@ -153,7 +153,18 @@ export class PaymentComponent implements OnInit {
       },
       error: (err) => {
         this.couponConfirmation = undefined
-        this.couponError = err
+        if (err?.status === 404) {
+          this.translate.get('INVALID_COUPON').subscribe({
+            next: (invalidCoupon) => {
+              this.couponError = { error: invalidCoupon }
+            },
+            error: (translationId) => {
+              this.couponError = { error: translationId }
+            }
+          })
+        } else {
+          this.couponError = err
+        }
         this.resetCouponForm()
       }
     })
