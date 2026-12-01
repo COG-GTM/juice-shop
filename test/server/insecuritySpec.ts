@@ -5,6 +5,11 @@
 
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import jwt from 'jsonwebtoken'
 import chai from 'chai'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
@@ -12,6 +17,70 @@ import type { Request } from 'express'
 const expect = chai.expect
 
 describe('insecurity', () => {
+  describe('authorize / verify', () => {
+    it('accepts tokens issued by authorize', () => {
+      expect(security.verify(security.authorize({ data: { email: 'admin@juice-sh.op', role: 'admin' } }))).to.equal(true)
+    })
+
+    it('rejects tokens signed with any other RSA private key', () => {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const foreignToken = jwt.sign({ data: { email: 'admin@juice-sh.op', role: 'admin' } }, privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), { algorithm: 'RS256' })
+      expect(security.verify(foreignToken)).to.equal(false)
+    })
+  })
+
+  describe('loadSigningKey', () => {
+    const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const pem = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+    const publicPem = (key: crypto.KeyObject) => crypto.createPublicKey(key).export({ type: 'pkcs1', format: 'pem' }).toString()
+
+    it('uses JWT_PRIVATE_KEY with escaped newlines', () => {
+      expect(publicPem(security.loadSigningKey({ JWT_PRIVATE_KEY: pem.replace(/\n/g, '\\n') }))).to.equal(publicPem(privateKey))
+    })
+
+    it('uses JWT_PRIVATE_KEY_FILE when JWT_PRIVATE_KEY is empty', () => {
+      const file = path.join(os.tmpdir(), `jwt-${crypto.randomUUID()}.pem`)
+      fs.writeFileSync(file, pem)
+      try {
+        expect(publicPem(security.loadSigningKey({ JWT_PRIVATE_KEY: '', JWT_PRIVATE_KEY_FILE: file }))).to.equal(publicPem(privateKey))
+      } finally {
+        fs.unlinkSync(file)
+      }
+    })
+
+    it('fails instead of falling back when JWT_PRIVATE_KEY_FILE is empty', () => {
+      const file = path.join(os.tmpdir(), `jwt-${crypto.randomUUID()}.pem`)
+      fs.writeFileSync(file, '')
+      try {
+        expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY_FILE: file })).to.throw()
+      } finally {
+        fs.unlinkSync(file)
+      }
+    })
+
+    it('rejects a configured key whose fingerprint is revoked', () => {
+      expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: pem }, [security.keyFingerprint(privateKey)])).to.throw()
+    })
+
+    it('revokes the key formerly bundled with the source code by default', () => {
+      expect(security.revokedKeyFingerprints).to.include(security.keyFingerprint(crypto.createPublicKey(fs.readFileSync('encryptionkeys/jwt.pub', 'utf8'))))
+    })
+
+    it('rejects configured RSA keys shorter than 2048 bits', () => {
+      const weak = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+      expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: weak })).to.throw(/2048/)
+    })
+
+    it('rejects configured non-RSA keys', () => {
+      const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+      expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: ec })).to.throw(/RSA/)
+    })
+
+    it('generates a fresh key when nothing is configured', () => {
+      expect(publicPem(security.loadSigningKey({}))).to.not.equal(publicPem(security.loadSigningKey({})))
+    })
+  })
+
   describe('cutOffPoisonNullByte', () => {
     it('returns string unchanged if it contains no null byte', () => {
       expect(security.cutOffPoisonNullByte('file.exe.pdf')).to.equal('file.exe.pdf')
