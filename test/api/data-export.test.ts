@@ -266,8 +266,16 @@ void describe('/rest/user/data-export', () => {
     assert.ok(parsedData.memories[0].imageUrl.includes('assets/public/images/uploads/valid-image'))
   })
 
-  void it('Export data escapes HTML from the username', async () => {
-    const { token } = await login(app, { email: 'mc.safesearch@' + config.get<string>('application.domain'), password: 'Mr. N00dles' })
+  void it('Export data escapes HTML from the username and reviews', async () => {
+    const email = 'mc.safesearch@' + config.get<string>('application.domain')
+    const { token } = await login(app, { email, password: 'Mr. N00dles' })
+    const reviewMessage = '<img src=x onerror=alert(1)> Tom & Jerry'
+
+    const reviewRes = await request(app)
+      .put('/rest/products/1/reviews')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ message: reviewMessage, author: email })
+    assert.equal(reviewRes.status, 201)
 
     const profileRes = await request(app)
       .post('/profile')
@@ -287,6 +295,9 @@ void describe('/rest/user/data-export', () => {
     assert.equal(res.status, 200)
     assert.ok(!/[<>&]/.test(res.body.userData))
     const parsedData = JSON.parse(res.body.userData)
-    assert.ok(parsedData.username.includes('Tom &'))
+    const storedUsername = JSON.parse(Buffer.from(updatedToken.split('.')[1], 'base64url').toString()).data.username
+    assert.ok(storedUsername.includes('Tom &'))
+    assert.equal(parsedData.username, storedUsername)
+    assert.ok(parsedData.reviews.some(({ message }: { message: string }) => message === reviewMessage))
   })
 })
