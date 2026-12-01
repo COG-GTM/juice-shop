@@ -118,3 +118,11 @@ void describe('updateAuthenticatedUsers middleware', () => {
     assert.equal(security.authenticatedUsers.get(token), undefined)
   })
 })
+
+void describe('GET /encryptionkeys/jwt.pub', () => {
+  void it('serves the active JWT public key', async () => {
+    const res = await request(app).get('/encryptionkeys/jwt.pub')
+    assert.equal(res.status, 200)
+    assert.equal(res.text, security.publicKey)
+  })
+})
