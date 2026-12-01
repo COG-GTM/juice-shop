@@ -11,10 +11,10 @@ import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
 
-const validUsername = /^[^\p{Cc}<>{}\\]{0,50}$/u
+const validUsername = /^[^\p{Cc}<>{}\\]*$/u
 
 export function isValidUsername (username: unknown): username is string {
-  return typeof username === 'string' && validUsername.test(username)
+  return typeof username === 'string' && username.length <= 50 && validUsername.test(username)
 }
 
 export function updateUserProfile () {
