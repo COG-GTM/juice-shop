@@ -17,9 +17,30 @@ import {
 import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 
-// Mirrors the non-recursive tag stripping of sanitize-html 1.4.2 so the challenge stays detectable
-const stripTagsOnce = (html: string) =>
-  html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>|<\/?[a-z][^<>]*>/gi, '')
+// Mirrors the non-recursive tag stripping of sanitize-html 1.4.2 so the challenge stays detectable.
+// Single forward scan so malformed input (e.g. many unclosed <script> tags) stays linear.
+const stripTagsOnce = (html: string) => {
+  const tag = /<(\/?)([a-z][^\s/<>]*)[^<>]*>/gi
+  const unclosed = new Set<string>()
+  let out = ''
+  let last = 0
+  let match: RegExpExecArray | null
+  while ((match = tag.exec(html)) !== null) {
+    out += html.slice(last, match.index)
+    last = tag.lastIndex
+    const name = match[2].toLowerCase()
+    if (match[1] === '' && (name === 'script' || name === 'style') && !unclosed.has(name)) {
+      const close = new RegExp(`</${name}\\s*>`, 'gi')
+      close.lastIndex = last
+      if (close.exec(html) !== null) {
+        last = tag.lastIndex = close.lastIndex
+      } else {
+        unclosed.add(name)
+      }
+    }
+  }
+  return out + html.slice(last)
+}
 
 class Feedback extends Model<
 InferAttributes<Feedback>,
