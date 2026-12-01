@@ -10,6 +10,7 @@ import * as db from '../data/mongodb'
 
 // MarsDB updates are read-modify-write without isolation, so likes on the same review are serialized
 const pendingLikes = new Map<string, Promise<unknown>>()
+const queuedLikes = new Set<string>()
 
 async function serializedPerReview<T> (id: string, task: () => Promise<T>): Promise<T> {
   const previous = pendingLikes.get(id) ?? Promise.resolve()
@@ -36,6 +37,11 @@ export function likeProductReviews () {
       return res.status(400).json({ error: 'Wrong Params' })
     }
     const email = user.data.email
+    const likeKey = JSON.stringify([id, email])
+    if (queuedLikes.has(likeKey)) {
+      return res.status(403).json({ error: 'Not allowed' })
+    }
+    queuedLikes.add(likeKey)
 
     try {
       const outcome = await serializedPerReview(id, async () => {
@@ -55,6 +61,8 @@ export function likeProductReviews () {
       res.status(outcome.status).json(outcome.body)
     } catch (err) {
       res.status(400).json({ error: 'Wrong Params' })
+    } finally {
+      queuedLikes.delete(likeKey)
     }
   }
 }
