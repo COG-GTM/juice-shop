@@ -58,6 +58,10 @@ describe('insecurity', () => {
       }
     })
 
+    it('rejects a configured key whose public key is revoked', () => {
+      expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: pem }, [publicPem(privateKey)])).to.throw()
+    })
+
     it('generates a fresh key when nothing is configured', () => {
       expect(publicPem(security.loadSigningKey({}))).to.not.equal(publicPem(security.loadSigningKey({})))
     })

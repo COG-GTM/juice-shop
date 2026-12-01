@@ -19,12 +19,22 @@ import * as utils from './utils'
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import * as z85 from 'z85'
 
-export const loadSigningKey = (env: NodeJS.ProcessEnv = process.env): crypto.KeyObject => {
+const compromisedPublicKeys = fs ? [fs.readFileSync('encryptionkeys/jwt.pub', 'utf8')] : []
+
+const rejectCompromised = (key: crypto.KeyObject, revoked: string[]) => {
+  const pub = crypto.createPublicKey(key)
+  if (revoked.some(pem => pub.equals(crypto.createPublicKey(pem)))) {
+    throw new Error('The configured JWT signing key was published in the Juice Shop source code and must not be used')
+  }
+  return key
+}
+
+export const loadSigningKey = (env: NodeJS.ProcessEnv = process.env, revoked: string[] = compromisedPublicKeys): crypto.KeyObject => {
   if (env.JWT_PRIVATE_KEY) {
-    return crypto.createPrivateKey(env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n'))
+    return rejectCompromised(crypto.createPrivateKey(env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n')), revoked)
   }
   if (env.JWT_PRIVATE_KEY_FILE) {
-    return crypto.createPrivateKey(fs.readFileSync(env.JWT_PRIVATE_KEY_FILE, 'utf8'))
+    return rejectCompromised(crypto.createPrivateKey(fs.readFileSync(env.JWT_PRIVATE_KEY_FILE, 'utf8')), revoked)
   }
   return crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
 }
