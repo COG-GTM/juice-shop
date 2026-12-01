@@ -126,7 +126,9 @@ export const downloadToFile = async (url: string, dest: string) => {
     }
     fs.writeFileSync(dest, Buffer.from(await response.arrayBuffer()))
   } catch (err) {
-    logger.warn('Failed to download ' + url + ' (' + getErrorMessage(err) + ')')
+    const { cause } = err as { cause?: unknown }
+    const detail = cause !== undefined ? ': ' + getErrorMessage(cause) : ''
+    logger.warn('Failed to download ' + url + ' (' + getErrorMessage(err) + detail + ')')
   }
 }
 
