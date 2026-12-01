@@ -89,6 +89,7 @@ describe('oauthLogin', () => {
     expect(res.json).to.have.been.calledWithMatch({ authentication: { bid: 7, umail: 'alice@example.com' } })
     expect(fetchStub.firstCall.args[1].body).to.equal('access_token=ACCESS_TOKEN')
     expect(transaction.calledOnce).to.equal(true)
+    expect(create.firstCall.args[1]).to.deep.equal({ transaction: tx })
     expect(linkAccount).to.have.been.calledWith({ UserId: 2, subject: '1234567890' }, { transaction: tx })
     expect(createWallet).to.have.been.calledWith({ UserId: 2 }, { transaction: tx })
   })
