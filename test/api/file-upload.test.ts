@@ -457,7 +457,9 @@ void describe('/file-upload', () => {
           await new Promise(resolve => setTimeout(resolve, 100))
         }
         assert.equal(challenges.fileWriteChallenge.solved, true)
-        assert.equal(fs.readFileSync(legalFile, 'utf8'), original)
+        const content = fs.readFileSync(legalFile, 'utf8')
+        assert.doesNotMatch(content, /h4cked by N008i3/)
+        assert.equal(content, original)
       } finally {
         if (fs.readFileSync(legalFile, 'utf8') !== original) fs.writeFileSync(legalFile, original)
       }
