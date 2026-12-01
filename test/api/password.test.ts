@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { loadStaticUserData } from '../../data/staticData'
 
 let app: Express
 
@@ -183,7 +184,7 @@ void describe('/rest/user/reset-password', () => {
     const staleLoginRes = await request(app)
       .post('/rest/user/login')
       .set({ 'content-type': 'application/json' })
-      .send({ email: 'morty@' + config.get<string>('application.domain'), password: 'not-the-reset-password' })
+      .send({ email: 'morty@' + config.get<string>('application.domain'), password: (await loadStaticUserData()).find(({ key }) => key === 'morty')?.password })
     assert.equal(staleLoginRes.status, 401)
   })
 
