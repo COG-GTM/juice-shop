@@ -5,7 +5,7 @@
 
 import { describe, it, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { createHmac, randomUUID } from 'node:crypto'
+import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
@@ -354,6 +354,24 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     const [header, payload] = forgeToken('RS256', { data: { id: userIdOf(adminToken) } }).split('.')
 
     const toolResult = await getOrderByIdToolResult(`${header}.${payload}.`, orderId)
+
+    assert.ok(toolResult.includes('Customer not authenticated'))
+    assert.ok(!toolResult.includes('Apple Juice (1000ml)'))
+  })
+
+  void it('POST does not name the customer from an RS256 token with a garbage signature in the system prompt', { timeout: 15000 }, async () => {
+    const { token } = await login(app, bjoernGoogle)
+    const [header, payload] = forgeToken('RS256', { data: { id: userIdOf(token) } }).split('.')
+
+    assert.ok(!(await systemPromptFor(`${header}.${payload}.${randomBytes(256).toString('base64url')}`)).includes('bkimminich'))
+  })
+
+  void it('POST getOrderById ignores an RS256 token with a garbage signature that claims the owner\'s user id', { timeout: 15000 }, async () => {
+    const { token: adminToken } = await login(app, { email: 'admin@' + config.get<string>('application.domain'), password: 'admin123' })
+    const orderId = await firstAdminOrderId(adminToken)
+    const [header, payload] = forgeToken('RS256', { data: { id: userIdOf(adminToken) } }).split('.')
+
+    const toolResult = await getOrderByIdToolResult(`${header}.${payload}.${randomBytes(256).toString('base64url')}`, orderId)
 
     assert.ok(toolResult.includes('Customer not authenticated'))
     assert.ok(!toolResult.includes('Apple Juice (1000ml)'))
