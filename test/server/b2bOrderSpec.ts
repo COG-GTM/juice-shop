@@ -22,7 +22,8 @@ describe('b2bOrder', () => {
 
   beforeEach(() => {
     req = { body: { } }
-    res = { json: sinon.spy(), status: sinon.spy() }
+    res = { json: sinon.spy(), status: sinon.stub() }
+    res.status.returns(res)
     next = sinon.spy()
     save = () => ({
       then () { }
@@ -43,8 +44,8 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(next).to.have.been.calledWith(sinon.match.instanceOf(Error))
-    expect(res.json).to.have.callCount(0)
+    expect(next).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
     expect(challenges.rceChallenge.solved).to.equal(false)
   })
 
@@ -56,7 +57,7 @@ describe('b2bOrder', () => {
 
     expect(Date.now() - start).to.be.below(500)
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('sandbox breakout payload is rejected without being evaluated', () => {
@@ -65,7 +66,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('non-string orderLinesData is rejected', () => {
@@ -74,7 +75,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('explicit null orderLinesData is rejected', () => {
@@ -83,7 +84,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('empty orderLinesData is rejected', () => {
@@ -92,7 +93,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('missing orderLinesData still returns an order confirmation', () => {
@@ -115,7 +116,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('rejects order lines with a zero productId', () => {
@@ -124,7 +125,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('rejects order lines with a negative productId', () => {
@@ -133,7 +134,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('accepts exactly 1000 order lines', () => {
@@ -150,7 +151,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('accepts orderLinesData of exactly 100000 characters', () => {
@@ -171,7 +172,7 @@ describe('b2bOrder', () => {
     b2bOrder()(req, res, next)
 
     expect(res.status).to.have.been.calledWith(400)
-    expect(res.json).to.have.callCount(0)
+    expect(res.json).to.have.been.calledOnceWith({ error: 'Invalid orderLinesData: expected a JSON order line or array of order lines' })
   })
 
   it('deserializing JSON as documented in Swagger should not solve "rceChallenge"', () => {
