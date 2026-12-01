@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { loadStaticUserData } from '../../data/staticData'
 
 let app: Express
 
@@ -172,6 +173,19 @@ void describe('/rest/user/reset-password', () => {
       })
 
     assert.equal(res.status, 200)
+
+    const loginRes = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'morty@' + config.get<string>('application.domain'), password: 'iBurri3dMySe1fInTheB4ckyard!' })
+    assert.equal(loginRes.status, 200)
+    assert.ok(loginRes.body.authentication?.token)
+
+    const staleLoginRes = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'morty@' + config.get<string>('application.domain'), password: (await loadStaticUserData()).find(({ key }) => key === 'morty')?.password })
+    assert.equal(staleLoginRes.status, 401)
   })
 
   void it('POST password reset with wrong answer to security question', async () => {
