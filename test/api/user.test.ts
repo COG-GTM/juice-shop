@@ -221,6 +221,21 @@ void describe('/api/Users', () => {
       })
     assert.equal(res.status, 400)
   })
+
+  void it('POST new user with non-string email and password confirmation is rejected', async () => {
+    for (const email of [42, { $ne: '' }, ['a@b.c']]) {
+      const res = await request(app)
+        .post('/api/Users')
+        .set(jsonHeader)
+        .send({
+          email,
+          password: 'does.not.matter',
+          passwordRepeat: 'does.not.matter'
+        })
+      assert.equal(res.status, 400)
+      assert.equal(res.body.errors[0].field, 'email')
+    }
+  })
 })
 
 void describe('/api/Users/:id', () => {
