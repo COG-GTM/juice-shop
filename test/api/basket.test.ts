@@ -186,6 +186,22 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
     assert.equal(res.status, 404)
   })
 
+  void it('PUT apply expired campaign coupon is not accepted', async () => {
+    const res = await request(app)
+      .put('/rest/basket/1/coupon/WMNSDY2019')
+      .set(authHeader)
+    assert.equal(res.status, 404)
+  })
+
+  void it('PUT apply campaign coupon is accepted while the server clock is within the campaign day', async (t) => {
+    t.mock.method(Date, 'now', () => new Date('Mar 08, 2019 12:00:00 GMT+0100').getTime())
+    const res = await request(app)
+      .put('/rest/basket/1/coupon/WMNSDY2019')
+      .set(authHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.discount, 75)
+  })
+
   void it('PUT apply valid coupon to non-existing basket throws error', async () => {
     const res = await request(app)
       .put('/rest/basket/4711/coupon/' + encodeURIComponent(validCoupon))

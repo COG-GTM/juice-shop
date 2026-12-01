@@ -17,6 +17,7 @@ import { ProductModel } from '../models/product'
 import { BasketModel } from '../models/basket'
 import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
+import { findCampaign, isCampaignActive } from '../lib/campaigns'
 import * as utils from '../lib/utils'
 import * as db from '../data/mongodb'
 
@@ -188,32 +189,14 @@ function calculateApplicableDiscount (basket: BasketModel, req: Request) {
     return discount
   } else if (req.body.couponData) {
     const [couponCode, clientDate] = Buffer.from(String(req.body.couponData), 'base64').toString().split('-')
-    const campaign = Object.prototype.hasOwnProperty.call(campaigns, couponCode) ? campaigns[couponCode as keyof typeof campaigns] : undefined
+    const campaign = findCampaign(couponCode)
 
     if (campaign) {
-      if (isCampaignActive(campaign, Date.now())) {
+      if (isCampaignActive(campaign)) {
         return campaign.discount
       }
       challengeUtils.solveIf(challenges.manipulateClockChallenge, () => { return Number(clientDate) === campaign.validOn })
     }
   }
   return 0
-}
-
-const ONE_DAY_IN_MS = 24 * 60 * 60 * 1000
-
-function isCampaignActive (campaign: { validOn: number }, now: number) {
-  return now >= campaign.validOn && now < campaign.validOn + ONE_DAY_IN_MS
-}
-
-const campaigns = {
-  WMNSDY2019: { validOn: new Date('Mar 08, 2019 00:00:00 GMT+0100').getTime(), discount: 75 },
-  WMNSDY2020: { validOn: new Date('Mar 08, 2020 00:00:00 GMT+0100').getTime(), discount: 60 },
-  WMNSDY2021: { validOn: new Date('Mar 08, 2021 00:00:00 GMT+0100').getTime(), discount: 60 },
-  WMNSDY2022: { validOn: new Date('Mar 08, 2022 00:00:00 GMT+0100').getTime(), discount: 60 },
-  WMNSDY2023: { validOn: new Date('Mar 08, 2023 00:00:00 GMT+0100').getTime(), discount: 60 },
-  ORANGE2020: { validOn: new Date('May 04, 2020 00:00:00 GMT+0100').getTime(), discount: 50 },
-  ORANGE2021: { validOn: new Date('May 04, 2021 00:00:00 GMT+0100').getTime(), discount: 40 },
-  ORANGE2022: { validOn: new Date('May 04, 2022 00:00:00 GMT+0100').getTime(), discount: 40 },
-  ORANGE2023: { validOn: new Date('May 04, 2023 00:00:00 GMT+0100').getTime(), discount: 40 }
 }
