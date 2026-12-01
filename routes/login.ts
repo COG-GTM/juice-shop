@@ -13,6 +13,12 @@ import { UserModel } from '../models/user'
 import * as models from '../models/index'
 import { type User } from '../data/types'
 import * as utils from '../lib/utils'
+import { OAuthAccountModel } from '../models/oauthAccount'
+
+async function refuseOAuthAccounts (user: UserModel | null) {
+  if (user?.id && await OAuthAccountModel.count({ where: { UserId: user.id } }) > 0) return null
+  return user
+}
 
 // vuln-code-snippet start loginAdminChallenge loginBenderChallenge loginJimChallenge
 export function login () {
@@ -32,9 +38,9 @@ export function login () {
   return (req: Request, res: Response, next: NextFunction) => {
     verifyPreLoginChallenges(req) // vuln-code-snippet hide-line
     models.sequelize.query(`SELECT * FROM Users WHERE email = '${req.body.email || ''}' AND password = '${security.hash(req.body.password || '')}' AND deletedAt IS NULL`, { model: UserModel, plain: true }) // vuln-code-snippet vuln-line loginAdminChallenge loginBenderChallenge loginJimChallenge
+      .then(async (authenticatedUser) => await refuseOAuthAccounts(authenticatedUser)) // vuln-code-snippet hide-line
       .then((authenticatedUser) => { // vuln-code-snippet neutral-line loginAdminChallenge loginBenderChallenge loginJimChallenge
         const user = utils.queryResultToJson(authenticatedUser)
-        if (user.data?.isOAuthUser) { res.status(401).send(res.__('Invalid email or password.')); return } // vuln-code-snippet hide-line
         if (user.data?.id && user.data.totpSecret !== '') {
           res.status(401).json({
             status: 'totp_token_required',

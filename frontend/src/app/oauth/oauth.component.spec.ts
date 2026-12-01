@@ -99,4 +99,11 @@ describe('OAuthComponent', () => {
         expect(sessionStorage.getItem('bid')).toBe('42')
         expect(userService.isLoggedIn.next).toHaveBeenCalledWith(true)
     })
+
+    it('sends the user to the second factor page when the OAuth account has 2FA enabled', () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {})
+        userService.oauthLogin.mockReturnValue(throwError(() => ({ error: { status: 'totp_token_required', data: { tmpToken: 'TMP' } } })))
+        component.ngOnInit()
+        expect(localStorage.getItem('totp_tmp_token')).toBe('TMP')
+    })
 })

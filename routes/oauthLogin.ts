@@ -7,7 +7,9 @@ import crypto from 'node:crypto'
 import config from 'config'
 import { type Request, type Response } from 'express'
 import { BasketModel } from '../models/basket'
+import { OAuthAccountModel } from '../models/oauthAccount'
 import { UserModel } from '../models/user'
+import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
@@ -16,16 +18,23 @@ const googleTokenInfoUrl = 'https://oauth2.googleapis.com/tokeninfo'
 interface GoogleTokenInfo {
   aud?: string
   azp?: string
+  sub?: string
   email?: string
   email_verified?: string | boolean
   expires_in?: string | number
 }
 
-async function verifyGoogleAccessToken (accessToken: string): Promise<string | null> {
+interface GoogleIdentity {
+  subject: string
+  email: string
+}
+
+async function verifyGoogleAccessToken (accessToken: string): Promise<GoogleIdentity | null> {
   const response = await fetch(googleTokenInfoUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ access_token: accessToken }).toString()
+    body: new URLSearchParams({ access_token: accessToken }).toString(),
+    signal: AbortSignal.timeout(5000)
   })
   if (!response.ok) return null
 
@@ -33,9 +42,21 @@ async function verifyGoogleAccessToken (accessToken: string): Promise<string | n
   const clientId = config.get<string>('application.googleOauth.clientId')
   const issuedForThisApp = tokenInfo.aud === clientId || tokenInfo.azp === clientId
   const emailVerified = tokenInfo.email_verified === true || tokenInfo.email_verified === 'true'
-  if (!issuedForThisApp || !emailVerified || !tokenInfo.email || Number(tokenInfo.expires_in) <= 0) return null
+  if (!issuedForThisApp || !emailVerified || !tokenInfo.sub || !tokenInfo.email || Number(tokenInfo.expires_in) <= 0) return null
 
-  return tokenInfo.email
+  return { subject: tokenInfo.sub, email: tokenInfo.email }
+}
+
+async function findOrCreateOAuthUser ({ subject, email }: GoogleIdentity): Promise<UserModel | null> {
+  const account = await OAuthAccountModel.findOne({ where: { subject } })
+  if (account != null) return await UserModel.findByPk(account.UserId)
+
+  if (await UserModel.findOne({ where: { email } }) != null) return null
+
+  const user = await UserModel.create({ email, password: crypto.randomBytes(32).toString('hex') })
+  await OAuthAccountModel.create({ UserId: user.id, subject })
+  await WalletModel.create({ UserId: user.id })
+  return user
 }
 
 export function oauthLogin () {
@@ -45,24 +66,21 @@ export function oauthLogin () {
       return res.status(400).send()
     }
 
-    let email: string | null
+    let identity: GoogleIdentity | null
     try {
-      email = await verifyGoogleAccessToken(accessToken)
+      identity = await verifyGoogleAccessToken(accessToken)
     } catch {
-      email = null
+      identity = null
     }
-    if (!email) {
+    if (identity == null) {
       return res.status(401).send()
     }
 
-    let user = await UserModel.findOne({ where: { email } })
+    const user = await findOrCreateOAuthUser(identity)
     if (user == null) {
-      user = await UserModel.create({ email, password: crypto.randomBytes(32).toString('hex'), isOAuthUser: true })
-    } else if (!user.isOAuthUser) {
       return res.status(401).send()
     }
 
-    const plainUser = utils.queryResultToJson(user)
     if (user.totpSecret !== '') {
       return res.status(401).json({
         status: 'totp_token_required',
@@ -75,6 +93,7 @@ export function oauthLogin () {
       })
     }
 
+    const plainUser = utils.queryResultToJson(user)
     const [basket] = await BasketModel.findOrCreate({ where: { UserId: user.id } })
     const token = security.authorize(plainUser)
     // @ts-expect-error FIXME set new property for original basket
