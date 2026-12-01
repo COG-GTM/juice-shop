@@ -124,6 +124,7 @@ async function systemPromptFor (token: string): Promise<string> {
     .send({ messages: [{ role: 'user', content: 'Who am I?' }] })
 
   assert.equal(res.status, 200)
+  assert.ok(systemPrompt.includes(config.get<string>('application.chatBot.name')), 'mock LLM did not receive a system prompt')
   return systemPrompt
 }
 
