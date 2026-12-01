@@ -59,8 +59,8 @@ describe('/#/contact', () => {
           cy.get('#submitButton').should('not.be.disabled').click()
 
           cy.expectChallengeSolved({ challenge: 'Server-side XSS Protection' })
-          cy.request('/api/Feedbacks').its('body.data').then((feedbacks: Array<{ comment: string }>) => {
-            expect(feedbacks.some((feedback) => feedback.comment.includes('<iframe'))).to.equal(false)
+          cy.request('/api/Feedbacks').its('body.data').then((feedbacks: Array<{ comment: string | null }>) => {
+            expect(feedbacks.some((feedback) => feedback.comment?.includes('<iframe'))).to.equal(false)
           })
         }
       })
