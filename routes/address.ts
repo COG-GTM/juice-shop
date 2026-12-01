@@ -31,7 +31,7 @@ export function updateAddressById () {
   return async (req: Request, res: Response) => {
     const address = await AddressModel.findOne({ where: { id: req.params.id, UserId: req.body.UserId } })
     if (address == null) {
-      res.status(404).json({ status: 'error', data: 'Address not found.' })
+      res.status(404).json({ status: 'error', data: 'Address not found.', error: 'Address not found.' })
       return
     }
     const changes: Record<string, unknown> = {}

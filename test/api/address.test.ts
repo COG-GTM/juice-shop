@@ -187,6 +187,7 @@ void describe('/api/Addresss/:id', () => {
       .send({ fullName: 'Bender' })
     assert.equal(res.status, 404)
     assert.equal(res.body.data, 'Address not found.')
+    assert.equal(res.body.error, 'Address not found.')
 
     const unchanged = await request(app)
       .get('/api/Addresss/' + addressId)
