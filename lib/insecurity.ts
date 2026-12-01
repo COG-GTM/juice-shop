@@ -59,7 +59,8 @@ export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: 
 export const verify = (token: string) => {
   if (!token) return false
   try {
-    return jws.verify(token, jwtAlgorithm, publicKey)
+    jwt.verify(token, publicKey, { algorithms: [jwtAlgorithm] })
+    return true
   } catch {
     return false
   }

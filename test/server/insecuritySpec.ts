@@ -7,6 +7,7 @@
 import z85 from 'z85'
 import crypto from 'node:crypto'
 import chai from 'chai'
+import sinon from 'sinon'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -205,6 +206,16 @@ describe('insecurity', () => {
       const unsigned = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${payload}`
       const signature = crypto.createHmac('sha256', security.publicKey).update(unsigned).digest('base64url')
       expect(security.verify(`${unsigned}.${signature}`)).to.equal(false)
+    })
+
+    it('rejects an expired token', () => {
+      const token = security.authorize({ data: { email: 'test@juice-sh.op' } })
+      const clock = sinon.useFakeTimers({ now: Date.now() + 7 * 60 * 60 * 1000, toFake: ['Date'] })
+      try {
+        expect(security.verify(token)).to.equal(false)
+      } finally {
+        clock.restore()
+      }
     })
 
     it('rejects malformed tokens', () => {
