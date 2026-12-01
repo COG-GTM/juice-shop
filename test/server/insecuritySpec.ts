@@ -166,6 +166,12 @@ describe('insecurity', () => {
       expect(security.sanitizeSecure('Fish & chips')).to.equal('Fish & chips')
     })
 
+    it('settles deeply nested entities in a single pass', () => {
+      const nested = '&' + 'amp;'.repeat(25000) + 'lt;script&gt;'
+      expect(security.sanitizeHtml(nested)).to.equal(nested)
+      expect(security.sanitizeSecure(nested)).to.equal(nested)
+    })
+
     it('handles empty inputs by returning their string representation', () => {
       expect(security.sanitizeSecure('')).to.equal('')
     })
