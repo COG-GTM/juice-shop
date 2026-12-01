@@ -113,6 +113,7 @@ export function placeOrder () {
             doc.moveDown()
             totalPrice -= parseFloat(discountAmount)
           }
+          const merchandiseTotal = totalPrice
           const deliveryMethod = {
             deluxePrice: 0,
             price: 0,
@@ -138,8 +139,8 @@ export function placeOrder () {
           doc.moveDown()
           doc.font('Times-Roman').fontSize(15).text(req.__('Thank you for your order!'))
 
-          challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 })
-          if (!(totalPrice >= 0)) {
+          challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 || merchandiseTotal < 0 })
+          if (!(totalPrice >= 0 && merchandiseTotal >= 0)) {
             doc.unpipe(fileWriter)
             fileWriter.removeAllListeners('finish')
             fileWriter.on('close', () => { fs.unlink(path.join('ftp/', pdfFile), () => {}) })

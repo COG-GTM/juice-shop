@@ -11,6 +11,9 @@ import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 import * as security from '../../lib/insecurity'
+import * as utils from '../../lib/utils'
+// @ts-expect-error FIXME no typescript definitions for z85 :(
+import * as z85 from 'z85'
 import { BasketModel } from '../../models/basket'
 import { BasketItemModel } from '../../models/basketitem'
 import { QuantityModel } from '../../models/quantity'
@@ -196,6 +199,30 @@ void describe('/rest/basket/:id/checkout', () => {
       assert.equal(walletAfter?.balance, walletBefore?.balance)
       assert.equal(stockAfter?.quantity, stockBefore?.quantity)
     } finally {
+      await item.destroy()
+    }
+  })
+
+  void it('POST placing an order whose over-discounted merchandise is offset by delivery costs is rejected', async () => {
+    const item = await BasketItemModel.create({ BasketId: ownBasketId, ProductId: 1, quantity: 1 })
+    const slightOverDiscountCoupon = z85.encode(utils.toMMMYY(new Date()) + '-101xxx')
+    const couponRes = await request(app)
+      .put(`/rest/basket/${ownBasketId}/coupon/` + encodeURIComponent(slightOverDiscountCoupon))
+      .set(authHeader)
+    assert.equal(couponRes.body.discount, 101)
+
+    const walletBefore = await WalletModel.findOne({ where: { UserId: 2 } })
+    try {
+      const res = await request(app)
+        .post(`/rest/basket/${ownBasketId}/checkout`)
+        .set(authHeader)
+        .send({ UserId: 2, orderDetails: { paymentId: 'wallet', deliveryMethodId: 1 } })
+      assert.equal(res.status, 400)
+      assert.equal(res.body.error, 'Order total must not be negative.')
+      const walletAfter = await WalletModel.findOne({ where: { UserId: 2 } })
+      assert.equal(walletAfter?.balance, walletBefore?.balance)
+    } finally {
+      await BasketModel.update({ coupon: null }, { where: { id: ownBasketId } })
       await item.destroy()
     }
   })
