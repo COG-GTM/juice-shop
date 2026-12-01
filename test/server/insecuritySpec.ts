@@ -6,6 +6,8 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
+import jwt from 'jsonwebtoken'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request, Response } from 'express'
@@ -128,6 +130,24 @@ describe('insecurity', () => {
       await new Promise(resolve => setImmediate(resolve))
 
       expect(cookies).to.deep.equal([['token', token, { sameSite: 'lax', secure: false }]])
+    })
+
+    it('does not restore or reissue legacy tokens that still carry password or TOTP claims', async () => {
+      const token = 'legacy.credential.token'
+      const verifyStub = sinon.stub(jwt, 'verify').callsFake((_token: any, _key: any, callback: any) => callback(null, { data: { id: 4712, email: 'legacy@juice-sh.op', password: 'hash', totpSecret: 'SECRET' } }))
+      const cookies: any[] = []
+      const req = { cookies: { token }, headers: {}, secure: false } as unknown as Request
+      const res = { cookie: (...args: any[]) => cookies.push(args) } as unknown as Response
+
+      try {
+        security.updateAuthenticatedUsers()(req, res, () => {})
+        await new Promise(resolve => setImmediate(resolve))
+      } finally {
+        verifyStub.restore()
+      }
+
+      expect(cookies).to.deep.equal([])
+      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
     })
   })
 
