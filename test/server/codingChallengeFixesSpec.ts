@@ -101,7 +101,17 @@ describe('codingChallengeInfo', () => {
   })
 
   it('should return no infos instead of throwing when the directory is missing', () => {
-    expect(loadCodingChallengeInfos(path.join(os.tmpdir(), 'codefixes-does-not-exist')).size).to.equal(0)
+    const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'codefixes-'))
+    try {
+      expect(loadCodingChallengeInfos(path.join(parent, 'missing')).size).to.equal(0)
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true })
+    }
+  })
+
+  it('should keep hints undefined when an info file defines none', () => {
+    expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: Good\n').hints).to.equal(undefined)
+    expect(parseCodingChallengeInfo('hints: null\n').hints).to.equal(undefined)
   })
 })
 
