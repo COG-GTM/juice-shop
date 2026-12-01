@@ -62,6 +62,10 @@ describe('insecurity', () => {
       expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: pem }, [security.keyFingerprint(privateKey)])).to.throw()
     })
 
+    it('revokes the key formerly bundled with the source code by default', () => {
+      expect(security.revokedKeyFingerprints).to.include(security.keyFingerprint(crypto.createPublicKey(fs.readFileSync('encryptionkeys/jwt.pub', 'utf8'))))
+    })
+
     it('rejects configured RSA keys shorter than 2048 bits', () => {
       const weak = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
       expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: weak })).to.throw(/2048/)
