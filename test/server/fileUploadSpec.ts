@@ -123,6 +123,7 @@ describe('fileUpload', () => {
     })
 
     it('should not parse uploaded YAML when safety mode disables yamlBombChallenge', () => {
+      challenges.deprecatedInterfaceChallenge = { solved: false, save } as unknown as Challenge
       challenges.yamlBombChallenge = { solved: true, save, disabledEnv: ['Docker', 'Heroku', 'Gitpod'] } as unknown as Challenge
       const configGet = sinon.stub(config, 'get').callsFake((key: string) => key === 'challenges.safetyMode' ? 'enabled' : configGet.wrappedMethod.call(config, key))
       try {
@@ -134,6 +135,7 @@ describe('fileUpload', () => {
 
         expect((globalThis as any).yamlFunctionInvoked).to.equal(false)
         expect(error?.message).to.equal('B2B customer complaints via file upload have been deprecated for security reasons (complaint.yml)')
+        expect(challenges.deprecatedInterfaceChallenge.solved).to.equal(true)
       } finally {
         configGet.restore()
         delete (globalThis as any).yamlFunctionInvoked
