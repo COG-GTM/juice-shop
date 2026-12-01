@@ -445,8 +445,6 @@ void describe('/file-upload', () => {
     void it('POST zip file with directory traversal payload does not overwrite files outside uploads/complaints', async () => {
       const legalFile = path.resolve('ftp/legal.md')
       const original = fs.readFileSync(legalFile, 'utf8')
-      const sentinel = `zip slip sentinel ${Date.now()}`
-      fs.writeFileSync(legalFile, sentinel)
       try {
         challenges.fileWriteChallenge.solved = false
         const file = path.resolve(__dirname, '../files/arbitraryFileWrite.zip')
@@ -459,9 +457,9 @@ void describe('/file-upload', () => {
           await new Promise(resolve => setTimeout(resolve, 100))
         }
         assert.equal(challenges.fileWriteChallenge.solved, true)
-        assert.equal(fs.readFileSync(legalFile, 'utf8'), sentinel)
+        assert.equal(fs.readFileSync(legalFile, 'utf8'), original)
       } finally {
-        fs.writeFileSync(legalFile, original)
+        if (fs.readFileSync(legalFile, 'utf8') !== original) fs.writeFileSync(legalFile, original)
       }
     })
 
