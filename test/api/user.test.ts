@@ -99,7 +99,9 @@ void describe('/api/Users', () => {
   void it('GET users sorted by a visible attribute', async () => {
     const res = await request(app).get('/api/Users?sort=-email').set(adminHeader)
     assert.equal(res.status, 200)
-    assert.ok(res.body.data.length > 0)
+    const emails = res.body.data.map((user: { email: string }) => user.email)
+    assert.ok(emails.length > 1)
+    assert.deepEqual(emails, [...emails].sort().reverse())
   })
 
   void it('GET users filtered by a visible attribute', async () => {
