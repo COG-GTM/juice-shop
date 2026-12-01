@@ -17,7 +17,7 @@ import { RouterTestingModule } from '@angular/router/testing'
 import { OAuthComponent } from './oauth.component'
 import { LoginComponent } from '../login/login.component'
 import { ReactiveFormsModule } from '@angular/forms'
-import { ActivatedRoute } from '@angular/router'
+import { ActivatedRoute, Router } from '@angular/router'
 import { MatTooltipModule } from '@angular/material/tooltip'
 import { of, throwError } from 'rxjs'
 import { UserService } from '../Services/user.service'
@@ -88,10 +88,13 @@ describe('OAuthComponent', () => {
     })
 
     it('continues with the two-factor screen when the server requires a TOTP token', () => {
+        const router = TestBed.inject(Router)
+        vi.spyOn(router, 'navigate').mockResolvedValue(true)
         userService.oauthLogin.mockReturnValue(throwError({ error: { status: 'totp_token_required', data: { tmpToken: 'TMP' } } }))
         sessionStorage.setItem('oauthState', 'STATE')
         component.ngOnInit()
         expect(localStorage.getItem('totp_tmp_token')).toBe('TMP')
+        expect(router.navigate).toHaveBeenCalledWith(['/2fa/enter'])
         localStorage.removeItem('totp_tmp_token')
     })
 
