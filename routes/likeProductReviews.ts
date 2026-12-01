@@ -60,7 +60,7 @@ export function likeProductReviews () {
       })
       res.status(outcome.status).json(outcome.body)
     } catch (err) {
-      res.status(400).json({ error: 'Wrong Params' })
+      res.status(500).json({ error: 'Internal error' })
     } finally {
       queuedLikes.delete(likeKey)
     }
