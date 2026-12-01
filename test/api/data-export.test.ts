@@ -283,4 +283,49 @@ void describe('/rest/user/data-export', () => {
     assert.equal(parsedData.email, email)
     assert.deepEqual(parsedData.orders, [])
   })
+
+  void it('Export data of a vowel look-alike account does not include a new order placed by the original account', async () => {
+    const suffix = randomUUID().replace(/[aeiou-]/gi, '')
+    const victimEmail = `bob${suffix}@acme.test`
+    const attackerEmail = `bab${suffix}@acme.test`
+    assert.equal(victimEmail.replace(/[aeiou]/gi, '*'), attackerEmail.replace(/[aeiou]/gi, '*'))
+
+    const victimPassword = randomUUID()
+    await register(app, { email: victimEmail, password: victimPassword })
+    const victim = await login(app, { email: victimEmail, password: victimPassword })
+    const victimHeader = { Authorization: 'Bearer ' + victim.token, 'content-type': 'application/json' }
+
+    const itemRes = await request(app)
+      .post('/api/BasketItems')
+      .set(victimHeader)
+      .send({ BasketId: victim.bid, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+
+    const checkoutRes = await request(app)
+      .post(`/rest/basket/${victim.bid}/checkout`)
+      .set(victimHeader)
+    assert.equal(checkoutRes.status, 200)
+    const orderId = checkoutRes.body.orderConfirmation
+
+    const victimExport = await request(app)
+      .post('/rest/user/data-export')
+      .set(victimHeader)
+      .send({ format: '1' })
+    assert.equal(victimExport.status, 200)
+    assert.deepEqual(JSON.parse(victimExport.body.userData).orders.map((o: { orderId: string }) => o.orderId), [orderId])
+
+    const attackerPassword = randomUUID()
+    await register(app, { email: attackerEmail, password: attackerPassword })
+    const attacker = await login(app, { email: attackerEmail, password: attackerPassword })
+
+    const res = await request(app)
+      .post('/rest/user/data-export')
+      .set({ Authorization: 'Bearer ' + attacker.token, 'content-type': 'application/json' })
+      .send({ format: '1' })
+
+    assert.equal(res.status, 200)
+    const parsedData = JSON.parse(res.body.userData)
+    assert.equal(parsedData.email, attackerEmail)
+    assert.deepEqual(parsedData.orders, [])
+  })
 })
