@@ -160,6 +160,8 @@ void describe('/api/Addresss/:id', () => {
       .set(authHeader)
       .send({ mobileNum: '10000000000' })
     assert.equal(res.status, 400)
+    assert.equal(res.body.errors[0].field, 'mobileNum')
+    assert.equal(res.body.errors[0].value, undefined)
   })
 
   void it('PUT update address by id with invalid pin code is forbidden', async () => {
@@ -180,7 +182,7 @@ void describe('/api/Addresss/:id', () => {
       .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
       .send({ fullName: 'Mallory' })
     assert.equal(res.status, 404)
-    assert.equal(res.body.status, 'error')
+    assert.equal(res.body.message, 'Not Found')
 
     const check = await request(app)
       .get('/api/Addresss/' + addressId)

@@ -31,7 +31,7 @@ export function updateAddressById () {
   return async (req: Request, res: Response) => {
     const address = await AddressModel.findOne({ where: { id: req.params.id, UserId: req.body.UserId } })
     if (address == null) {
-      res.status(404).json({ status: 'error', data: 'Address not found.' })
+      res.status(404).json({ message: 'Not Found', errors: [] })
       return
     }
     for (const field of updatableFields) {
@@ -43,7 +43,7 @@ export function updateAddressById () {
       await address.save()
     } catch (error: unknown) {
       if (error instanceof ValidationError) {
-        res.status(400).json({ status: 'error', message: error.message })
+        res.status(400).json({ message: error.message, errors: error.errors.map(e => ({ field: e.path, message: e.message })) })
         return
       }
       throw error
