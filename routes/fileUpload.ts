@@ -7,7 +7,8 @@ import os from 'node:os'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import path from 'node:path'
-import { Transform } from 'node:stream'
+import { randomUUID } from 'node:crypto'
+import { Transform, pipeline } from 'node:stream'
 import yaml from 'js-yaml'
 import libxml from 'libxmljs2'
 import unzipper from 'unzipper'
@@ -32,21 +33,28 @@ function isInsideComplaintsDir (absolutePath: string) {
   return absolutePath.startsWith(complaintsDir + path.sep)
 }
 
-function extractWithinSizeLimit (entry: any, absolutePath: string, extracted: { bytes: number }, next: NextFunction) {
-  let tooLarge = false
+class ArchiveTooLargeError extends Error {}
+
+function extractWithinSizeLimit (entry: any, absolutePath: string, extracted: { bytes: number }, abort: () => void, next: NextFunction) {
+  const partFile = `${absolutePath}.${randomUUID()}.part`
   const sizeLimiter = new Transform({
     transform (chunk: Buffer, _encoding, callback) {
       extracted.bytes += chunk.length
-      if (extracted.bytes > maxExtractedArchiveSize) tooLarge = true
-      callback(null, tooLarge ? undefined : chunk)
+      if (extracted.bytes > maxExtractedArchiveSize) {
+        callback(new ArchiveTooLargeError()); return
+      }
+      callback(null, chunk)
     }
   })
-  const target = fs.createWriteStream(absolutePath)
-  target.on('error', function (err) { next(err) })
-  target.on('finish', function () {
-    if (tooLarge) fs.unlink(absolutePath, () => {})
+  pipeline(entry, sizeLimiter, fs.createWriteStream(partFile), function (err) {
+    if (err == null) {
+      fs.rename(partFile, absolutePath, function (err) { if (err != null) next(err) })
+      return
+    }
+    fs.unlink(partFile, () => {})
+    if (err instanceof ArchiveTooLargeError) abort()
+    else next(err)
   })
-  entry.pipe(sizeLimiter).pipe(target)
 }
 
 function handleZipFileUpload ({ file }: Request, res: Response, next: NextFunction) {
@@ -61,17 +69,24 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
           if (err != null) { next(err) }
           fs.close(fd, function () {
             const extracted = { bytes: 0 }
-            fs.createReadStream(tempFile)
-              .pipe(unzipper.Parse())
-              .on('entry', function (entry: any) {
-                const absolutePath = path.resolve(complaintsDir, entry.path)
-                challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
-                if (entry.type === 'File' && isInsideComplaintsDir(absolutePath)) {
-                  extractWithinSizeLimit(entry, absolutePath, extracted, next)
-                } else {
-                  entry.autodrain()
-                }
-              }).on('error', function (err: unknown) { next(err) })
+            let aborted = false
+            const source = fs.createReadStream(tempFile)
+            const parser = source.pipe(unzipper.Parse())
+            const abort = () => {
+              aborted = true
+              source.unpipe(parser)
+              source.destroy()
+              parser.destroy()
+            }
+            parser.on('entry', function (entry: any) {
+              const absolutePath = path.resolve(complaintsDir, entry.path)
+              challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
+              if (!aborted && entry.type === 'File' && isInsideComplaintsDir(absolutePath)) {
+                extractWithinSizeLimit(entry, absolutePath, extracted, abort, next)
+              } else {
+                entry.autodrain()
+              }
+            }).on('error', function (err: unknown) { if (!aborted) next(err) })
           })
         })
       })
