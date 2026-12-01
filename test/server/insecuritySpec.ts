@@ -252,7 +252,7 @@ describe('insecurity', () => {
     })
 
     it('sets UserId to null for an expired token', () => {
-      const token = tokenExpiringIn(-60)
+      const token = security.authorize({ data: { id: 2 }, exp: Math.floor(Date.now() / 1000) - 60 })
       security.authenticatedUsers.put(token, { data: { id: 2 } as unknown as UserModel })
 
       expect(bind({ headers: { authorization: 'Bearer ' + token }, cookies: { token }, body: { UserId: 2 } }).UserId).to.equal(null)
