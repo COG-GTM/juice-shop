@@ -65,7 +65,10 @@ const unescapeBareAmpersands = (html: string) => html.replace(/&amp;/g, (escaped
   return decodeHTML('&' + next) === '&' + decodeHTML(next) ? '&' : escaped
 })
 
-export const sanitizeHtml = (html: string) => unescapeBareAmpersands(sanitizeHtmlLib(html))
+// `strike` was in the sanitize-html 1.x defaults and is still used for crossed-out text
+const allowedTags = [...sanitizeHtmlLib.defaults.allowedTags, 'strike']
+
+export const sanitizeHtml = (html: string) => unescapeBareAmpersands(sanitizeHtmlLib(html, { allowedTags }))
 export const sanitizeLegacy = (input = '') => input.replace(/<(?:\w+)\W+?[\w]/gi, '')
 export const sanitizeFilename = (filename: string) => sanitizeFilenameLib(filename)
 export const sanitizeSecure = (html: string): string => {

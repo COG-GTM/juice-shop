@@ -167,6 +167,10 @@ describe('insecurity', () => {
       expect(security.sanitizeSecure('sales&plus@example.com')).to.equal('sales&plus@example.com')
     })
 
+    it('keeps strike tags as in sanitize-html 1.x', () => {
+      expect(security.sanitizeSecure('<strike>old</strike> new')).to.equal('<strike>old</strike> new')
+    })
+
     it('settles deeply nested entities in a single pass', () => {
       const nested = '&' + 'amp;'.repeat(25000) + 'lt;script&gt;'
       expect(security.sanitizeHtml(nested)).to.equal(nested)
