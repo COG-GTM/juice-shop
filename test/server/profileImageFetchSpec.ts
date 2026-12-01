@@ -30,8 +30,8 @@ async function expectRejected (promise: Promise<unknown>, message: RegExp) {
 
 describe('profileImageFetch', () => {
   describe('isPublicAddress', () => {
-    it('blocks loopback, private, link-local, CGNAT and IPv4-mapped addresses', () => {
-      for (const address of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:169.254.169.254', 'localhost']) {
+    it('blocks loopback, private, link-local, CGNAT, cloud platform and IPv4-mapped addresses', () => {
+      for (const address of ['127.0.0.1', '168.63.129.16', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:169.254.169.254', 'localhost']) {
         expect(isPublicAddress(address), address).to.equal(false)
       }
     })
