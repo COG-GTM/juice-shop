@@ -16,6 +16,7 @@ import { ContactComponent } from './contact.component'
 import { MatInputModule } from '@angular/material/input'
 import { ReactiveFormsModule } from '@angular/forms'
 import { FeedbackService } from '../Services/feedback.service'
+import { FormSubmitService } from '../Services/form-submit.service'
 import { MatSliderModule } from '@angular/material/slider'
 import { of, throwError } from 'rxjs'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
@@ -206,12 +207,28 @@ describe('ContactComponent', () => {
         expect(component.resetForm).toHaveBeenCalled()
     })
 
+    it('should not attach another Enter key handler after saving feedback', () => {
+        feedbackService.save.mockReturnValue(of({ rating: 4 }))
+        const formSubmitService = TestBed.inject(FormSubmitService)
+        vi.spyOn(formSubmitService, 'attachEnterKeyHandler')
+        component.save()
+        expect(formSubmitService.attachEnterKeyHandler).not.toHaveBeenCalled()
+    })
+
     it('should clear the form display error if saving feedback fails', () => {
         feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
         vi.spyOn(component, 'resetCaptcha')
         component.save()
         expect(snackBar.open).toHaveBeenCalled()
         expect(component.resetCaptcha).toHaveBeenCalled()
+    })
+
+    it('should fetch a new captcha if saving feedback fails', () => {
+        feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
+        captchaService.getCaptcha.mockReturnValue(of({ captcha: '1+2+3', captchaId: 3 }))
+        component.save()
+        expect(component.captcha).toBe('1+2+3')
+        expect(component.captchaId).toBe(3)
     })
 
     it('should clear the feedback object if saving feedback fails', () => {
