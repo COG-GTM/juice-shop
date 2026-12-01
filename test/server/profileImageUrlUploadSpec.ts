@@ -29,6 +29,15 @@ describe('profileImageUrlUpload', () => {
     expect(error).to.be.an('error')
     expect(req.app.locals.abused_ssrf_bug).to.equal(false)
   })
+  it('should not fetch anything for a token naming an inherited object property', async () => {
+    const fetchStub = sinon.stub().resolves({ data: Buffer.alloc(0), extension: 'png' })
+    const req: any = { body: { imageUrl: 'https://images.example/cat.png' }, cookies: { token: 'constructor' }, socket: { remoteAddress: '127.0.0.1' }, app: { locals: {} } }
+    let error: unknown
+    await profileImageUrlUpload(fetchStub)(req, {} as any, (err?: unknown) => { error = err })
+
+    expect(error).to.be.an('error')
+    expect(fetchStub.called).to.equal(false)
+  })
   it('should not flag the SSRF challenge when an authenticated user submits a rejected internal URL', async () => {
     security.authenticatedUsers.put('ssrf-spec-token', { data: { id: 4711 } } as any)
     const req: any = {

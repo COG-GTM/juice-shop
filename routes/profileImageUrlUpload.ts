@@ -17,7 +17,7 @@ export function profileImageUrlUpload (fetchImage = fetchProfileImage) {
     if (req.body.imageUrl !== undefined) {
       const url = req.body.imageUrl
       const loggedInUser = security.authenticatedUsers.get(req.cookies.token)
-      if (loggedInUser) {
+      if (loggedInUser?.data?.id !== undefined) {
         let image
         try {
           image = await fetchImage(url)
