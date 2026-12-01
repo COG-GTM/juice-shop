@@ -17,13 +17,11 @@ export class SocketIoService {
   private readonly ngZone = inject(NgZone)
 
   private _socket: Socket
-  private handshakeToken: string | null = localStorage.getItem('token')
 
   constructor () {
     this.ngZone.runOutsideAngular(() => {
       const auth = (cb: (data: object) => void) => {
-        this.handshakeToken = localStorage.getItem('token')
-        cb({ token: this.handshakeToken ?? undefined, clientId: this.clientId() })
+        cb({ clientId: this.clientId() })
       }
       if (environment.hostServer === '.') {
         this._socket = io(window.location.origin, {
@@ -37,12 +35,6 @@ export class SocketIoService {
   }
 
   socket () {
-    if (localStorage.getItem('token') !== this.handshakeToken) {
-      this.handshakeToken = localStorage.getItem('token')
-      this.ngZone.runOutsideAngular(() => {
-        setTimeout(() => { this._socket.disconnect().connect() })
-      })
-    }
     return this._socket
   }
 

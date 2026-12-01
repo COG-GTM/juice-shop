@@ -157,10 +157,10 @@ void describe('WebSocket notification acknowledgement', () => {
 void describe('WebSocket challenge verification', () => {
   const xssPayload = '<iframe src="javascript:alert(`xss`)">'
 
-  const assertUnsolvedAfter = async (auth?: Record<string, string>) => {
-    const { socket } = await connect(auth)
-    socket.emit('verifyLocalXssChallenge', xssPayload)
-    socket.emit('verifyCloseNotificationsChallenge', [1, 2])
+  const assertUnsolvedAfter = async (token?: string) => {
+    const { socket } = await connect()
+    socket.emit('verifyLocalXssChallenge', xssPayload, token)
+    socket.emit('verifyCloseNotificationsChallenge', [1, 2], token)
     await settle()
     socket.disconnect()
 
@@ -168,45 +168,42 @@ void describe('WebSocket challenge verification', () => {
     assert.equal(challenges.closeNotificationsChallenge.solved, false)
   }
 
-  void it('anonymous socket cannot solve challenges', async () => {
+  void it('socket events without a token cannot solve challenges', async () => {
     await assertUnsolvedAfter()
   })
 
-  void it('socket with an unsigned token cannot solve challenges', async () => {
-    await assertUnsolvedAfter({ token: `${base64url({ typ: 'JWT', alg: 'none' })}.${base64url({ data: { id: 1, email: 'admin@juice-sh.op' } })}.` })
-  })
-
-  void it('socket with an expired token cannot solve challenges', async () => {
-    await assertUnsolvedAfter({ token: security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' }, exp: Math.floor(Date.now() / 1000) - 60 }) })
-  })
-
-  void it('socket whose token expires while connected can no longer solve challenges', async () => {
-    const exp = Math.floor(Date.now() / 1000) + 2
-    const { socket } = await connect({ token: security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' }, exp }) })
-    await settle(exp * 1000 - Date.now() + 200)
+  void it('a token in the handshake alone does not authorize challenge events', async () => {
+    const { socket } = await connect({ token: security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' } }) })
     socket.emit('verifyLocalXssChallenge', xssPayload)
-    socket.emit('verifyCloseNotificationsChallenge', [1, 2])
     await settle()
     socket.disconnect()
 
     assert.equal(challenges.localXssChallenge.solved, false)
-    assert.equal(challenges.closeNotificationsChallenge.solved, false)
   })
 
-  void it('socket with a malformed token is treated as anonymous without crashing the server', async () => {
+  void it('socket events with an unsigned token cannot solve challenges', async () => {
+    await assertUnsolvedAfter(`${base64url({ typ: 'JWT', alg: 'none' })}.${base64url({ data: { id: 1, email: 'admin@juice-sh.op' } })}.`)
+  })
+
+  void it('socket events with an expired token cannot solve challenges', async () => {
+    await assertUnsolvedAfter(security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' }, exp: Math.floor(Date.now() / 1000) - 60 }))
+  })
+
+  void it('socket events with a malformed token are ignored without crashing the server', async () => {
     const b64 = (value: string) => Buffer.from(value).toString('base64url')
     for (const token of [`${b64('{"alg":"RS256","typ":"JWT"}')}.${b64('{bad')}.x`, `${b64('{"alg":"RS256"}')}.e30.x`, 'a.b.c']) {
-      await assertUnsolvedAfter({ token })
+      await assertUnsolvedAfter(token)
     }
     const { socket } = await connect()
     assert.ok(socket.connected)
     socket.disconnect()
   })
 
-  void it('socket authenticated with a valid token can solve challenges', async () => {
-    const { socket } = await connect({ token: security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' } }) })
-    socket.emit('verifyLocalXssChallenge', xssPayload)
-    socket.emit('verifyCloseNotificationsChallenge', [1, 2])
+  void it('socket events with a valid token solve challenges on an already open anonymous connection', async () => {
+    const { socket } = await connect()
+    const token = security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' } })
+    socket.emit('verifyLocalXssChallenge', xssPayload, token)
+    socket.emit('verifyCloseNotificationsChallenge', [1, 2], token)
     await settle()
     socket.disconnect()
 

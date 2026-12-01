@@ -207,6 +207,7 @@ describe('SearchResultComponent', () => {
         component.filterTable()
         expect(vi.mocked(mockSocket.emit as any).mock.lastCall[0]).toBe('verifyLocalXssChallenge')
         expect(vi.mocked(mockSocket.emit as any).mock.lastCall[1]).toBe(activatedRoute.snapshot.queryParams.q)
+        expect(vi.mocked(mockSocket.emit as any).mock.lastCall[2]).toBe(localStorage.getItem('token'))
     })
 
     it('should trim the queryparameter while filtering the datasource', () => {

@@ -29,24 +29,4 @@ describe('SocketIoService', () => {
         expect(data.clientId).toMatch(/^[a-f0-9]{32}$/)
         expect(localStorage.getItem('socketClientId')).toBe(data.clientId)
     })
-
-    it('should reconnect with the current token after it changed, once pending emits are sent', async () => {
-        localStorage.removeItem('token')
-        const service = TestBed.inject(SocketIoService)
-        const socket: any = service.socket()
-        const disconnect = vi.spyOn(socket, 'disconnect')
-        const connect = vi.spyOn(socket, 'connect')
-
-        localStorage.setItem('token', 'TOKEN')
-        service.socket()
-        expect(disconnect).not.toHaveBeenCalled()
-        await new Promise((resolve) => setTimeout(resolve))
-        let data: any
-        socket.auth((d: any) => { data = d })
-
-        expect(disconnect).toHaveBeenCalled()
-        expect(connect).toHaveBeenCalled()
-        expect(data.token).toBe('TOKEN')
-        localStorage.removeItem('token')
-    })
 })

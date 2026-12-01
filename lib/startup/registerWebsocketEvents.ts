@@ -21,17 +21,13 @@ const CLIENT_ID_PATTERN = /^[a-f0-9]{32}$/
 const MAX_TRACKED_CLIENTS = 1000
 const acknowledgedNotifications = new Map<string, WeakSet<object>>()
 
-export const isAuthenticated = (user?: { exp?: number }) => user !== undefined && (user.exp === undefined || user.exp * 1000 > Date.now())
-
-export const socketUserFrom = (handshake: any): { id: number, exp?: number } | undefined => {
-  const token = handshake?.auth?.token
+export const socketUserFrom = (token: unknown): { id: number } | undefined => {
   if (typeof token !== 'string') return undefined
   try {
     if (jws.decode(token)?.header?.alg !== 'RS256' || !security.verify(token)) return undefined
     const payload = security.decode(token) as { exp?: number, data?: { id?: number } } | undefined
-    if (typeof payload?.data?.id !== 'number') return undefined
-    const user = { id: payload.data.id, exp: typeof payload.exp === 'number' ? payload.exp : undefined }
-    return isAuthenticated(user) ? user : undefined
+    if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) return undefined
+    return typeof payload?.data?.id === 'number' ? { id: payload.data.id } : undefined
   } catch {
     return undefined
   }
@@ -65,7 +61,6 @@ const registerWebsocketEvents = (server: any) => {
       firstConnectedSocket = socket.id
     }
 
-    const user = socketUserFrom(socket.handshake)
     const clientKey = socketClientKeyOf(socket)
 
     notifications.forEach((notification: any) => {
@@ -89,19 +84,19 @@ const registerWebsocketEvents = (server: any) => {
       }
     })
 
-    socket.on('verifyLocalXssChallenge', (data: any) => {
-      if (!isAuthenticated(user) || typeof data !== 'string') return
+    socket.on('verifyLocalXssChallenge', (data: any, token: unknown) => {
+      if (!socketUserFrom(token) || typeof data !== 'string') return
       challengeUtils.solveIf(challenges.localXssChallenge, () => { return utils.contains(data, '<iframe src="javascript:alert(`xss`)">') })
       challengeUtils.solveIf(challenges.xssBonusChallenge, () => { return utils.contains(data, config.get('challenges.xssBonusPayload')) })
     })
 
-    socket.on('verifySvgInjectionChallenge', (data: any) => {
-      if (!isAuthenticated(user) || typeof data !== 'string') return
+    socket.on('verifySvgInjectionChallenge', (data: any, token: unknown) => {
+      if (!socketUserFrom(token) || typeof data !== 'string') return
       challengeUtils.solveIf(challenges.svgInjectionChallenge, () => { return data?.match(/.*\.\.\/\.\.\/\.\.[\w/-]*?\/redirect\?to=https?:\/\/placecats.com\/(g\/)?[\d]+\/[\d]+.*/) && security.isRedirectAllowed(data) })
     })
 
-    socket.on('verifyCloseNotificationsChallenge', (data: any) => {
-      if (!isAuthenticated(user)) return
+    socket.on('verifyCloseNotificationsChallenge', (data: any, token: unknown) => {
+      if (!socketUserFrom(token)) return
       challengeUtils.solveIf(challenges.closeNotificationsChallenge, () => { return Array.isArray(data) && data.length > 1 })
     })
   })
