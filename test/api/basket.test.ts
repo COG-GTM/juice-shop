@@ -247,6 +247,7 @@ void describe('/rest/basket/:id/checkout', () => {
   void it('POST placing a wallet order refunds the wallet when the stock update fails', async () => {
     const item = await BasketItemModel.create({ BasketId: ownBasketId, ProductId: 1, quantity: 1 })
     const walletBefore = await WalletModel.findOne({ where: { UserId: 2 } })
+    const receiptsBefore = await listReceipts()
     const updateMock = mock.method(QuantityModel, 'update', async () => { throw new Error('Stock update failed') })
     try {
       const res = await request(app)
@@ -257,6 +258,8 @@ void describe('/rest/basket/:id/checkout', () => {
       const walletAfter = await WalletModel.findOne({ where: { UserId: 2 } })
       assert.equal(walletAfter?.balance, walletBefore?.balance)
       assert.equal(await BasketItemModel.count({ where: { BasketId: ownBasketId } }), 1)
+      await new Promise(resolve => setTimeout(resolve, 200))
+      assert.deepEqual(await listReceipts(), receiptsBefore)
     } finally {
       updateMock.mock.restore()
       await item.destroy()
