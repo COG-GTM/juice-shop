@@ -198,6 +198,27 @@ describe('insecurity', () => {
     })
   })
 
+  describe('rehydrateAuthenticatedUserFromHeader', () => {
+    const rehydrate = (token: string) => security.rehydrateAuthenticatedUserFromHeader()({ headers: { authorization: 'Bearer ' + token } } as unknown as Request, {} as any, () => {})
+
+    it('indexes the restored token when the user has no active session', () => {
+      const token = security.authorize({ data: { id: 41 } })
+      rehydrate(token)
+
+      expect(security.authenticatedUsers.tokenOf({ id: 41 } as unknown as UserModel)).to.equal(token)
+    })
+
+    it('keeps the newer session indexed when an older token is restored', () => {
+      const newer = security.authorize({ data: { id: 42 }, iat: 2 })
+      security.authenticatedUsers.put(newer, { data: { id: 42 } as unknown as UserModel })
+      const older = security.authorize({ data: { id: 42 }, iat: 1 })
+      rehydrate(older)
+
+      expect(security.authenticatedUsers.get(older)?.data.id).to.equal(42)
+      expect(security.authenticatedUsers.tokenOf({ id: 42 } as unknown as UserModel)).to.equal(newer)
+    })
+  })
+
   describe('bindUserId', () => {
     const bind = (req: any) => {
       let nextCalled = false

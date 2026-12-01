@@ -250,6 +250,7 @@ export const rehydrateAuthenticatedUserFromHeader = () => (req: Request, res: Re
     const claims = verifiedAdminOrUserClaims(req)
     if (claims?.id != null) {
       authenticatedUsers.tokenMap[utils.unquote(token)] = decode(token) as ResponseWithUser
+      authenticatedUsers.idMap[claims.id] ??= utils.unquote(token)
     }
   }
   next()
