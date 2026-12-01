@@ -176,6 +176,11 @@ void describe('/api/Addresss/:id', () => {
       email: 'bender@juice-sh.op',
       password: 'OhG0dPlease1nsertLiquor!'
     })
+    const before = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(authHeader)
+    assert.equal(before.status, 200)
+
     const res = await request(app)
       .put('/api/Addresss/' + addressId)
       .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
@@ -187,7 +192,7 @@ void describe('/api/Addresss/:id', () => {
       .get('/api/Addresss/' + addressId)
       .set(authHeader)
     assert.equal(unchanged.status, 200)
-    assert.equal(unchanged.body.data.fullName, 'Jimy')
+    assert.deepEqual(unchanged.body.data, before.body.data)
   })
 
   void it('PUT update address with empty body by another user does not move it', async () => {
