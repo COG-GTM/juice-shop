@@ -35,18 +35,27 @@ function isInsideComplaintsDir (absolutePath: string) {
 
 class ArchiveTooLargeError extends Error {}
 
-function extractWithinSizeLimit (entry: any, absolutePath: string, extracted: { bytes: number }, abort: () => void, next: NextFunction) {
-  const partFile = `${absolutePath}.${randomUUID()}.part`
+interface ArchiveExtraction {
+  bytes: number
+  aborted: boolean
+  active: Set<any>
+  abort: () => void
+}
+
+function extractWithinSizeLimit (entry: any, absolutePath: string, extraction: ArchiveExtraction, next: NextFunction) {
+  const partFile = path.join(complaintsDir, `.${randomUUID()}.part`)
   const sizeLimiter = new Transform({
     transform (chunk: Buffer, _encoding, callback) {
-      extracted.bytes += chunk.length
-      if (extracted.bytes > maxExtractedArchiveSize) {
+      extraction.bytes += chunk.length
+      if (extraction.bytes > maxExtractedArchiveSize) {
         callback(new ArchiveTooLargeError()); return
       }
       callback(null, chunk)
     }
   })
+  extraction.active.add(entry)
   pipeline(entry, sizeLimiter, fs.createWriteStream(partFile), function (err) {
+    extraction.active.delete(entry)
     if (err == null) {
       fs.rename(partFile, absolutePath, function (err) {
         if (err != null) {
@@ -57,8 +66,8 @@ function extractWithinSizeLimit (entry: any, absolutePath: string, extracted: { 
       return
     }
     fs.unlink(partFile, () => {})
-    if (err instanceof ArchiveTooLargeError) abort()
-    else next(err)
+    if (err instanceof ArchiveTooLargeError) extraction.abort()
+    else if (!extraction.aborted) next(err)
   })
 }
 
@@ -73,25 +82,33 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
         fs.write(fd, buffer, 0, buffer.length, null, function (err) {
           if (err != null) { next(err) }
           fs.close(fd, function () {
-            const extracted = { bytes: 0 }
-            let aborted = false
             const source = fs.createReadStream(tempFile)
             const parser = source.pipe(unzipper.Parse())
-            const abort = () => {
-              aborted = true
-              source.unpipe(parser)
-              source.destroy()
-              parser.destroy()
+            const extraction: ArchiveExtraction = {
+              bytes: 0,
+              aborted: false,
+              active: new Set(),
+              abort: () => {
+                extraction.aborted = true
+                source.unpipe(parser)
+                source.destroy()
+                parser.destroy()
+                extraction.active.forEach((entry) => entry.destroy())
+              }
             }
             parser.on('entry', function (entry: any) {
               const absolutePath = path.resolve(complaintsDir, entry.path)
               challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
-              if (!aborted && entry.type === 'File' && isInsideComplaintsDir(absolutePath)) {
-                extractWithinSizeLimit(entry, absolutePath, extracted, abort, next)
+              if (!extraction.aborted && entry.type === 'File' && isInsideComplaintsDir(absolutePath)) {
+                extractWithinSizeLimit(entry, absolutePath, extraction, next)
               } else {
                 entry.autodrain()
               }
-            }).on('error', function (err: unknown) { if (!aborted) next(err) })
+            }).on('error', function (err: unknown) {
+              if (extraction.aborted) return
+              extraction.abort()
+              next(err)
+            })
           })
         })
       })

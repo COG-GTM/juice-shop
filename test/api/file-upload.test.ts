@@ -146,24 +146,32 @@ void describe('/file-upload', () => {
     assert.equal(fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null, targetBefore)
   })
 
-  void it('POST zip file exceeding the extraction size limit keeps existing attachment', async () => {
+  void it('POST zip file exceeding the cumulative extraction size limit keeps existing attachment', async () => {
     const file = path.resolve(__dirname, '../files/oversizedArchive.zip')
-    const target = path.resolve('uploads/complaints/oversized.txt')
-    const marker = path.resolve('uploads/complaints/oversized-marker.txt')
-    const originalTarget = fs.existsSync(target) ? fs.readFileSync(target) : null
-    fs.rmSync(marker, { force: true })
-    fs.writeFileSync(target, 'existing attachment')
-    const res = await request(app)
-      .post('/file-upload')
-      .attach('file', file)
-    assert.equal(res.status, 204)
-    await new Promise((resolve) => setTimeout(resolve, 1000))
-    assert.equal(fs.readFileSync(marker, 'utf8'), 'extracted before limit')
-    assert.equal(fs.readFileSync(target, 'utf8'), 'existing attachment')
-    assert.equal(fs.readdirSync(path.dirname(target)).filter((name) => name.endsWith('.part')).length, 0)
-    fs.rmSync(marker)
-    if (originalTarget != null) fs.writeFileSync(target, originalTarget)
-    else fs.rmSync(target)
+    const dir = path.resolve('uploads/complaints')
+    const files = ['oversized-marker.txt', 'oversized-first.txt', 'oversized.txt'].map((name) => path.join(dir, name))
+    const [marker, first, target] = files
+    const originals = files.map((file) => fs.existsSync(file) ? fs.readFileSync(file) : null)
+    try {
+      fs.rmSync(marker, { force: true })
+      fs.rmSync(first, { force: true })
+      fs.writeFileSync(target, 'existing attachment')
+      const res = await request(app)
+        .post('/file-upload')
+        .attach('file', file)
+      assert.equal(res.status, 204)
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      assert.equal(fs.readFileSync(marker, 'utf8'), 'extracted before limit')
+      assert.equal(fs.statSync(first).size, 600000)
+      assert.equal(fs.readFileSync(target, 'utf8'), 'existing attachment')
+      assert.equal(fs.readdirSync(dir).filter((name) => name.endsWith('.part')).length, 0)
+    } finally {
+      files.forEach((file, i) => {
+        const original = originals[i]
+        if (original != null) fs.writeFileSync(file, original)
+        else fs.rmSync(file, { force: true })
+      })
+    }
   })
 
   void it('POST zip file with password protection', async () => {
