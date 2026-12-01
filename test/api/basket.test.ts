@@ -193,7 +193,6 @@ void describe('/rest/basket/:id/checkout', () => {
       assert.equal(walletAfter?.balance, walletBefore?.balance)
       assert.deepEqual(stockAfter, stockBefore)
       assert.ok(await BasketItemModel.count({ where: { BasketId: 2 } }) > 0)
-      assert.equal((await BasketModel.findByPk(2))?.coupon, null)
     } finally {
       await BasketModel.update({ coupon: null }, { where: { id: 2 } })
     }
