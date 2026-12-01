@@ -7,6 +7,7 @@ import os from 'node:os'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import path from 'node:path'
+import { Transform } from 'node:stream'
 import yaml from 'js-yaml'
 import libxml from 'libxmljs2'
 import unzipper from 'unzipper'
@@ -24,6 +25,30 @@ function ensureFileIsPassed ({ file }: Request, res: Response, next: NextFunctio
   }
 }
 
+const complaintsDir = path.resolve('uploads/complaints')
+const maxExtractedArchiveSize = 1000000
+
+function isInsideComplaintsDir (absolutePath: string) {
+  return absolutePath.startsWith(complaintsDir + path.sep)
+}
+
+function extractWithinSizeLimit (entry: any, absolutePath: string, extracted: { bytes: number }, next: NextFunction) {
+  let tooLarge = false
+  const sizeLimiter = new Transform({
+    transform (chunk: Buffer, _encoding, callback) {
+      extracted.bytes += chunk.length
+      if (extracted.bytes > maxExtractedArchiveSize) tooLarge = true
+      callback(null, tooLarge ? undefined : chunk)
+    }
+  })
+  const target = fs.createWriteStream(absolutePath)
+  target.on('error', function (err) { next(err) })
+  target.on('finish', function () {
+    if (tooLarge) fs.unlink(absolutePath, () => {})
+  })
+  entry.pipe(sizeLimiter).pipe(target)
+}
+
 function handleZipFileUpload ({ file }: Request, res: Response, next: NextFunction) {
   if (utils.endsWith(file?.originalname.toLowerCase(), '.zip')) {
     if (((file?.buffer) != null) && utils.isChallengeEnabled(challenges.fileWriteChallenge)) {
@@ -35,14 +60,14 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
         fs.write(fd, buffer, 0, buffer.length, null, function (err) {
           if (err != null) { next(err) }
           fs.close(fd, function () {
+            const extracted = { bytes: 0 }
             fs.createReadStream(tempFile)
               .pipe(unzipper.Parse())
               .on('entry', function (entry: any) {
-                const fileName = entry.path
-                const absolutePath = path.resolve('uploads/complaints/' + fileName)
+                const absolutePath = path.resolve(complaintsDir, entry.path)
                 challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
-                if (absolutePath.includes(path.resolve('.'))) {
-                  entry.pipe(fs.createWriteStream('uploads/complaints/' + fileName).on('error', function (err) { next(err) }))
+                if (entry.type === 'File' && isInsideComplaintsDir(absolutePath)) {
+                  extractWithinSizeLimit(entry, absolutePath, extracted, next)
                 } else {
                   entry.autodrain()
                 }

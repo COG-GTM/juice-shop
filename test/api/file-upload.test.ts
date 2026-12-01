@@ -7,6 +7,7 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
+import fs from 'node:fs'
 import path from 'node:path'
 import { challenges } from '../../data/datacache'
 import * as utils from '../../lib/utils'
@@ -123,10 +124,26 @@ void describe('/file-upload', () => {
 
   void it('POST zip file with directory traversal payload', async () => {
     const file = path.resolve(__dirname, '../files/arbitraryFileWrite.zip')
+    const legalFile = path.resolve('ftp/legal.md')
+    const legalBefore = fs.readFileSync(legalFile, 'utf8')
     const res = await request(app)
       .post('/file-upload')
       .attach('file', file)
     assert.equal(res.status, 204)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    assert.equal(fs.readFileSync(legalFile, 'utf8'), legalBefore)
+  })
+
+  void it('POST zip file with directory traversal payload into frontend', async () => {
+    const file = path.resolve(__dirname, '../files/videoExploit.zip')
+    const target = path.resolve('frontend/dist/frontend/assets/public/videos/owasp_promo.vtt')
+    const targetBefore = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 204)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    assert.equal(fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null, targetBefore)
   })
 
   void it('POST zip file with password protection', async () => {
