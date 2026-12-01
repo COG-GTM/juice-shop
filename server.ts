@@ -460,8 +460,8 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   )
   /* Check 2FA Status for the current User */
   app.get('/rest/2fa/status',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
     security.isAuthorized(),
+    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
     utils.asyncHandler(twoFactorAuth.status)
   )
   /* Enable 2FA for the current User */
