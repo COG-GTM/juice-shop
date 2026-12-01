@@ -110,9 +110,10 @@ For a detailed introduction, full list of features and architecture overview ple
    <http://192.168.99.100:3000> if you are using docker-machine instead of the native docker installation)
 
 > The JWT signing key is generated at startup unless `JWT_PRIVATE_KEY`
-> (PEM, `\n` escapes allowed) or `JWT_PRIVATE_KEY_FILE` is set. Without one
-> of them, all logins are invalidated on every restart. Keep the key file
-> outside `encryptionkeys/`, which is publicly served.
+> (RSA private key PEM, `\n` escapes allowed) or `JWT_PRIVATE_KEY_FILE` is
+> set. Without one of them, previously issued tokens stop verifying after
+> every restart. Keep the key file outside `encryptionkeys/`, which is
+> publicly served. The key formerly bundled in the source code is rejected.
 
 ### Vagrant
 
