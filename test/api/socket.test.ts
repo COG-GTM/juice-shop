@@ -165,6 +165,16 @@ void describe('WebSocket challenge verification', () => {
     await assertUnsolvedAfter({ token: security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' }, exp: Math.floor(Date.now() / 1000) - 60 }) })
   })
 
+  void it('socket with a malformed token is treated as anonymous without crashing the server', async () => {
+    const b64 = (value: string) => Buffer.from(value).toString('base64url')
+    for (const token of [`${b64('{"alg":"RS256","typ":"JWT"}')}.${b64('{bad')}.x`, `${b64('{"alg":"RS256"}')}.e30.x`, 'a.b.c']) {
+      await assertUnsolvedAfter({ token })
+    }
+    const { socket } = await connect()
+    assert.ok(socket.connected)
+    socket.disconnect()
+  })
+
   void it('socket authenticated with a valid token can solve challenges', async () => {
     const { socket } = await connect({ token: security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' } }) })
     socket.emit('verifyLocalXssChallenge', xssPayload)
