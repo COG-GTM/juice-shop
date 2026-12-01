@@ -108,13 +108,13 @@ export async function fetchProfileImage (rawUrl: unknown, { isAllowedAddress = i
   const host = url.hostname.replace(/^\[(.*)\]$/, '$1')
   if (net.isIP(host) !== 0 && !isAllowedAddress(host)) throw new ProfileImageFetchError('profile image host is not allowed')
 
-  const startedAt = Date.now()
+  const startedAt = performance.now()
   // Vet every resolved address, then connect to the vetted IP itself so DNS rebinding cannot swap in an internal one
   const addresses = net.isIP(host) !== 0 ? [{ address: host }] : await resolveWithin(host, timeoutMs)
   if (addresses.length === 0 || addresses.some(({ address }) => !isAllowedAddress(address))) {
     throw new ProfileImageFetchError('profile image host is not allowed')
   }
-  const remainingMs = timeoutMs - (Date.now() - startedAt)
+  const remainingMs = timeoutMs - (performance.now() - startedAt)
   if (remainingMs <= 0) throw new ProfileImageFetchError('profile image request timed out')
   const target: https.RequestOptions = {
     protocol: url.protocol,
