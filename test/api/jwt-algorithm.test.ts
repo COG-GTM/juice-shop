@@ -10,6 +10,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import * as security from '../../lib/insecurity'
+import { UserModel } from '../../models/user'
 
 let app: Express
 
@@ -177,11 +178,15 @@ void describe('forged tokens on account takeover routes', () => {
   })
 
   void it('does not let a forged token registered via /rest/user/whoami change the victim password', async () => {
+    const passwordHash = async () => (await UserModel.findByPk(jim.id))?.password
+    const original = await passwordHash()
+    assert.ok(original)
     for (const token of [unsigned(jim), hs256WithPublicKey(jim)]) {
       await request(app).get('/rest/user/whoami').set(bearer(token))
       const res = await request(app).get('/rest/user/change-password?new=hacked123&repeat=hacked123').set(bearer(token))
       assert.notEqual(res.status, 200)
       assert.equal(security.authenticatedUsers.get(token), undefined)
+      assert.equal(await passwordHash(), original)
     }
   })
 })
