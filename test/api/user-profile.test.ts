@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
+import { AllHtmlEntities as Entities } from 'html-entities'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 
@@ -50,5 +51,40 @@ void describe('/profile', () => {
       .redirects(0)
 
     assert.equal(res.status, 302)
+  })
+
+  void it('GET user profile renders template syntax in username as literal text', async () => {
+    for (const username of ['#{7*7}', 'a#{7*7}', "#{global.process.mainModule.require('child_process').execSync('id')}", 'Tom & Jerry']) {
+      const update = await request(app)
+        .post('/profile')
+        .set('Cookie', authHeader.Cookie)
+        .type('form')
+        .send({ username })
+        .redirects(0)
+      assert.equal(update.status, 302)
+      const cookie = update.headers['set-cookie']
+
+      const res = await request(app)
+        .get('/profile')
+        .set('Cookie', cookie)
+
+      assert.equal(res.status, 200)
+      assert.ok(!res.text.includes('uid='))
+      const displayName = /text-align: center;">([^<]*)<\/p>/.exec(res.text)?.[1]
+      assert.equal(displayName, username.replace(/&/g, '&amp;'))
+      const inputValue = /id="username" type="text" name="username" value="([^"]*)"/.exec(res.text)?.[1]
+      assert.ok(inputValue !== undefined)
+      const resave = await request(app)
+        .post('/profile')
+        .set('Cookie', cookie)
+        .type('form')
+        .send({ username: new Entities().decode(inputValue) })
+        .redirects(0)
+      assert.equal(resave.status, 302)
+      const reloaded = await request(app)
+        .get('/profile')
+        .set('Cookie', resave.headers['set-cookie'])
+      assert.equal(/id="username" type="text" name="username" value="([^"]*)"/.exec(reloaded.text)?.[1], inputValue)
+    }
   })
 })
