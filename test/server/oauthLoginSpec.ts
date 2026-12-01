@@ -12,6 +12,7 @@ import { UserModel } from '../../models/user'
 import { BasketModel } from '../../models/basket'
 import { OAuthAccountModel } from '../../models/oauthAccount'
 import { WalletModel } from '../../models/wallet'
+import * as models from '../../models/index'
 const expect = chai.expect
 chai.use(sinonChai)
 
@@ -74,6 +75,8 @@ describe('oauthLogin', () => {
     sinon.stub(OAuthAccountModel, 'findOne').resolves(null)
     sinon.stub(UserModel, 'findOne').resolves(null)
     const create = sinon.stub(UserModel, 'create').resolves({ id: 2, email: 'alice@example.com', totpSecret: '' } as any)
+    const tx = { id: 'TX' }
+    const transaction = sinon.stub(models.sequelize, 'transaction').callsFake(async (run: any) => await run(tx))
     const linkAccount = sinon.stub(OAuthAccountModel, 'create').resolves({} as any)
     const createWallet = sinon.stub(WalletModel, 'create').resolves({} as any)
 
@@ -85,8 +88,9 @@ describe('oauthLogin', () => {
     expect(created.password).to.not.equal(Buffer.from('moc.elpmaxe@ecila').toString('base64'))
     expect(res.json).to.have.been.calledWithMatch({ authentication: { bid: 7, umail: 'alice@example.com' } })
     expect(fetchStub.firstCall.args[1].body).to.equal('access_token=ACCESS_TOKEN')
-    expect(linkAccount).to.have.been.calledWith({ UserId: 2, subject: '1234567890' })
-    expect(createWallet).to.have.been.calledWith({ UserId: 2 })
+    expect(transaction.calledOnce).to.equal(true)
+    expect(linkAccount).to.have.been.calledWith({ UserId: 2, subject: '1234567890' }, { transaction: tx })
+    expect(createWallet).to.have.been.calledWith({ UserId: 2 }, { transaction: tx })
   })
 
   it('should sign returning users in by their Google subject', async () => {

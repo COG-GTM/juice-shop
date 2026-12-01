@@ -10,6 +10,7 @@ import { BasketModel } from '../models/basket'
 import { OAuthAccountModel } from '../models/oauthAccount'
 import { UserModel } from '../models/user'
 import { WalletModel } from '../models/wallet'
+import * as models from '../models/index'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
@@ -53,10 +54,12 @@ async function findOrCreateOAuthUser ({ subject, email }: GoogleIdentity): Promi
 
   if (await UserModel.findOne({ where: { email } }) != null) return null
 
-  const user = await UserModel.create({ email, password: crypto.randomBytes(32).toString('hex') })
-  await OAuthAccountModel.create({ UserId: user.id, subject })
-  await WalletModel.create({ UserId: user.id })
-  return user
+  return await models.sequelize.transaction(async (transaction) => {
+    const user = await UserModel.create({ email, password: crypto.randomBytes(32).toString('hex') }, { transaction })
+    await OAuthAccountModel.create({ UserId: user.id, subject }, { transaction })
+    await WalletModel.create({ UserId: user.id }, { transaction })
+    return user
+  })
 }
 
 export function oauthLogin () {
