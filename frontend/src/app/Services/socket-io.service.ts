@@ -40,7 +40,7 @@ export class SocketIoService {
     if (localStorage.getItem('token') !== this.handshakeToken) {
       this.handshakeToken = localStorage.getItem('token')
       this.ngZone.runOutsideAngular(() => {
-        this._socket.disconnect().connect()
+        setTimeout(() => { this._socket.disconnect().connect() })
       })
     }
     return this._socket

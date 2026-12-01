@@ -30,7 +30,7 @@ describe('SocketIoService', () => {
         expect(localStorage.getItem('socketClientId')).toBe(data.clientId)
     })
 
-    it('should reconnect with the current token after it changed', () => {
+    it('should reconnect with the current token after it changed, once pending emits are sent', async () => {
         localStorage.removeItem('token')
         const service = TestBed.inject(SocketIoService)
         const socket: any = service.socket()
@@ -39,6 +39,8 @@ describe('SocketIoService', () => {
 
         localStorage.setItem('token', 'TOKEN')
         service.socket()
+        expect(disconnect).not.toHaveBeenCalled()
+        await new Promise((resolve) => setTimeout(resolve))
         let data: any
         socket.auth((d: any) => { data = d })
 
