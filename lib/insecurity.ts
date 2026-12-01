@@ -19,22 +19,26 @@ import * as utils from './utils'
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import * as z85 from 'z85'
 
-const compromisedPublicKeys = fs ? [fs.readFileSync('encryptionkeys/jwt.pub', 'utf8')] : []
+const revokedKeyFingerprints = ['b03e0bd15881d52c061a4d27025dabc5f983ad6676a882915fc60a03545ee1ac']
 
-const rejectCompromised = (key: crypto.KeyObject, revoked: string[]) => {
-  const pub = crypto.createPublicKey(key)
-  if (revoked.some(pem => pub.equals(crypto.createPublicKey(pem)))) {
+export const keyFingerprint = (key: crypto.KeyObject) => crypto.createHash('sha256').update(crypto.createPublicKey(key).export({ type: 'spki', format: 'der' })).digest('hex')
+
+const validateSigningKey = (key: crypto.KeyObject, revoked: string[]) => {
+  if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) {
+    throw new Error('The configured JWT signing key must be an RSA private key of at least 2048 bits')
+  }
+  if (revoked.includes(keyFingerprint(key))) {
     throw new Error('The configured JWT signing key was published in the Juice Shop source code and must not be used')
   }
   return key
 }
 
-export const loadSigningKey = (env: NodeJS.ProcessEnv = process.env, revoked: string[] = compromisedPublicKeys): crypto.KeyObject => {
+export const loadSigningKey = (env: NodeJS.ProcessEnv = process.env, revoked: string[] = revokedKeyFingerprints): crypto.KeyObject => {
   if (env.JWT_PRIVATE_KEY) {
-    return rejectCompromised(crypto.createPrivateKey(env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n')), revoked)
+    return validateSigningKey(crypto.createPrivateKey(env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n')), revoked)
   }
   if (env.JWT_PRIVATE_KEY_FILE) {
-    return rejectCompromised(crypto.createPrivateKey(fs.readFileSync(env.JWT_PRIVATE_KEY_FILE, 'utf8')), revoked)
+    return validateSigningKey(crypto.createPrivateKey(fs.readFileSync(env.JWT_PRIVATE_KEY_FILE, 'utf8')), revoked)
   }
   return crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
 }

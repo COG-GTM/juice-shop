@@ -58,8 +58,18 @@ describe('insecurity', () => {
       }
     })
 
-    it('rejects a configured key whose public key is revoked', () => {
-      expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: pem }, [publicPem(privateKey)])).to.throw()
+    it('rejects a configured key whose fingerprint is revoked', () => {
+      expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: pem }, [security.keyFingerprint(privateKey)])).to.throw()
+    })
+
+    it('rejects configured RSA keys shorter than 2048 bits', () => {
+      const weak = crypto.generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+      expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: weak })).to.throw(/2048/)
+    })
+
+    it('rejects configured non-RSA keys', () => {
+      const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+      expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY: ec })).to.throw(/RSA/)
     })
 
     it('generates a fresh key when nothing is configured', () => {
