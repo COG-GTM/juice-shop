@@ -67,7 +67,7 @@ void describe('/api/SecurityAnswers/:id', () => {
       .post('/api/SecurityAnswers')
       .set(authHeader)
       .send({
-        UserId: userRes.body.id,
+        UserId: userRes.body.data.id,
         SecurityQuestionId: 1,
         answer: 'Horst'
       })
