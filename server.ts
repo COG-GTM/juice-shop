@@ -287,7 +287,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   // vuln-code-snippet end directoryListingChallenge accessLogDisclosureChallenge
 
   /* Former directory listing roots must not fall through to the Angular client */
-  app.get(/^\/(ftp|encryptionkeys)\/?$/, (req: Request, res: Response) => { res.sendStatus(404) })
+  app.get(/^\/(ftp|encryptionkeys)\/?$/i, (req: Request, res: Response) => { res.sendStatus(404) })
 
   /* Serve vendor dependencies locally instead of from CDN */
   app.use('/vendor/beercss', express.static(path.resolve('node_modules/beercss/dist/cdn')))

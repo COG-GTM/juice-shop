@@ -28,6 +28,13 @@ void describe('/ftp', () => {
     assert.ok(!responseText(res).includes('acquisitions.md'))
   })
 
+  void it('GET former listing roots returns 404 regardless of case', async () => {
+    for (const root of ['/ftp', '/ftp/', '/FTP', '/Ftp/', '/encryptionkeys', '/EncryptionKeys/']) {
+      const res = await request(app).get(root)
+      assert.equal(res.status, 404, root)
+    }
+  })
+
   void it('GET a non-existing Markdown file in /ftp will return a 404 error', async () => {
     const res = await request(app)
       .get('/ftp/doesnotexist.md')
