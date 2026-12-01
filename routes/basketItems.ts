@@ -66,7 +66,7 @@ export function quantityCheckBeforeBasketItemUpdate () {
         if (item == null) {
           throw new Error('No such item found!')
         }
-        void quantityCheck(req, res, next, item.ProductId, req.body.quantity)
+        await quantityCheck(req, res, next, item.ProductId, req.body.quantity)
       } else {
         next()
       }
@@ -83,7 +83,7 @@ function isPositiveInteger (value: unknown) {
 
 async function quantityCheck (req: Request, res: Response, next: NextFunction, id: number, quantity: unknown) {
   if (!isPositiveInteger(quantity)) {
-    challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return Number(quantity) < 0 })
+    challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return (typeof quantity === 'number' || typeof quantity === 'string') && Number(quantity) < 0 })
     res.status(400).json({ error: res.__('Quantity must be a positive whole number.') })
     return
   }

@@ -241,6 +241,25 @@ void describe('/api/BasketItems/:id', () => {
     })
   }
 
+  void it('PUT update basket item to a non-coercible quantity object is rejected without crashing', async () => {
+    const before = await request(app)
+      .get('/api/BasketItems/4')
+      .set(authHeader)
+    assert.equal(before.status, 200)
+
+    const res = await request(app)
+      .put('/api/BasketItems/4')
+      .set(authHeader)
+      .send({ quantity: { toString: 1 } })
+    assert.equal(res.status, 400)
+    assert.equal(res.body.error, 'Quantity must be a positive whole number.')
+
+    const after = await request(app)
+      .get('/api/BasketItems/4')
+      .set(authHeader)
+    assert.equal(after.body.data.quantity, before.body.data.quantity)
+  })
+
   void it('DELETE newly created basket item', async () => {
     const createRes = await request(app)
       .post('/api/BasketItems')
