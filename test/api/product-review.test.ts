@@ -34,11 +34,12 @@ void describe('/rest/products/:id/reviews', () => {
     assert.equal(typeof review.author, 'string')
   })
 
-  void it('GET product reviews attack by injecting a mongoDB sleep command', async () => {
+  void it('GET product reviews does not evaluate an injected mongoDB command', async () => {
     const res = await request(app)
       .get('/rest/products/sleep(1)/reviews')
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.deepEqual(res.body.data, [])
   })
 
   // FIXME Turn on when #1960 is resolved
@@ -121,6 +122,19 @@ void describe('/rest/products/reviews', () => {
         id: reviewId
       })
     assert.equal(res.status, 200)
+  })
+
+  void it('PATCH product review rejects $where selectors without evaluating them', async () => {
+    const g = global as any
+    delete g.__marsdbWherePwned
+    for (const id of [{ $where: 'global.__marsdbWherePwned = true' }, { $elemMatch: { $where: 'global.__marsdbWherePwned = true' } }]) {
+      const res = await request(app)
+        .patch('/rest/products/reviews')
+        .set(authHeader)
+        .send({ id, message: 'pwned' })
+      assert.equal(res.status, 500)
+    }
+    assert.equal(g.__marsdbWherePwned, undefined)
   })
 
   void it('PATCH multiple product review via injection', async () => {
