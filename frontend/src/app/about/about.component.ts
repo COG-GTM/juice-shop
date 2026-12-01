@@ -17,6 +17,7 @@ import { MatButtonModule } from '@angular/material/button'
 
 import { TranslateModule } from '@ngx-translate/core'
 import { MatCardModule } from '@angular/material/card'
+import { DecodeHtmlEntitiesPipe } from '../shared/decode-html-entities.pipe'
 
 library.add(faFacebook, faTwitter, faSlack, faReddit, faNewspaper, faStar, fasStar, faPalette, faMastodon, faBold)
 
@@ -24,7 +25,7 @@ library.add(faFacebook, faTwitter, faSlack, faReddit, faNewspaper, faStar, fasSt
   selector: 'app-about',
   templateUrl: './about.component.html',
   styleUrls: ['./about.component.scss'],
-  imports: [MatCardModule, TranslateModule, GalleryComponent, GalleryImageDef, MatButtonModule]
+  imports: [MatCardModule, TranslateModule, GalleryComponent, GalleryImageDef, MatButtonModule, DecodeHtmlEntitiesPipe]
 })
 export class AboutComponent implements OnInit {
   private readonly configurationService = inject(ConfigurationService)

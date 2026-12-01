@@ -21,6 +21,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox'
 
 import { TranslateModule } from '@ngx-translate/core'
 import { MatCardModule } from '@angular/material/card'
+import { DecodeHtmlEntitiesPipe } from '../shared/decode-html-entities.pipe'
 
 library.add(faUser, faEye, faHome, faArchive, faTrashAlt)
 
@@ -28,7 +29,7 @@ library.add(faUser, faEye, faHome, faArchive, faTrashAlt)
   selector: 'app-administration',
   templateUrl: './administration.component.html',
   styleUrls: ['./administration.component.scss'],
-  imports: [MatCardModule, TranslateModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatButtonModule, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatPaginator, MatTooltip, MatIconModule, MatCheckboxModule]
+  imports: [MatCardModule, TranslateModule, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatButtonModule, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatPaginator, MatTooltip, MatIconModule, MatCheckboxModule, DecodeHtmlEntitiesPipe]
 })
 export class AdministrationComponent implements OnInit {
   private readonly dialog = inject(MatDialog)

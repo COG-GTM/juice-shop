@@ -51,4 +51,12 @@ describe('FeedbackDetailsComponent', () => {
         expect(fixture.nativeElement.querySelector('cite iframe')).toBeNull()
         expect(fixture.nativeElement.querySelector('cite').textContent).toBe('<iframe src="javascript:alert(`xss`)">')
     })
+
+    it('should decode HTML entities stored by the server sanitizer without rendering markup', () => {
+        component.feedback = 'Fish &amp; chips &lt;img src="x" onerror="alert(1)"&gt;'
+        fixture.detectChanges()
+
+        expect(fixture.nativeElement.querySelector('cite img')).toBeNull()
+        expect(fixture.nativeElement.querySelector('cite').textContent).toBe('Fish & chips <img src="x" onerror="alert(1)">')
+    })
 })

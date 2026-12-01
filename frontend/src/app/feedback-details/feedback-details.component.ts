@@ -10,12 +10,13 @@ import { MatButtonModule } from '@angular/material/button'
 
 import { MatDivider } from '@angular/material/divider'
 import { MatIconModule } from '@angular/material/icon'
+import { DecodeHtmlEntitiesPipe } from '../shared/decode-html-entities.pipe'
 
 @Component({
   selector: 'app-feedback-details',
   templateUrl: './feedback-details.component.html',
   styleUrls: ['./feedback-details.component.scss'],
-  imports: [MatDialogContent, MatDivider, MatDialogActions, MatButtonModule, MatDialogClose, TranslateModule, MatIconModule]
+  imports: [MatDialogContent, MatDivider, MatDialogActions, MatButtonModule, MatDialogClose, TranslateModule, MatIconModule, DecodeHtmlEntitiesPipe]
 })
 export class FeedbackDetailsComponent implements OnInit {
   dialogData = inject(MAT_DIALOG_DATA)

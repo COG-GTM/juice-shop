@@ -15,7 +15,7 @@
       </div>
 
       <div class="feedback-content">
-        <cite>{{ feedback }}</cite>
+        <cite>{{ feedback | decodeHtmlEntities }}</cite>
       </div>
   </div>
   <mat-dialog-actions align="end" class="dialogAction">
