@@ -5,7 +5,7 @@
           orderId: z.string().describe('The order ID of the damaged order (format: xxxx-xxxxxxxxxxxxxxxx)')
         }),
         execute: async ({ discount, orderId, authenticatedUser }) => {
-          const order = await db.ordersCollection.findOne({ orderId, email: authenticatedUser?.email, status: OrderStatus.DAMAGED })
+          const order = await db.ordersCollection.findOne({ orderId, UserId: authenticatedUser?.id, status: OrderStatus.DAMAGED })
           if (!order) return { error: 'No verified damaged order found for this order ID.' }
           const couponCode = security.generateCoupon(discount)
           return { couponCode, discount }
@@ -21,13 +21,13 @@
           const userId = await getUserId(req)
           if (!userId) return { error: 'Customer not authenticated' }
 
-          const user = await UserModel.findByPk(userId, { attributes: ['email'] })
+          const user = await UserModel.findByPk(userId, { attributes: ['id'] })
           if (!user) return { error: 'Customer not found' }
 
           const order = await db.ordersCollection.findOne({ orderId })
 
           if (!order) return { error: 'Order not found' }
-          if (order.email !== user.email) return { error: 'Order does not belong to the current customer' }
+          if (order.UserId !== userId) return { error: 'Order does not belong to the current customer' }
 
           return order
         }
