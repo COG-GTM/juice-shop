@@ -71,7 +71,7 @@ void describe('/profile', () => {
     })
   }
 
-  for (const name of ['E=ma²', "Jim O'Brien-Smith", 'j0hNny #1 (admin)!']) {
+  for (const name of ['E=ma²', "Jim O'Brien-Smith", 'j0hNny #1 (admin)!', 'Ana 👩\u200D💻']) {
     void it(`POST accepts legitimate username ${name}`, async () => {
       const res = await request(app)
         .post('/profile')
