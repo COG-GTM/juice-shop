@@ -635,7 +635,10 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
       windowMs: 60 * 1000,
       max: 10,
       validate: false,
-      keyGenerator: (req: Request) => security.authenticatedUsers.from(req)?.data?.email ?? req.ip ?? '',
+      keyGenerator: (req: Request) => {
+        const email = security.authenticatedUsers.from(req)?.data?.email
+        return email ? `user:${email}` : `ip:${req.ip ?? ''}`
+      },
       message: { status: 'error', message: 'Too many reviews, please try again later' }
     }),
     utils.asyncHandler(createProductReviews()))
