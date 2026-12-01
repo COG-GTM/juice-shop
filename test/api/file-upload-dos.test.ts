@@ -13,6 +13,7 @@ import { challenges } from '../../data/datacache'
 import * as utils from '../../lib/utils'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import * as security from '../../lib/insecurity'
 
 let app: Express
 let jimHeader: { Authorization: string }
@@ -69,6 +70,15 @@ void describe('/file-upload resource limits', () => {
   void it('POST file without authentication is still rejected with 401', async () => {
     const res = await request(app)
       .post('/file-upload')
+      .attach('file', path.resolve(__dirname, '../files/validSizeAndTypeForClient.pdf'))
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST file with a pending second-factor token is rejected with 401', async () => {
+    const tmpToken = security.authorize({ userId: 10, type: 'password_valid_needs_second_factor_token' })
+    const res = await request(app)
+      .post('/file-upload')
+      .set({ Authorization: 'Bearer ' + tmpToken })
       .attach('file', path.resolve(__dirname, '../files/validSizeAndTypeForClient.pdf'))
     assert.equal(res.status, 401)
   })
