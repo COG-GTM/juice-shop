@@ -6,6 +6,9 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import jwt from 'jsonwebtoken'
 import chai from 'chai'
 import * as security from '../../lib/insecurity'
@@ -23,6 +26,40 @@ describe('insecurity', () => {
       const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
       const foreignToken = jwt.sign({ data: { email: 'admin@juice-sh.op', role: 'admin' } }, privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), { algorithm: 'RS256' })
       expect(security.verify(foreignToken)).to.equal(false)
+    })
+  })
+
+  describe('loadSigningKey', () => {
+    const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const pem = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+    const publicPem = (key: crypto.KeyObject) => crypto.createPublicKey(key).export({ type: 'pkcs1', format: 'pem' }).toString()
+
+    it('uses JWT_PRIVATE_KEY with escaped newlines', () => {
+      expect(publicPem(security.loadSigningKey({ JWT_PRIVATE_KEY: pem.replace(/\n/g, '\\n') }))).to.equal(publicPem(privateKey))
+    })
+
+    it('uses JWT_PRIVATE_KEY_FILE when JWT_PRIVATE_KEY is empty', () => {
+      const file = path.join(os.tmpdir(), `jwt-${crypto.randomUUID()}.pem`)
+      fs.writeFileSync(file, pem)
+      try {
+        expect(publicPem(security.loadSigningKey({ JWT_PRIVATE_KEY: '', JWT_PRIVATE_KEY_FILE: file }))).to.equal(publicPem(privateKey))
+      } finally {
+        fs.unlinkSync(file)
+      }
+    })
+
+    it('fails instead of falling back when JWT_PRIVATE_KEY_FILE is empty', () => {
+      const file = path.join(os.tmpdir(), `jwt-${crypto.randomUUID()}.pem`)
+      fs.writeFileSync(file, '')
+      try {
+        expect(() => security.loadSigningKey({ JWT_PRIVATE_KEY_FILE: file })).to.throw()
+      } finally {
+        fs.unlinkSync(file)
+      }
+    })
+
+    it('generates a fresh key when nothing is configured', () => {
+      expect(publicPem(security.loadSigningKey({}))).to.not.equal(publicPem(security.loadSigningKey({})))
     })
   })
 

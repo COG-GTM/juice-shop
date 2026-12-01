@@ -19,10 +19,12 @@ import * as utils from './utils'
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import * as z85 from 'z85'
 
-const loadSigningKey = (): crypto.KeyObject => {
-  const configuredKey = process.env.JWT_PRIVATE_KEY ?? (process.env.JWT_PRIVATE_KEY_FILE ? fs.readFileSync(process.env.JWT_PRIVATE_KEY_FILE, 'utf8') : undefined)
-  if (configuredKey) {
-    return crypto.createPrivateKey(configuredKey.replace(/\\n/g, '\n'))
+export const loadSigningKey = (env: NodeJS.ProcessEnv = process.env): crypto.KeyObject => {
+  if (env.JWT_PRIVATE_KEY) {
+    return crypto.createPrivateKey(env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n'))
+  }
+  if (env.JWT_PRIVATE_KEY_FILE) {
+    return crypto.createPrivateKey(fs.readFileSync(env.JWT_PRIVATE_KEY_FILE, 'utf8'))
   }
   return crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
 }
