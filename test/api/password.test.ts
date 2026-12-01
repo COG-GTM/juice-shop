@@ -136,9 +136,13 @@ void describe('/rest/user/change-password', () => {
 
     const { token } = await login(app, { email: 'viaget@be.rt', password: 'original-secret' })
 
-    await request(app)
+    const res = await request(app)
       .get('/rest/user/change-password?current=original-secret&new=changed&repeat=changed')
       .set({ Authorization: 'Bearer ' + token })
+
+    assert.equal(res.status, 405)
+    assert.equal(res.headers.allow, 'POST')
+    assert.ok(!res.text.includes('original-secret'))
 
     assert.equal(await loginStatus('viaget@be.rt', 'original-secret'), 200)
     assert.equal(await loginStatus('viaget@be.rt', 'changed'), 401)
