@@ -251,7 +251,7 @@ export const rehydrateAuthenticatedUserFromHeader = () => (req: Request, res: Re
     if (claims?.id != null) {
       authenticatedUsers.tokenMap[utils.unquote(token)] = decode(token) as ResponseWithUser
       authenticatedUsers.idMap[claims.id] ??= utils.unquote(token)
-      res.cookie('token', utils.unquote(token))
+      if (!req.cookies?.token) res.cookie('token', utils.unquote(token))
     }
   }
   next()

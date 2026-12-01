@@ -199,11 +199,17 @@ describe('insecurity', () => {
   })
 
   describe('rehydrateAuthenticatedUserFromHeader', () => {
-    const rehydrate = (token: string) => {
+    const rehydrate = (token: string, requestCookies: Record<string, string> = {}) => {
       const cookies: Record<string, string> = {}
-      security.rehydrateAuthenticatedUserFromHeader()({ headers: { authorization: 'Bearer ' + token } } as unknown as Request, { cookie: (name: string, value: string) => { cookies[name] = value } } as any, () => {})
+      security.rehydrateAuthenticatedUserFromHeader()({ headers: { authorization: 'Bearer ' + token }, cookies: requestCookies } as unknown as Request, { cookie: (name: string, value: string) => { cookies[name] = value } } as any, () => {})
       return cookies
     }
+
+    it('keeps an existing session cookie of another account', () => {
+      const token = security.authorize({ data: { id: 44 } })
+
+      expect(rehydrate(token, { token: 'other-session' }).token).to.equal(undefined)
+    })
 
     it('restores the session cookie for the rehydrated token', () => {
       const token = security.authorize({ data: { id: 43 } })
