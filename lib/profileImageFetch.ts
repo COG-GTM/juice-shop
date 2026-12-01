@@ -91,16 +91,31 @@ async function resolveAll (hostname: string) {
   })
 }
 
+async function resolveWithin (hostname: string, timeoutMs: number) {
+  let timer: NodeJS.Timeout | undefined
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => { reject(new ProfileImageFetchError('profile image request timed out')) }, timeoutMs)
+  })
+  try {
+    return await Promise.race([resolveAll(hostname), timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function fetchProfileImage (rawUrl: unknown, { isAllowedAddress = isPublicAddress, allowedProtocols = DEFAULT_ALLOWED_PROTOCOLS, timeoutMs = PROFILE_IMAGE_TIMEOUT_MS }: ProfileImageFetchOptions = {}): Promise<ProfileImage> {
   const url = parseProfileImageUrl(rawUrl, allowedProtocols)
   const host = url.hostname.replace(/^\[(.*)\]$/, '$1')
   if (net.isIP(host) !== 0 && !isAllowedAddress(host)) throw new ProfileImageFetchError('profile image host is not allowed')
 
+  const startedAt = Date.now()
   // Vet every resolved address, then connect to the vetted IP itself so DNS rebinding cannot swap in an internal one
-  const addresses = net.isIP(host) !== 0 ? [{ address: host }] : await resolveAll(host)
+  const addresses = net.isIP(host) !== 0 ? [{ address: host }] : await resolveWithin(host, timeoutMs)
   if (addresses.length === 0 || addresses.some(({ address }) => !isAllowedAddress(address))) {
     throw new ProfileImageFetchError('profile image host is not allowed')
   }
+  const remainingMs = timeoutMs - (Date.now() - startedAt)
+  if (remainingMs <= 0) throw new ProfileImageFetchError('profile image request timed out')
   const target: https.RequestOptions = {
     protocol: url.protocol,
     hostname: addresses[0].address,
@@ -108,13 +123,13 @@ export async function fetchProfileImage (rawUrl: unknown, { isAllowedAddress = i
     path: url.pathname + url.search,
     servername: net.isIP(host) === 0 ? host : undefined,
     agent: false,
-    timeout: timeoutMs,
+    timeout: remainingMs,
     headers: { host: url.host, accept: 'image/jpeg, image/png, image/gif', 'accept-encoding': 'identity' }
   }
 
   const client = url.protocol === 'https:' ? https : http
   return await new Promise<ProfileImage>((resolve, reject) => {
-    const deadline = setTimeout(() => { req.destroy(new ProfileImageFetchError('profile image request timed out')) }, timeoutMs)
+    const deadline = setTimeout(() => { req.destroy(new ProfileImageFetchError('profile image request timed out')) }, remainingMs)
     const settle = (error: unknown, image?: ProfileImage) => {
       clearTimeout(deadline)
       if (image) resolve(image)

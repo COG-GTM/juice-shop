@@ -128,6 +128,17 @@ describe('profileImageFetch', () => {
       expect(hits).to.deep.equal([])
     })
 
+    it('counts DNS resolution against the request deadline', async () => {
+      const lookupStub = sinon.stub(dns, 'lookup').callsFake((() => {}) as any)
+      const startedAt = Date.now()
+      try {
+        await expectRejected(fetchProfileImage('http://stalled.example/image.png', { ...httpOnly, timeoutMs: 50 }), /timed out/)
+      } finally {
+        lookupStub.restore()
+      }
+      expect(Date.now() - startedAt).to.be.below(1000)
+    })
+
     it('returns a verified image from an allowed host', async () => {
       const image = await fetchProfileImage(`${baseUrl}/image.png`, allowLocalHttp)
       expect(image.extension).to.equal('png')
