@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import express, { type Request, type Response } from 'express'
 import request from 'supertest'
+import { rateLimit } from 'express-rate-limit'
 import chai from 'chai'
 
 import * as security from '../../lib/insecurity'
@@ -33,6 +34,27 @@ describe('rateLimiting', () => {
       expect(rateLimiting.trustedProxyHops('-1')).to.equal(false)
       expect(rateLimiting.trustedProxyHops('1.5')).to.equal(false)
       expect(rateLimiting.trustedProxyHops('loopback')).to.equal(false)
+    })
+
+    const proxiedApp = (hops: number | false) => {
+      const app = express()
+      app.set('trust proxy', hops)
+      app.use(rateLimit({ windowMs: 60 * 1000, max: 1, validate: { xForwardedForHeader: false } }))
+      app.get('/', (req: Request, res: Response) => { res.sendStatus(200) })
+      return app
+    }
+
+    it('gives clients forwarded by a configured proxy separate budgets', async () => {
+      const app = proxiedApp(rateLimiting.trustedProxyHops('1'))
+      expect((await request(app).get('/').set('X-Forwarded-For', '203.0.113.1')).status).to.equal(200)
+      expect((await request(app).get('/').set('X-Forwarded-For', '203.0.113.2')).status).to.equal(200)
+      expect((await request(app).get('/').set('X-Forwarded-For', '203.0.113.1')).status).to.equal(429)
+    })
+
+    it('ignores X-Forwarded-For without a configured proxy', async () => {
+      const app = proxiedApp(rateLimiting.trustedProxyHops(undefined))
+      expect((await request(app).get('/').set('X-Forwarded-For', '203.0.113.1')).status).to.equal(200)
+      expect((await request(app).get('/').set('X-Forwarded-For', '203.0.113.2')).status).to.equal(429)
     })
   })
 
