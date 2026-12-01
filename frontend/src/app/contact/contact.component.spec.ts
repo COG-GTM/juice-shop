@@ -16,6 +16,7 @@ import { ContactComponent } from './contact.component'
 import { MatInputModule } from '@angular/material/input'
 import { ReactiveFormsModule } from '@angular/forms'
 import { FeedbackService } from '../Services/feedback.service'
+import { FormSubmitService } from '../Services/form-submit.service'
 import { MatSliderModule } from '@angular/material/slider'
 import { of, throwError } from 'rxjs'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
@@ -204,6 +205,14 @@ describe('ContactComponent', () => {
         expect(snackBar.open).toHaveBeenCalled()
         expect(component.ngOnInit).toHaveBeenCalled()
         expect(component.resetForm).toHaveBeenCalled()
+    })
+
+    it('should not attach another Enter key handler after saving feedback', () => {
+        feedbackService.save.mockReturnValue(of({ rating: 4 }))
+        const formSubmitService = TestBed.inject(FormSubmitService)
+        vi.spyOn(formSubmitService, 'attachEnterKeyHandler')
+        component.save()
+        expect(formSubmitService.attachEnterKeyHandler).not.toHaveBeenCalled()
     })
 
     it('should clear the form display error if saving feedback fails', () => {
