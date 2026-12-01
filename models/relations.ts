@@ -9,6 +9,7 @@ import { ComplaintModel } from './complaint'
 import { FeedbackModel } from './feedback'
 import { ImageCaptchaModel } from './imageCaptcha'
 import { MemoryModel } from './memory'
+import { OAuthAccountModel } from './oauthAccount'
 import { PrivacyRequestModel } from './privacyRequests'
 import { ProductModel } from './product'
 import { QuantityModel } from './quantity'
@@ -45,6 +46,14 @@ const relationsInit = (_sequelize: Sequelize) => {
   })
   // @ts-expect-error FIXME type mismatch
   makeKeyNonUpdatable(BasketItemModel, 'BasketId')
+
+  OAuthAccountModel.belongsTo(UserModel, {
+    constraints: true,
+    foreignKeyConstraint: true,
+    foreignKey: {
+      name: 'UserId'
+    }
+  })
 
   CardModel.belongsTo(UserModel, {
     constraints: true,
