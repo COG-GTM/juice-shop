@@ -226,14 +226,16 @@ void describe('Hidden URL', () => {
     assert.ok(!res.text.includes('HTTP/1.1'))
   })
 
-  void it('access log does not record query strings', async () => {
-    const marker = 'querymarker' + Date.now()
+  void it('access log does not record query strings of requests or referrers', async () => {
+    const pathMarker = 'pathmarker' + Date.now()
+    const queryMarker = 'querymarker' + Date.now()
     await request(app)
-      .get('/rest/languages?secret=' + marker)
-      .expect(200)
+      .get('/rest/' + pathMarker + '?secret=' + queryMarker)
+      .set({ Referer: 'http://localhost:3000/' + pathMarker + '?secret=' + queryMarker })
     await new Promise(resolve => setTimeout(resolve, 500))
     const log = fs.readFileSync(path.resolve('logs/access.log.' + utils.toISO8601(new Date())), 'utf8')
-    assert.ok(log.includes('"GET /rest/languages HTTP/1.1"'))
-    assert.ok(!log.includes(marker))
+    assert.ok(log.includes('"GET /rest/' + pathMarker + ' HTTP/1.1"'))
+    assert.ok(log.includes('"http://localhost:3000/' + pathMarker + '"'))
+    assert.ok(!log.includes(queryMarker))
   })
 })
