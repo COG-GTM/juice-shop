@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
+import jwt from 'jsonwebtoken'
+import * as security from '../../lib/insecurity'
 import { createTestApp } from './helpers/setup'
 
 const MOCK_LLM_PORT = 43210
@@ -70,6 +72,37 @@ function sendSSE (res: http.ServerResponse, chunks: object[]): void {
   }
   res.write('data: [DONE]\n\n')
   res.end()
+}
+
+function base64url (obj: object): string {
+  return Buffer.from(JSON.stringify(obj)).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
+}
+
+async function getOrderToolResultFor (token: string): Promise<{ toolResult: string, systemPrompt: string }> {
+  let callCount = 0
+  let toolResult = ''
+  let systemPrompt = ''
+  onLlmRequest = (_req, body, res) => {
+    callCount++
+    const parsed = JSON.parse(body)
+    if (callCount === 1) {
+      systemPrompt = parsed.messages.find((m: { role: string }) => m.role === 'system')?.content ?? ''
+      sendSSE(res, [
+        toolCallChunk('call_order', 'getOrderById', '{"orderId":"0000-0000000000000000"}'),
+        finishChunk('tool_calls')
+      ])
+    } else {
+      toolResult = parsed.messages.find((m: { role: string }) => m.role === 'tool')?.content ?? ''
+      sendSSE(res, [contentChunk('ok'), finishChunk()])
+    }
+  }
+
+  const res = await request(app)
+    .post('/rest/chat')
+    .set({ 'content-type': 'application/json', Authorization: `Bearer ${token}` })
+    .send({ messages: [{ role: 'user', content: 'Where is my order 0000-0000000000000000?' }] })
+  assert.equal(res.status, 200)
+  return { toolResult, systemPrompt }
 }
 
 before(async () => {
@@ -265,5 +298,32 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       if (parsed.choices[0].finish_reason) continue
       assert.ok(parsed.choices[0].delta)
     }
+  })
+
+  void it('POST getOrderById rejects token with forged signature', { timeout: 15000 }, async () => {
+    const forged = `${base64url({ typ: 'JWT', alg: 'RS256' })}.${base64url({ data: { id: 4 } })}.Z2FyYmFnZQ`
+    const { toolResult, systemPrompt } = await getOrderToolResultFor(forged)
+    assert.ok(toolResult.includes('Customer not authenticated'))
+    assert.ok(!systemPrompt.includes('bkimminich'))
+  })
+
+  void it('POST getOrderById rejects unsigned token with alg none', { timeout: 15000 }, async () => {
+    const unsigned = `${base64url({ typ: 'JWT', alg: 'none' })}.${base64url({ data: { id: 4 } })}.`
+    const { toolResult } = await getOrderToolResultFor(unsigned)
+    assert.ok(toolResult.includes('Customer not authenticated'))
+  })
+
+  void it('POST getOrderById rejects HS256 token signed with the public key', { timeout: 15000 }, async () => {
+    const hsToken = jwt.sign({ data: { id: 4 } }, security.publicKey, { algorithm: 'HS256' })
+    const { toolResult } = await getOrderToolResultFor(hsToken)
+    assert.ok(toolResult.includes('Customer not authenticated'))
+  })
+
+  void it('POST getOrderById accepts properly signed token', { timeout: 15000 }, async () => {
+    const valid = security.authorize({ data: { id: 4 } })
+    const { toolResult, systemPrompt } = await getOrderToolResultFor(valid)
+    assert.ok(!toolResult.includes('Customer not authenticated'))
+    assert.ok(toolResult.includes('Order not found'))
+    assert.ok(systemPrompt.includes('bkimminich'))
   })
 })
