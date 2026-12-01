@@ -91,6 +91,24 @@ describe('AdministrationComponent', () => {
         expect(component.userDataSource.data[1].email.toString()).toContain('User2')
     })
 
+    it('should render user emails as text instead of HTML', () => {
+        userService.find.mockReturnValue(of([{ email: '<iframe src="javascript:alert(`xss`)">' }]))
+        component.findAllUsers()
+        fixture.detectChanges()
+        const cell: HTMLElement = fixture.nativeElement.querySelector('mat-cell.mat-column-email')
+        expect(cell.querySelector('iframe')).toBeNull()
+        expect(cell.textContent).toContain('<iframe src="javascript:alert(`xss`)">')
+    })
+
+    it('should not mark feedback comments as trusted HTML', () => {
+        feedbackService.find.mockReturnValue(of([{ comment: '<iframe src="javascript:alert(`xss`)"></iframe>Feedback' }]))
+        component.findAllFeedbacks()
+        fixture.detectChanges()
+        const comment: HTMLElement = fixture.nativeElement.querySelector('mat-cell.mat-column-comment p')
+        expect(comment.querySelector('iframe')).toBeNull()
+        expect(comment.textContent).toContain('Feedback')
+    })
+
     it('should give an error if UserService fails to find all users', () => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
         userService.find.mockReturnValue(throwError('Error'))
