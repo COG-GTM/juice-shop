@@ -6,6 +6,7 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import crypto from 'node:crypto'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -108,6 +109,189 @@ describe('insecurity', () => {
     it('returns undefined if no token is present in request', () => {
       expect(security.authenticatedUsers.from({ headers: {} } as unknown as Request)).to.equal(undefined)
       expect(security.authenticatedUsers.from({} as unknown as Request)).to.equal(undefined)
+    })
+  })
+
+  describe('isAdmin', () => {
+    const run = (headers: Record<string, string>) => {
+      let nextCalled = false
+      let statusCode: number | undefined
+      const res = { status: (code: number) => { statusCode = code; return { json: () => {} } } }
+      security.isAdmin()({ headers } as unknown as Request, res as any, () => { nextCalled = true })
+      return { nextCalled, statusCode }
+    }
+
+    it('lets a validly signed admin token pass', () => {
+      const token = security.authorize({ data: { email: 'admin@juice-sh.op', role: 'admin' } })
+      expect(run({ authorization: `Bearer ${token}` })).to.deep.equal({ nextCalled: true, statusCode: undefined })
+    })
+
+    it('rejects customer, deluxe and accounting tokens with 403', () => {
+      for (const role of ['customer', 'deluxe', 'accounting']) {
+        const token = security.authorize({ data: { email: 'jim@juice-sh.op', role } })
+        expect(run({ authorization: `Bearer ${token}` })).to.deep.equal({ nextCalled: false, statusCode: 403 })
+      }
+    })
+
+    it('rejects missing and unsigned tokens with 403', () => {
+      expect(run({})).to.deep.equal({ nextCalled: false, statusCode: 403 })
+      const unsigned = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url') + '.' +
+        Buffer.from(JSON.stringify({ data: { email: 'admin@juice-sh.op', role: 'admin' } })).toString('base64url') + '.'
+      expect(run({ authorization: `Bearer ${unsigned}` })).to.deep.equal({ nextCalled: false, statusCode: 403 })
+    })
+
+    it('rejects expired admin tokens with 403', () => {
+      const token = security.authorize({ data: { email: 'admin@juice-sh.op', role: 'admin' }, exp: Math.floor(Date.now() / 1000) - 60 })
+      expect(run({ authorization: `Bearer ${token}` })).to.deep.equal({ nextCalled: false, statusCode: 403 })
+    })
+
+    it('rejects HS256 tokens signed with the public key and malformed tokens with 403', () => {
+      const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ data: { email: 'admin@juice-sh.op', role: 'admin' } })).toString('base64url')
+      const signature = crypto.createHmac('sha256', security.publicKey).update(`${header}.${payload}`).digest('base64url')
+      expect(run({ authorization: `Bearer ${header}.${payload}.${signature}` })).to.deep.equal({ nextCalled: false, statusCode: 403 })
+      expect(run({ authorization: 'Bearer not.a.jwt' })).to.deep.equal({ nextCalled: false, statusCode: 403 })
+    })
+  })
+
+  describe('isAdminOrSelf', () => {
+    const run = (headers: Record<string, string>, id: string) => {
+      let nextCalled = false
+      let statusCode: number | undefined
+      const res = { status: (code: number) => { statusCode = code; return { json: () => {} } } }
+      security.isAdminOrSelf()({ headers, params: { id } } as unknown as Request, res as any, () => { nextCalled = true })
+      return { nextCalled, statusCode }
+    }
+
+    it('lets admins read any user', () => {
+      const token = security.authorize({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' } })
+      expect(run({ authorization: `Bearer ${token}` }, '2')).to.deep.equal({ nextCalled: true, statusCode: undefined })
+    })
+
+    it('lets customers read only their own user', () => {
+      const token = security.authorize({ data: { id: 2, email: 'jim@juice-sh.op', role: 'customer' } })
+      expect(run({ authorization: `Bearer ${token}` }, '2')).to.deep.equal({ nextCalled: true, statusCode: undefined })
+      expect(run({ authorization: `Bearer ${token}` }, '1')).to.deep.equal({ nextCalled: false, statusCode: 403 })
+    })
+
+    it('rejects unsigned tokens claiming the requested id with 403', () => {
+      const unsigned = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url') + '.' +
+        Buffer.from(JSON.stringify({ data: { id: 1, email: 'admin@juice-sh.op', role: 'customer' } })).toString('base64url') + '.'
+      expect(run({ authorization: `Bearer ${unsigned}` }, '1')).to.deep.equal({ nextCalled: false, statusCode: 403 })
+    })
+  })
+
+  describe('verifiedAuthenticatedUser', () => {
+    it('returns the cached session for an RS256-signed token', () => {
+      const token = security.authorize({ data: { id: 4 } })
+      security.authenticatedUsers.put(token, { data: { id: 4 } as unknown as UserModel })
+
+      expect(security.verifiedAuthenticatedUser({ headers: { authorization: 'Bearer ' + token } } as unknown as Request)?.data.id).to.equal(4)
+    })
+
+    it('ignores a cached session whose token has a forged signature', () => {
+      const [header, payload] = security.authorize({ data: { id: 4 } }).split('.')
+      const token = `${header}.${payload}.c2ln`
+      security.authenticatedUsers.put(token, { data: { id: 4 } as unknown as UserModel })
+
+      expect(security.verifiedAuthenticatedUser({ headers: { authorization: 'Bearer ' + token } } as unknown as Request)).to.equal(undefined)
+    })
+  })
+
+  describe('rehydrateAuthenticatedUserFromHeader', () => {
+    const rehydrate = (token: string, requestCookies: Record<string, string> = {}) => {
+      const cookies: Record<string, string> = {}
+      security.rehydrateAuthenticatedUserFromHeader()({ headers: { authorization: 'Bearer ' + token }, cookies: requestCookies } as unknown as Request, { cookie: (name: string, value: string) => { cookies[name] = value } } as any, () => {})
+      return cookies
+    }
+
+    it('keeps an existing session cookie of another account', () => {
+      const token = security.authorize({ data: { id: 44 } })
+
+      expect(rehydrate(token, { token: 'other-session' }).token).to.equal(undefined)
+    })
+
+    it('restores the session cookie for the rehydrated token', () => {
+      const token = security.authorize({ data: { id: 43 } })
+
+      expect(rehydrate(token).token).to.equal(token)
+    })
+
+    it('indexes the restored token when the user has no active session', () => {
+      const token = security.authorize({ data: { id: 41 } })
+      rehydrate(token)
+
+      expect(security.authenticatedUsers.tokenOf({ id: 41 } as unknown as UserModel)).to.equal(token)
+    })
+
+    it('keeps the newer session indexed when an older token is restored', () => {
+      const newer = security.authorize({ data: { id: 42 }, iat: 2 })
+      security.authenticatedUsers.put(newer, { data: { id: 42 } as unknown as UserModel })
+      const older = security.authorize({ data: { id: 42 }, iat: 1 })
+      rehydrate(older)
+
+      expect(security.authenticatedUsers.get(older)?.data.id).to.equal(42)
+      expect(security.authenticatedUsers.tokenOf({ id: 42 } as unknown as UserModel)).to.equal(newer)
+    })
+  })
+
+  describe('bindUserId', () => {
+    const bind = (req: any) => {
+      let nextCalled = false
+      security.bindUserId()(req as Request, {} as any, () => { nextCalled = true })
+      expect(nextCalled).to.equal(true)
+      return req.body
+    }
+    const tokenExpiringIn = (seconds: number) => [{ alg: 'RS256', typ: 'JWT' }, { data: {}, exp: Math.floor(Date.now() / 1000) + seconds }]
+      .map(part => Buffer.from(JSON.stringify(part)).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'))
+      .join('.') + '.c2ln'
+
+    it('replaces a client-supplied UserId with the id of the authenticated user', () => {
+      const token = security.authorize({ data: { id: 2 } })
+      security.authenticatedUsers.put(token, { data: { id: 2 } as unknown as UserModel })
+
+      expect(bind({ headers: { authorization: 'Bearer ' + token }, body: { UserId: 1, comment: 'x' } })).to.deep.equal({ UserId: 2, comment: 'x' })
+    })
+
+    it('sets UserId to null for a token sent only as cookie', () => {
+      const token = tokenExpiringIn(3600)
+      security.authenticatedUsers.put(token, { data: { id: 3 } as unknown as UserModel })
+
+      expect(bind({ headers: {}, cookies: { token }, body: { UserId: 3 } }).UserId).to.equal(null)
+    })
+
+    it('ignores a cached session whose token is not RS256-signed', () => {
+      const token = tokenExpiringIn(3600)
+      security.authenticatedUsers.put(token, { data: { id: 2 } as unknown as UserModel })
+
+      expect(bind({ headers: { authorization: 'Bearer ' + token }, body: { UserId: 2 } }).UserId).to.equal(null)
+    })
+
+    it('sets UserId to null for an expired token', () => {
+      const token = security.authorize({ data: { id: 2 }, exp: Math.floor(Date.now() / 1000) - 60 })
+      security.authenticatedUsers.put(token, { data: { id: 2 } as unknown as UserModel })
+
+      expect(bind({ headers: { authorization: 'Bearer ' + token }, cookies: { token }, body: { UserId: 2 } }).UserId).to.equal(null)
+    })
+
+    it('uses the id from a validly signed token when no session is cached', () => {
+      const token = security.authorize({ data: { id: 7 } })
+
+      expect(bind({ headers: { authorization: 'Bearer ' + token }, body: { UserId: 1 } }).UserId).to.equal(7)
+    })
+
+    it('sets UserId to null for an uncached token with an invalid signature', () => {
+      const [header, payload] = security.authorize({ data: { id: 7 } }).split('.')
+
+      expect(bind({ headers: { authorization: `Bearer ${header}.${payload}.c2ln` }, body: { UserId: 7 } }).UserId).to.equal(null)
+    })
+
+    it('sets UserId to null for anonymous requests', () => {
+      expect(bind({ headers: {}, body: { UserId: 1 } }).UserId).to.equal(null)
+    })
+
+    it('sets UserId to null for an unknown token', () => {
+      expect(bind({ headers: { authorization: 'Bearer unknown' }, cookies: { token: 'unknown' }, body: { UserId: 1 } }).UserId).to.equal(null)
     })
   })
 

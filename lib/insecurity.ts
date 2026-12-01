@@ -164,6 +164,44 @@ export const isAccounting = () => {
   }
 }
 
+const hasValidRs256Signature = (token: string) => {
+  const [header, payload, signature] = token.split('.')
+  if (!header || !payload || !signature) return false
+  try {
+    return crypto.createVerify('RSA-SHA256').update(`${header}.${payload}`).verify(publicKey, signature, 'base64url')
+  } catch {
+    return false
+  }
+}
+
+export const verifiedAdminOrUserClaims = (req: Request) => {
+  const token = utils.jwtFrom(req)
+  const decodedToken = token && hasValidRs256Signature(token) && decode(token)
+  const isExpired = typeof decodedToken?.exp === 'number' && decodedToken.exp <= Math.floor(Date.now() / 1000)
+  return isExpired ? undefined : decodedToken?.data
+}
+
+export const isAdmin = () => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (verifiedAdminOrUserClaims(req)?.role === roles.admin) {
+      next()
+    } else {
+      res.status(403).json({ error: 'Malicious activity detected' })
+    }
+  }
+}
+
+export const isAdminOrSelf = () => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const claims = verifiedAdminOrUserClaims(req)
+    if (claims?.role === roles.admin || (claims?.id !== undefined && String(claims.id) === req.params.id)) {
+      next()
+    } else {
+      res.status(403).json({ error: 'Malicious activity detected' })
+    }
+  }
+}
+
 export const isDeluxe = (req: Request) => {
   const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
   return decodedToken?.data?.role === roles.deluxe && decodedToken?.data?.deluxeToken && decodedToken?.data?.deluxeToken === deluxeToken(decodedToken?.data?.email)
@@ -183,6 +221,40 @@ export const appendUserId = () => {
       res.status(401).json({ status: 'error', message: utils.getErrorMessage(error) })
     }
   }
+}
+
+const unexpiredSessionFor = (token?: string) => {
+  if (!token) return undefined
+  const rawToken = utils.unquote(token)
+  const payload = decode(rawToken) as ResponseWithUser | undefined
+  if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) return undefined
+  if (!hasValidRs256Signature(rawToken)) return undefined
+  return authenticatedUsers.get(token) ?? payload
+}
+
+export const verifiedAuthenticatedUser = (req: Request) => verifiedAdminOrUserClaims(req) ? authenticatedUsers.from(req) : undefined
+
+export const bindUserId = () => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const user = unexpiredSessionFor(utils.jwtFrom(req))
+    if (req.body) {
+      req.body.UserId = user?.data?.id ?? null
+    }
+    next()
+  }
+}
+
+export const rehydrateAuthenticatedUserFromHeader = () => (req: Request, res: Response, next: NextFunction) => {
+  const token = utils.jwtFrom(req)
+  if (token && authenticatedUsers.get(token) === undefined) {
+    const claims = verifiedAdminOrUserClaims(req)
+    if (claims?.id != null) {
+      authenticatedUsers.tokenMap[utils.unquote(token)] = decode(token) as ResponseWithUser
+      authenticatedUsers.idMap[claims.id] ??= utils.unquote(token)
+      if (!req.cookies?.token) res.cookie('token', utils.unquote(token))
+    }
+  }
+  next()
 }
 
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
