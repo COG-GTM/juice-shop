@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
+import { AllHtmlEntities as Entities } from 'html-entities'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 
@@ -71,9 +72,19 @@ void describe('/profile', () => {
       assert.ok(!res.text.includes('uid='))
       const displayName = /text-align: center;">([^<]*)<\/p>/.exec(res.text)?.[1]
       assert.equal(displayName, username.replace(/&/g, '&amp;'))
-      if (!username.includes('&')) {
-        assert.ok(res.text.includes(`id="username" type="text" name="username" value="${username}"`))
-      }
+      const inputValue = /id="username" type="text" name="username" value="([^"]*)"/.exec(res.text)?.[1]
+      assert.ok(inputValue !== undefined)
+      const resave = await request(app)
+        .post('/profile')
+        .set('Cookie', cookie)
+        .type('form')
+        .send({ username: new Entities().decode(inputValue) })
+        .redirects(0)
+      assert.equal(resave.status, 302)
+      const reloaded = await request(app)
+        .get('/profile')
+        .set('Cookie', resave.headers['set-cookie'])
+      assert.equal(/id="username" type="text" name="username" value="([^"]*)"/.exec(reloaded.text)?.[1], inputValue)
     }
   })
 })
