@@ -19,6 +19,7 @@ import { BasketService } from '../Services/basket.service'
 import { AddressService } from '../Services/address.service'
 import { of } from 'rxjs/internal/observable/of'
 import { throwError } from 'rxjs'
+import { SnackBarHelperService } from '../Services/snack-bar-helper.service'
 import { PaymentService } from '../Services/payment.service'
 import { OrderCompletionComponent } from '../order-completion/order-completion.component'
 import { MatIconModule } from '@angular/material/icon'
@@ -169,5 +170,13 @@ describe('OrderSummaryComponent', () => {
         expect(removeItemSpy).toHaveBeenCalledWith('deliveryMethodId')
         expect(removeItemSpy).toHaveBeenCalledWith('couponDetails')
         expect(removeItemSpy).toHaveBeenCalledWith('couponDiscount')
+    })
+
+    it('should show the denial message when checkout is forbidden', () => {
+        const snackBarHelperService = TestBed.inject(SnackBarHelperService)
+        const openSpy = vi.spyOn(snackBarHelperService, 'open').mockImplementation(() => {})
+        basketService.checkout.mockReturnValue(throwError(() => ({ error: { status: 'error', message: 'Not allowed' } })))
+        component.placeOrder()
+        expect(openSpy).toHaveBeenCalledWith('Not allowed', 'errorBar')
     })
 })
