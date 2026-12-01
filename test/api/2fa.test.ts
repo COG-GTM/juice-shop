@@ -79,7 +79,8 @@ void describe('/rest/2fa/verify', () => {
   void it('POST should fail if a unsigned tmp token is used', async () => {
     const tmpTokenWurstbrot = jwt.sign({
       userId: 10,
-      type: 'password_valid_needs_second_factor_token'
+      type: 'password_valid_needs_second_factor_token',
+      exp: Math.floor(Date.now() / 1000) + 3600
     }, 'this_surly_isnt_the_right_key')
 
     const totpToken = generateSync({ secret: 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH' })
