@@ -49,6 +49,20 @@ describe('likeProductReviews', () => {
     expect(review.likedBy).to.deep.equal(['mallory@juice-sh.op'])
   })
 
+  it('lets a user retry after a failed like', async () => {
+    stubUsers()
+    const update = db.reviewsCollection.update.bind(db.reviewsCollection)
+    sinon.stub(db.reviewsCollection, 'update')
+      .onFirstCall().rejects(new Error('write failed'))
+      .callsFake(update)
+
+    expect(await like('mallory@juice-sh.op')).to.equal(500)
+    expect(await like('mallory@juice-sh.op')).to.equal(200)
+    const review = await db.reviewsCollection.findOne({ _id: reviewId })
+    expect(review.likesCount).to.equal(1)
+    expect(review.likedBy).to.deep.equal(['mallory@juice-sh.op'])
+  })
+
   it('keeps every concurrent like of different users', async () => {
     stubUsers()
     const emails = Array.from({ length: 10 }, (_, i) => `user${i}@juice-sh.op`)

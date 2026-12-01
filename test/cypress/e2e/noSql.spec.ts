@@ -135,6 +135,7 @@ describe('/rest/products/reviews', () => {
           { method: 'POST', headers, body: JSON.stringify({ id: reviewId }) }
         )).status))
         expect(statuses.filter(status => status === 200)).to.have.length.at.most(1)
+        expect(statuses.every(status => status === 200 || status === 403)).to.equal(true)
 
         const review = (await (await fetch(`${Cypress.config('baseUrl')}/rest/products/1/reviews`, { headers })).json()).data
           .find((review: { _id: string }) => review._id === reviewId)
