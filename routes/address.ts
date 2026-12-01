@@ -29,26 +29,30 @@ export function getAddressById () {
 
 export function updateAddressById () {
   return async (req: Request, res: Response) => {
-    const address = await AddressModel.findOne({ where: { id: req.params.id, UserId: req.body.UserId } })
-    if (address == null) {
-      res.status(404).json({ message: 'Not Found', errors: [] })
-      return
-    }
+    const where = { id: req.params.id, UserId: req.body.UserId }
+    const fields: Record<string, unknown> = {}
     for (const field of updatableFields) {
       if (req.body[field] !== undefined) {
-        address.set(field, req.body[field])
+        fields[field] = req.body[field]
       }
     }
     try {
-      await address.save()
+      if (Object.keys(fields).length > 0) {
+        await AddressModel.update(fields, { where })
+      }
+      const address = await AddressModel.findOne({ where })
+      if (address == null) {
+        res.status(404).json({ message: 'Not Found', errors: [] })
+        return
+      }
+      res.status(200).json({ status: 'success', data: address })
     } catch (error: unknown) {
       if (error instanceof ValidationError) {
         res.status(400).json({ message: error.message, errors: error.errors.map(e => ({ field: e.path, message: e.message })) })
-        return
+      } else {
+        res.status(500).json({ message: 'internal error', errors: [] })
       }
-      throw error
     }
-    res.status(200).json({ status: 'success', data: address })
   }
 }
 
