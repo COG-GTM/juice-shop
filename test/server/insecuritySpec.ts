@@ -5,7 +5,9 @@
 
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
+import crypto from 'node:crypto'
 import chai from 'chai'
+import sinon from 'sinon'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -185,6 +187,40 @@ describe('insecurity', () => {
 
     it('cannot be bypassed by exploiting lack of recursive sanitization', () => {
       expect(security.sanitizeSecure('Bla<<script>Foo</script>iframe src="javascript:alert(`xss`)">Blubb')).to.equal('BlaBlubb')
+    })
+  })
+
+  describe('verify', () => {
+    const b64url = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    const payload = b64url({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' }, iat: 1508639612, exp: 9999999999 })
+
+    it('accepts a token signed by authorize()', () => {
+      expect(security.verify(security.authorize({ data: { email: 'test@juice-sh.op' } }))).to.equal(true)
+    })
+
+    it('rejects an unsigned token with algorithm "none"', () => {
+      expect(security.verify(`${b64url({ alg: 'none', typ: 'JWT' })}.${payload}.`)).to.equal(false)
+    })
+
+    it('rejects a token HMAC-signed with the public RSA key', () => {
+      const unsigned = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${payload}`
+      const signature = crypto.createHmac('sha256', security.publicKey).update(unsigned).digest('base64url')
+      expect(security.verify(`${unsigned}.${signature}`)).to.equal(false)
+    })
+
+    it('rejects an expired token', () => {
+      const token = security.authorize({ data: { email: 'test@juice-sh.op' } })
+      const clock = sinon.useFakeTimers({ now: Date.now() + 7 * 60 * 60 * 1000, toFake: ['Date'] })
+      try {
+        expect(security.verify(token)).to.equal(false)
+      } finally {
+        clock.restore()
+      }
+    })
+
+    it('rejects malformed tokens', () => {
+      expect(security.verify('not.a.token')).to.equal(false)
+      expect(security.verify('')).to.equal(false)
     })
   })
 
