@@ -20,7 +20,7 @@ import * as security from '../lib/insecurity'
 // Mirrors the non-recursive tag stripping of sanitize-html 1.4.2 so the challenge stays detectable.
 // Single forward scan so malformed input (e.g. many unclosed <script> tags) stays linear.
 const stripTagsOnce = (html: string) => {
-  const tag = /<(\/?)([a-z][^\s/<>]*)[^<>]*>/gi
+  const tag = /<(\/?)([a-z][^\s/<>]*)(?:[\s/][^<>]*)?>/gi
   const unclosed = new Set<string>()
   let out = ''
   let last = 0
