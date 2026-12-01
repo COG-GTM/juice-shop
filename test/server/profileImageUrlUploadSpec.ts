@@ -4,11 +4,14 @@
  */
 
 import fs from 'node:fs'
+import http from 'node:http'
+import { type AddressInfo } from 'node:net'
 import chai from 'chai'
 import sinon from 'sinon'
 import * as security from '../../lib/insecurity'
 import { UserModel } from '../../models/user'
 import { profileImageUrlUpload } from '../../routes/profileImageUrlUpload'
+import { fetchProfileImage } from '../../lib/profileImageFetch'
 
 const expect = chai.expect
 
@@ -42,6 +45,34 @@ describe('profileImageUrlUpload', () => {
     expect(error).to.equal(undefined)
     expect(redirected).to.equal(true)
     expect(req.app.locals.abused_ssrf_bug).to.equal(false)
+  })
+  it('should download, store and link an image served over HTTP', async () => {
+    const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000', 'hex')
+    const server = http.createServer((_req, res) => { res.writeHead(200, { 'content-type': 'image/png' }); res.end(png) })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    security.authenticatedUsers.put('ssrf-spec-token-http', { data: { id: 4713 } } as any)
+    const writeStub = sinon.stub(fs.promises, 'writeFile').resolves()
+    const update = sinon.stub().resolves()
+    const findStub = sinon.stub(UserModel, 'findByPk').resolves({ update } as any)
+    try {
+      const imageUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/avatar`
+      const req: any = { body: { imageUrl }, cookies: { token: 'ssrf-spec-token-http' }, app: { locals: {} } }
+      let redirected = false
+      const res: any = { location: () => {}, redirect: () => { redirected = true } }
+      let error: unknown
+      await profileImageUrlUpload(async url => await fetchProfileImage(url, { isAllowedAddress: () => true, allowedProtocols: ['http:'] }))(req, res, (err?: unknown) => { error = err })
+
+      expect(error).to.equal(undefined)
+      expect(redirected).to.equal(true)
+      expect(writeStub.calledOnce).to.equal(true)
+      expect(writeStub.firstCall.args[0]).to.equal('frontend/dist/frontend/assets/public/images/uploads/4713.png')
+      expect((writeStub.firstCall.args[1] as Buffer).equals(png)).to.equal(true)
+      expect(update.calledOnceWith({ profileImage: '/assets/public/images/uploads/4713.png' })).to.equal(true)
+    } finally {
+      writeStub.restore()
+      findStub.restore()
+      server.close()
+    }
   })
   it('should persist a verified image and link it as the profile image', async () => {
     security.authenticatedUsers.put('ssrf-spec-token-ok', { data: { id: 4712 } } as any)
