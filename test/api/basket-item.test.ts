@@ -84,6 +84,15 @@ void describe('/api/BasketItems', () => {
     })
   }
 
+  void it('POST new basket item with a non-primitive quantity object is forbidden', async () => {
+    const res = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send({ BasketId: 2, ProductId: 5, quantity: { toString: null, valueOf: null } })
+    assert.equal(res.status, 400)
+    assert.equal(res.body.error, 'Quantity must be a positive whole number.')
+  })
+
   void it('POST new basket item stores the validated quantity, not a nested quantity key', async () => {
     const res = await request(app)
       .post('/api/BasketItems')
@@ -217,6 +226,21 @@ void describe('/api/BasketItems/:id', () => {
       .send({ quantity: 6 })
     assert.equal(res.status, 400)
     assert.equal(res.body.error, 'You can order only up to 5 items of this product.')
+  })
+
+  void it('PUT update basket item to a non-primitive quantity object is forbidden', async () => {
+    const createRes = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send({ BasketId: 2, ProductId: 15, quantity: 1 })
+    assert.equal(createRes.status, 200)
+
+    const res = await request(app)
+      .put('/api/BasketItems/' + createRes.body.data.id)
+      .set(authHeader)
+      .send({ quantity: { toString: null, valueOf: null } })
+    assert.equal(res.status, 400)
+    assert.equal(res.body.error, 'Quantity must be a positive whole number.')
   })
 
   for (const [quantity, ProductId] of [[0, 7], [-1, 11], [-100000, 13]]) {
