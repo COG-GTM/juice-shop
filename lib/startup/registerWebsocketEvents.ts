@@ -6,6 +6,7 @@
 import config from 'config'
 import * as utils from '../utils'
 import { Server } from 'socket.io'
+import jws from 'jws'
 import { notifications, challenges } from '../../data/datacache'
 import * as challengeUtils from '../challengeUtils'
 import * as security from '../insecurity'
@@ -14,6 +15,39 @@ let firstConnectedSocket: any = null
 
 const globalWithSocketIO = global as typeof globalThis & {
   io: SocketIOClientStatic & Server
+}
+
+const CLIENT_ID_PATTERN = /^[a-f0-9]{32}$/
+const MAX_TRACKED_CLIENTS = 1000
+const acknowledgedNotifications = new Map<string, WeakSet<object>>()
+
+export const socketUserFrom = (token: unknown): { id: number } | undefined => {
+  if (typeof token !== 'string') return undefined
+  try {
+    if (jws.decode(token)?.header?.alg !== 'RS256' || !security.verify(token)) return undefined
+    const payload = security.decode(token) as { exp?: number, data?: { id?: number } } | undefined
+    if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) return undefined
+    return typeof payload?.data?.id === 'number' ? { id: payload.data.id } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export const socketClientKeyOf = (socket: any) => {
+  const clientId = socket?.handshake?.auth?.clientId
+  return typeof clientId === 'string' && CLIENT_ID_PATTERN.test(clientId) ? `client:${clientId}` : `socket:${socket.id}`
+}
+
+const acknowledge = (clientKey: string, notification: object) => {
+  let acknowledged = acknowledgedNotifications.get(clientKey)
+  if (!acknowledged) {
+    if (acknowledgedNotifications.size >= MAX_TRACKED_CLIENTS) {
+      acknowledgedNotifications.delete(acknowledgedNotifications.keys().next().value as string)
+    }
+    acknowledged = new WeakSet<object>()
+    acknowledgedNotifications.set(clientKey, acknowledged)
+  }
+  acknowledged.add(notification)
 }
 
 const registerWebsocketEvents = (server: any) => {
@@ -27,27 +61,42 @@ const registerWebsocketEvents = (server: any) => {
       firstConnectedSocket = socket.id
     }
 
-    notifications.forEach((notification: any) => {
-      socket.emit('challenge solved', notification)
-    })
+    const clientKey = socketClientKeyOf(socket)
 
-    socket.on('notification received', (data: any) => {
-      const i = notifications.findIndex(({ flag }: any) => flag === data)
-      if (i > -1) {
-        notifications.splice(i, 1)
+    notifications.forEach((notification: any) => {
+      if (!acknowledgedNotifications.get(clientKey)?.has(notification)) {
+        socket.emit('challenge solved', notification)
       }
     })
 
-    socket.on('verifyLocalXssChallenge', (data: any) => {
+    socket.on('notification received', (data: any) => {
+      if (typeof data !== 'string') return
+      const acknowledged = acknowledgedNotifications.get(clientKey)
+      const notification = notifications.find((notification: any) => notification.flag === data && !acknowledged?.has(notification))
+      if (notification) {
+        acknowledge(clientKey, notification)
+      }
+    })
+
+    socket.on('disconnect', () => {
+      if (clientKey.startsWith('socket:')) {
+        acknowledgedNotifications.delete(clientKey)
+      }
+    })
+
+    socket.on('verifyLocalXssChallenge', (data: any, token: unknown) => {
+      if (!socketUserFrom(token) || typeof data !== 'string') return
       challengeUtils.solveIf(challenges.localXssChallenge, () => { return utils.contains(data, '<iframe src="javascript:alert(`xss`)">') })
       challengeUtils.solveIf(challenges.xssBonusChallenge, () => { return utils.contains(data, config.get('challenges.xssBonusPayload')) })
     })
 
-    socket.on('verifySvgInjectionChallenge', (data: any) => {
+    socket.on('verifySvgInjectionChallenge', (data: any, token: unknown) => {
+      if (!socketUserFrom(token) || typeof data !== 'string') return
       challengeUtils.solveIf(challenges.svgInjectionChallenge, () => { return data?.match(/.*\.\.\/\.\.\/\.\.[\w/-]*?\/redirect\?to=https?:\/\/placecats.com\/(g\/)?[\d]+\/[\d]+.*/) && security.isRedirectAllowed(data) })
     })
 
-    socket.on('verifyCloseNotificationsChallenge', (data: any) => {
+    socket.on('verifyCloseNotificationsChallenge', (data: any, token: unknown) => {
+      if (!socketUserFrom(token)) return
       challengeUtils.solveIf(challenges.closeNotificationsChallenge, () => { return Array.isArray(data) && data.length > 1 })
     })
   })
