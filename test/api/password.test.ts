@@ -40,12 +40,21 @@ void describe('/rest/user/change-password', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('GET password change is no longer supported', async () => {
+  void it('GET password change no longer changes the password', async () => {
+    await request(app)
+      .post('/api/Users')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'getpw@be.rt', password: 'oldpassword' })
+      .expect(201)
+    const { token } = await login(app, { email: 'getpw@be.rt', password: 'oldpassword' })
+
     const res = await request(app)
-      .get('/rest/user/change-password?new=foo&repeat=foo')
+      .get('/rest/user/change-password?current=oldpassword&new=newpassword&repeat=newpassword')
+      .set({ Authorization: 'Bearer ' + token })
 
     assert.notEqual(res.status, 200)
-    assert.ok(!res.text.includes('Password cannot be empty'))
+    assert.ok(!res.text.includes('newpassword'))
+    await login(app, { email: 'getpw@be.rt', password: 'oldpassword' })
   })
 
   void it('POST password change with passing wrong current password', async () => {
