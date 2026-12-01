@@ -223,7 +223,7 @@ void describe('/api/Users', () => {
   })
 
   void it('POST new user with non-string email and password confirmation is rejected', async () => {
-    for (const email of [42, { $ne: '' }, ['a@b.c']]) {
+    for (const email of [42, { $ne: '' }, ['a@b.c'], null]) {
       const res = await request(app)
         .post('/api/Users')
         .set(jsonHeader)
@@ -235,6 +235,19 @@ void describe('/api/Users', () => {
       assert.equal(res.status, 400)
       assert.equal(res.body.errors[0].field, 'email')
     }
+  })
+
+  void it('POST new user with null password confirmation still stores trimmed email', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set(jsonHeader)
+      .send({
+        email: '  null.repeat@kasper.le  ',
+        password: 'does.not.matter',
+        passwordRepeat: null
+      })
+    assert.equal(res.status, 201)
+    assert.equal(res.body.data.email, 'null.repeat@kasper.le')
   })
 })
 
