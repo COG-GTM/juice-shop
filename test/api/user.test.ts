@@ -88,6 +88,20 @@ void describe('/api/Users', () => {
     })
   }
 
+  for (const sort of ['password', '-totpSecret', 'email,deluxeToken']) {
+    void it(`GET users sorted by hidden attribute (${sort}) is rejected`, async () => {
+      const res = await request(app).get(`/api/Users?sort=${sort}`).set(adminHeader)
+      assert.equal(res.status, 400)
+      assert.equal(res.body.data, undefined)
+    })
+  }
+
+  void it('GET users sorted by a visible attribute', async () => {
+    const res = await request(app).get('/api/Users?sort=-email').set(adminHeader)
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.length > 0)
+  })
+
   void it('GET users filtered by a visible attribute', async () => {
     const res = await request(app).get('/api/Users?role=admin').set(adminHeader)
     assert.equal(res.status, 200)

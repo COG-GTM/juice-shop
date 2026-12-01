@@ -541,6 +541,10 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
         if (hiddenFilter) {
           return context.error(400, `Filtering users by ${hiddenFilter} is not allowed`)
         }
+        const hiddenSort = String(req.query.sort ?? '').split(',').map((key) => key.trim().replace(/^-/, '')).find((key) => key !== '' && !visibleUserAttributes.includes(key))
+        if (hiddenSort) {
+          return context.error(400, `Sorting users by ${hiddenSort} is not allowed`)
+        }
         return context.continue
       })
       const toVisibleUser = (user: any) => {
