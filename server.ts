@@ -629,7 +629,17 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.get('/rest/memories', utils.asyncHandler(getMemories()))
   /* NoSQL API endpoints */
   app.get('/rest/products/:id/reviews', showProductReviews())
-  app.put('/rest/products/:id/reviews', utils.asyncHandler(createProductReviews()))
+  app.put('/rest/products/:id/reviews',
+    security.isAuthorized(),
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: 10,
+      validate: false,
+      skip: (req: Request) => !security.authenticatedUsers.from(req)?.data?.email,
+      keyGenerator: (req: Request) => `user:${security.authenticatedUsers.from(req)?.data?.email}`,
+      message: { status: 'error', message: 'Too many reviews, please try again later' }
+    }),
+    utils.asyncHandler(createProductReviews()))
   app.patch('/rest/products/reviews', security.isAuthorized(), updateProductReviews())
   app.post('/rest/products/reviews', security.isAuthorized(), utils.asyncHandler(likeProductReviews()))
 
