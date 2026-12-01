@@ -199,7 +199,17 @@ describe('insecurity', () => {
   })
 
   describe('rehydrateAuthenticatedUserFromHeader', () => {
-    const rehydrate = (token: string) => security.rehydrateAuthenticatedUserFromHeader()({ headers: { authorization: 'Bearer ' + token } } as unknown as Request, {} as any, () => {})
+    const rehydrate = (token: string) => {
+      const cookies: Record<string, string> = {}
+      security.rehydrateAuthenticatedUserFromHeader()({ headers: { authorization: 'Bearer ' + token } } as unknown as Request, { cookie: (name: string, value: string) => { cookies[name] = value } } as any, () => {})
+      return cookies
+    }
+
+    it('restores the session cookie for the rehydrated token', () => {
+      const token = security.authorize({ data: { id: 43 } })
+
+      expect(rehydrate(token).token).to.equal(token)
+    })
 
     it('indexes the restored token when the user has no active session', () => {
       const token = security.authorize({ data: { id: 41 } })
