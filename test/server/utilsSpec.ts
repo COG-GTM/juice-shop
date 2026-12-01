@@ -229,6 +229,8 @@ describe('utils', () => {
         } else if (req.url === '/redirect') {
           res.writeHead(302, { Location: '/image.png' })
           res.end()
+        } else if (req.url === '/reset') {
+          req.socket.destroy()
         } else if (req.url === '/unix-socket-redirect') {
           res.writeHead(302, { Location: 'unix:/var/run/docker.sock:/info' })
           res.end()
@@ -279,15 +281,11 @@ describe('utils', () => {
     })
 
     it('logs the underlying cause when the request fails', async () => {
-      const closed = http.createServer()
-      await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve))
-      const { port } = closed.address() as AddressInfo
-      await new Promise<void>((resolve) => closed.close(() => { resolve() }))
       const warn = sinon.stub(logger, 'warn')
       try {
-        await utils.downloadToFile(`http://127.0.0.1:${port}/image.png`, path.join(tmpDir, 'image.png'))
+        await utils.downloadToFile(`${baseUrl}/reset`, path.join(tmpDir, 'image.png'))
         expect(warn.calledOnce).to.equal(true)
-        expect(warn.firstCall.args[0]).to.contain('fetch failed').and.to.contain('ECONNREFUSED')
+        expect(warn.firstCall.args[0]).to.contain('fetch failed: other side closed')
       } finally {
         warn.restore()
       }
