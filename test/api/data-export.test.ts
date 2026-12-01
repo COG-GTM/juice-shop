@@ -265,4 +265,28 @@ void describe('/rest/user/data-export', () => {
     assert.equal(parsedData.memories[0].caption, 'Valid Image')
     assert.ok(parsedData.memories[0].imageUrl.includes('assets/public/images/uploads/valid-image'))
   })
+
+  void it('Export data escapes HTML from the username', async () => {
+    const { token } = await login(app, { email: 'mc.safesearch@' + config.get<string>('application.domain'), password: 'Mr. N00dles' })
+
+    const profileRes = await request(app)
+      .post('/profile')
+      .set('Cookie', 'token=' + token)
+      .type('form')
+      .send({ username: '<<a|ascript>alert(1)</script> Tom & Jerry' })
+      .redirects(0)
+    assert.equal(profileRes.status, 302)
+    const updatedToken = /token=([^;]+)/.exec(String(profileRes.headers['set-cookie']))?.[1]
+    assert.ok(updatedToken)
+
+    const res = await request(app)
+      .post('/rest/user/data-export')
+      .set({ Authorization: 'Bearer ' + updatedToken, 'content-type': 'application/json' })
+      .send({ format: '1' })
+
+    assert.equal(res.status, 200)
+    assert.ok(!/[<>&]/.test(res.body.userData))
+    const parsedData = JSON.parse(res.body.userData)
+    assert.ok(parsedData.username.includes('Tom &'))
+  })
 })
