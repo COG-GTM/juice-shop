@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
@@ -202,24 +204,36 @@ void describe('Hidden URL', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('GET access log directory listing without admin token is denied', async () => {
+  void it('GET access log directory listing is not served', async () => {
     const res = await request(app)
       .get('/support/logs')
-    assert.equal(res.status, 403)
+    assert.ok(!res.text.includes('access.log'))
   })
 
-  void it('GET access log file without admin token is denied', async () => {
+  void it('GET access log file is not served', async () => {
     const res = await request(app)
       .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
-    assert.equal(res.status, 403)
+    assert.ok(!res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.text.includes('HTTP/1.1'))
   })
 
-  void it('GET access log file as admin for "Access Log" challenge', async () => {
+  void it('GET access log file is not served even to admins', async () => {
     const { token } = await login(app, { email: 'admin@' + config.get<string>('application.domain'), password: 'admin123' })
     const res = await request(app)
       .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
       .set({ Authorization: 'Bearer ' + token })
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.text.includes('HTTP/1.1'))
+  })
+
+  void it('access log does not record query strings', async () => {
+    const marker = 'querymarker' + Date.now()
+    await request(app)
+      .get('/rest/languages?secret=' + marker)
+      .expect(200)
+    await new Promise(resolve => setTimeout(resolve, 500))
+    const log = fs.readFileSync(path.resolve('logs/access.log.' + utils.toISO8601(new Date())), 'utf8')
+    assert.ok(log.includes('"GET /rest/languages HTTP/1.1"'))
+    assert.ok(!log.includes(marker))
   })
 })

@@ -11,7 +11,7 @@
   app.use('/encryptionkeys/:file', serveKeyFiles())
 
   /* /logs directory browsing */
-  app.use('/support/logs/:file', security.isAdmin(), serveLogFiles())
+  app.use('/support/logs/:file', serveLogFiles())
 
   /* Swagger documentation for B2B v2 endpoints */
   app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument))
