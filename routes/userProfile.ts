@@ -75,7 +75,7 @@ export function getUserProfile () {
         'Content-Security-Policy': CSP
       })
 
-      res.send(fn({ ...user.get({ plain: true }), username: entities.decode(user.username ?? '') }))
+      res.send(fn({ ...user.get({ plain: true }), displayName: entities.decode(user.username ?? '') }))
     } catch (err) {
       next(new Error('Blocked illegal activity by ' + req.socket.remoteAddress))
     }
