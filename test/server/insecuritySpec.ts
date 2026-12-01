@@ -5,6 +5,8 @@
 
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
+import crypto from 'node:crypto'
+import jwt from 'jsonwebtoken'
 import chai from 'chai'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
@@ -12,6 +14,18 @@ import type { Request } from 'express'
 const expect = chai.expect
 
 describe('insecurity', () => {
+  describe('authorize / verify', () => {
+    it('accepts tokens issued by authorize', () => {
+      expect(security.verify(security.authorize({ data: { email: 'admin@juice-sh.op', role: 'admin' } }))).to.equal(true)
+    })
+
+    it('rejects tokens signed with any other RSA private key', () => {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const foreignToken = jwt.sign({ data: { email: 'admin@juice-sh.op', role: 'admin' } }, privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), { algorithm: 'RS256' })
+      expect(security.verify(foreignToken)).to.equal(false)
+    })
+  })
+
   describe('cutOffPoisonNullByte', () => {
     it('returns string unchanged if it contains no null byte', () => {
       expect(security.cutOffPoisonNullByte('file.exe.pdf')).to.equal('file.exe.pdf')
