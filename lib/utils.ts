@@ -121,6 +121,7 @@ export const downloadToFile = async (url: string, dest: string) => {
     }
     const response = await fetch(url)
     if (!response.ok) {
+      await response.body?.cancel()
       throw new Error('Response code ' + response.status)
     }
     fs.writeFileSync(dest, Buffer.from(await response.arrayBuffer()))
