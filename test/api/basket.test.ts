@@ -227,6 +227,26 @@ void describe('/rest/basket/:id/checkout', () => {
     }
   })
 
+  void it('POST placing a wallet order with insufficient balance leaves stock unchanged', async () => {
+    const item = await BasketItemModel.create({ BasketId: ownBasketId, ProductId: 1, quantity: 1 })
+    const walletBefore = await WalletModel.findOne({ where: { UserId: 2 } })
+    const stockBefore = await QuantityModel.findOne({ where: { ProductId: 1 } })
+    await WalletModel.update({ balance: 0 }, { where: { UserId: 2 } })
+    try {
+      const res = await request(app)
+        .post(`/rest/basket/${ownBasketId}/checkout`)
+        .set(authHeader)
+        .send({ UserId: 2, orderDetails: { paymentId: 'wallet' } })
+      assert.equal(res.status, 500)
+      const stockAfter = await QuantityModel.findOne({ where: { ProductId: 1 } })
+      assert.equal(stockAfter?.quantity, stockBefore?.quantity)
+      assert.equal(await BasketItemModel.count({ where: { BasketId: ownBasketId } }), 1)
+    } finally {
+      await WalletModel.update({ balance: walletBefore?.balance ?? 0 }, { where: { UserId: 2 } })
+      await item.destroy()
+    }
+  })
+
   void it('POST placing a wallet order with positive quantities but a negative total is rejected', async () => {
     const item = await BasketItemModel.create({ BasketId: ownBasketId, ProductId: 1, quantity: 1 })
     const couponRes = await request(app)

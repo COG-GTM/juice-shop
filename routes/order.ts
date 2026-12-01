@@ -139,15 +139,32 @@ export function placeOrder () {
           doc.moveDown()
           doc.font('Times-Roman').fontSize(15).text(req.__('Thank you for your order!'))
 
-          challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 || merchandiseTotal < 0 })
-          if (!(totalPrice >= 0 && merchandiseTotal >= 0)) {
+          const discardReceipt = () => {
             doc.unpipe(fileWriter)
             fileWriter.removeAllListeners('finish')
             fileWriter.on('close', () => { fs.unlink(path.join('ftp/', pdfFile), () => {}) })
             fileWriter.destroy()
+          }
+
+          challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 || merchandiseTotal < 0 })
+          if (!(totalPrice >= 0 && merchandiseTotal >= 0)) {
+            discardReceipt()
             await basket.update({ coupon: null })
             res.status(400).json({ error: res.__('Order total must not be negative.') })
             return
+          }
+
+          if (req.body.UserId) {
+            if (req.body.orderDetails && req.body.orderDetails.paymentId === 'wallet') {
+              const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
+              if ((wallet != null) && wallet.balance >= totalPrice) {
+                await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
+              } else {
+                discardReceipt()
+                next(new Error('Insufficient wallet balance.'))
+                return
+              }
+            }
           }
 
           try {
@@ -163,15 +180,6 @@ export function placeOrder () {
           }
 
           if (req.body.UserId) {
-            if (req.body.orderDetails && req.body.orderDetails.paymentId === 'wallet') {
-              const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
-              if ((wallet != null) && wallet.balance >= totalPrice) {
-                await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
-              } else {
-                next(new Error('Insufficient wallet balance.'))
-                return
-              }
-            }
             try {
               await WalletModel.increment({ balance: totalPoints }, { where: { UserId: req.body.UserId } })
             } catch (error: unknown) {
