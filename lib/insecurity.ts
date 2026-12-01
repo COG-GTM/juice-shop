@@ -11,6 +11,7 @@ import expressJwt from 'express-jwt'
 import jwt from 'jsonwebtoken'
 import jws from 'jws'
 import sanitizeHtmlLib from 'sanitize-html'
+import { decodeHTML } from 'entities'
 import sanitizeFilenameLib from 'sanitize-filename'
 import * as utils from './utils'
 
@@ -57,7 +58,17 @@ export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: 
 export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
 export const decode = (token: string) => { return jws.decode(token)?.payload }
 
-export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
+// sanitize-html 2.x escapes bare ampersands, which 1.4.2 left as-is (e.g. `a&b@example.com`).
+// Only unescape where the `&` cannot start an entity, so a second pass yields the same output.
+const unescapeBareAmpersands = (html: string) => html.replace(/&amp;/g, (escaped: string, offset: number) => {
+  const next = html.slice(offset + 5, offset + 37)
+  return decodeHTML('&' + next) === '&' + decodeHTML(next) ? '&' : escaped
+})
+
+// `strike` was in the sanitize-html 1.x defaults and is still used for crossed-out text
+const allowedTags = [...sanitizeHtmlLib.defaults.allowedTags, 'strike']
+
+export const sanitizeHtml = (html: string) => unescapeBareAmpersands(sanitizeHtmlLib(html, { allowedTags }))
 export const sanitizeLegacy = (input = '') => input.replace(/<(?:\w+)\W+?[\w]/gi, '')
 export const sanitizeFilename = (filename: string) => sanitizeFilenameLib(filename)
 export const sanitizeSecure = (html: string): string => {

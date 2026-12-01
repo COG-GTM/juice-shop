@@ -134,8 +134,8 @@ describe('insecurity', () => {
       expect(security.sanitizeHtml('Sani<iframe src="alert("IFrameXSS")"></iframe>tizedIFrame')).to.equal('SanitizedIFrame')
     })
 
-    it('can be bypassed by exploiting lack of recursive sanitization', () => {
-      expect(security.sanitizeHtml('<<script>Foo</script>iframe src="javascript:alert(`xss`)">')).to.equal('<iframe src="javascript:alert(`xss`)">')
+    it('cannot be bypassed by a masked XSS attack', () => {
+      expect(security.sanitizeHtml('<<script>Foo</script>iframe src="javascript:alert(`xss`)">')).to.equal('&lt;iframe src="javascript:alert(`xss`)"&gt;')
     })
   })
 
@@ -161,6 +161,22 @@ describe('insecurity', () => {
   })
 
   describe('sanitizeSecure', () => {
+    it('leaves bare ampersands unescaped', () => {
+      expect(security.sanitizeSecure('a&b@example.com')).to.equal('a&b@example.com')
+      expect(security.sanitizeSecure('Fish & chips')).to.equal('Fish & chips')
+      expect(security.sanitizeSecure('sales&plus@example.com')).to.equal('sales&plus@example.com')
+    })
+
+    it('keeps strike tags as in sanitize-html 1.x', () => {
+      expect(security.sanitizeSecure('<strike>old</strike> new')).to.equal('<strike>old</strike> new')
+    })
+
+    it('settles deeply nested entities in a single pass', () => {
+      const nested = '&' + 'amp;'.repeat(25000) + 'lt;script&gt;'
+      expect(security.sanitizeHtml(nested)).to.equal(nested)
+      expect(security.sanitizeSecure(nested)).to.equal(nested)
+    })
+
     it('handles empty inputs by returning their string representation', () => {
       expect(security.sanitizeSecure('')).to.equal('')
     })
@@ -184,7 +200,7 @@ describe('insecurity', () => {
     })
 
     it('cannot be bypassed by exploiting lack of recursive sanitization', () => {
-      expect(security.sanitizeSecure('Bla<<script>Foo</script>iframe src="javascript:alert(`xss`)">Blubb')).to.equal('BlaBlubb')
+      expect(security.sanitizeSecure('Bla<<script>Foo</script>iframe src="javascript:alert(`xss`)">Blubb')).to.equal('Bla&lt;iframe src="javascript:alert(`xss`)"&gt;Blubb')
     })
   })
 
