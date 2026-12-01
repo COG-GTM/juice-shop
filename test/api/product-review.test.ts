@@ -149,6 +149,24 @@ void describe('/rest/products/:id/reviews', () => {
     assert.equal(other.status, 400)
   })
 
+  void it('PUT product review sessionless requests cannot spend a user\'s quota via X-Forwarded-For', async () => {
+    const credentials = await seededCredentials('amy')
+    const sessionless = security.authorize({ data: { id: 1, email: 'jwt.only@juice-sh.op' } } as any)
+    for (let i = 0; i < 11; i++) {
+      await request(app)
+        .put('/rest/products/1/reviews')
+        .set({ Authorization: `Bearer ${sessionless}`, 'X-Forwarded-For': credentials.email })
+        .send({ message: '' })
+    }
+
+    const { token } = await login(app, credentials)
+    const res = await request(app)
+      .put('/rest/products/1/reviews')
+      .set({ Authorization: `Bearer ${token}` })
+      .send({ message: '' })
+    assert.equal(res.status, 400)
+  })
+
   void it('PUT product review is rejected for a valid token without a login session', async () => {
     const token = security.authorize({ data: { id: 1, email: 'jwt.only@juice-sh.op' } } as any)
     const res = await request(app)
