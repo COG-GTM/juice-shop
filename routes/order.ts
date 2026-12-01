@@ -44,6 +44,20 @@ export function placeOrder () {
             res.status(400).json({ error: res.__('Quantity must be a positive whole number.') })
             return
           }
+          const discount = calculateApplicableDiscount(basket, req) ?? 0
+          const deliveryMethod = {
+            deluxePrice: 0,
+            price: 0,
+            eta: 5
+          }
+          if (req.body.orderDetails?.deliveryMethodId) {
+            const deliveryMethodFromModel = await DeliveryModel.findOne({ where: { id: req.body.orderDetails.deliveryMethodId } })
+            if (deliveryMethodFromModel != null) {
+              deliveryMethod.deluxePrice = deliveryMethodFromModel.deluxePrice
+              deliveryMethod.price = deliveryMethodFromModel.price
+              deliveryMethod.eta = deliveryMethodFromModel.eta
+            }
+          }
           const customer = security.authenticatedUsers.from(req)
           const email = customer ? customer.data ? customer.data.email : '' : ''
           const orderId = security.hash(email).slice(0, 4) + '-' + utils.randomHexString(16)
@@ -105,7 +119,6 @@ export function placeOrder () {
             }
           }
           doc.moveDown()
-          const discount = calculateApplicableDiscount(basket, req) ?? 0
           let discountAmount = '0'
           if (discount > 0) {
             discountAmount = (totalPrice * (discount / 100)).toFixed(2)
@@ -114,19 +127,6 @@ export function placeOrder () {
             totalPrice -= parseFloat(discountAmount)
           }
           const merchandiseTotal = totalPrice
-          const deliveryMethod = {
-            deluxePrice: 0,
-            price: 0,
-            eta: 5
-          }
-          if (req.body.orderDetails?.deliveryMethodId) {
-            const deliveryMethodFromModel = await DeliveryModel.findOne({ where: { id: req.body.orderDetails.deliveryMethodId } })
-            if (deliveryMethodFromModel != null) {
-              deliveryMethod.deluxePrice = deliveryMethodFromModel.deluxePrice
-              deliveryMethod.price = deliveryMethodFromModel.price
-              deliveryMethod.eta = deliveryMethodFromModel.eta
-            }
-          }
           const deliveryAmount = security.isDeluxe(req) ? deliveryMethod.deluxePrice : deliveryMethod.price
           totalPrice += deliveryAmount
           doc.text(`${req.__('Delivery Price')}: ${deliveryAmount.toFixed(2)}¤`)

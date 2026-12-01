@@ -228,6 +228,22 @@ void describe('/rest/basket/:id/checkout', () => {
     }
   })
 
+  void it('POST placing an order with malformed coupon data leaves no receipt behind', async () => {
+    const item = await BasketItemModel.create({ BasketId: ownBasketId, ProductId: 1, quantity: 1 })
+    const receiptsBefore = await listReceipts()
+    try {
+      const res = await request(app)
+        .post(`/rest/basket/${ownBasketId}/checkout`)
+        .set(authHeader)
+        .send({ UserId: 2, couponData: 123 })
+      assert.equal(res.status, 500)
+      await new Promise(resolve => setTimeout(resolve, 200))
+      assert.deepEqual(await listReceipts(), receiptsBefore)
+    } finally {
+      await item.destroy()
+    }
+  })
+
   void it('POST placing a wallet order with insufficient balance leaves stock unchanged', async () => {
     const item = await BasketItemModel.create({ BasketId: ownBasketId, ProductId: 1, quantity: 1 })
     const walletBefore = await WalletModel.findOne({ where: { UserId: 2 } })
