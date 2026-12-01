@@ -296,7 +296,7 @@ void describe('/rest/user/data-export', () => {
     assert.ok(!/[<>&]/.test(res.body.userData))
     const parsedData = JSON.parse(res.body.userData)
     const storedUsername = JSON.parse(Buffer.from(updatedToken.split('.')[1], 'base64url').toString()).data.username
-    assert.ok(storedUsername.includes('Tom &'))
+    assert.ok(storedUsername.includes('<') && storedUsername.includes('>') && storedUsername.includes('Tom &'))
     assert.equal(parsedData.username, storedUsername)
     assert.ok(parsedData.reviews.some(({ message }: { message: string }) => message === reviewMessage))
   })
