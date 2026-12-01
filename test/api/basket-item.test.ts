@@ -227,6 +227,28 @@ void describe('/api/BasketItems/:id', () => {
     }
   })
 
+  void it('GET own basket item with its own cookie after the token map was cleared keeps the existing cookie', async () => {
+    const createRes = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send({ BasketId: 2, ProductId: 21, quantity: 1 })
+    assert.equal(createRes.status, 200)
+
+    const token = authHeader.Authorization.replace('Bearer ', '')
+    const user = security.authenticatedUsers.get(token)
+    delete security.authenticatedUsers.tokenMap[token]
+    try {
+      const res = await request(app)
+        .get('/api/BasketItems/' + createRes.body.data.id)
+        .set(authHeader)
+        .set('Cookie', 'token=' + token)
+      assert.equal(res.status, 200)
+      assert.equal(res.headers['set-cookie'], undefined)
+    } finally {
+      if (user) security.authenticatedUsers.put(token, user)
+    }
+  })
+
   void it('POST and PUT own basket item with a stale cookie of another user after the token map was cleared', async () => {
     const token = authHeader.Authorization.replace('Bearer ', '')
     const user = security.authenticatedUsers.get(token)

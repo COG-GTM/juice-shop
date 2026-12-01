@@ -191,7 +191,7 @@ export const rehydrateAuthenticatedUserFromHeader = () => (req: Request, res: Re
     jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
       if (err === null && decoded?.data?.id != null) {
         authenticatedUsers.put(token, decoded)
-        res.cookie('token', token)
+        if (req.cookies?.token !== token) res.cookie('token', token)
       }
     })
   }
