@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { describe, it, before } from 'node:test'
+import { describe, it, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import fs from 'node:fs/promises'
@@ -240,6 +240,25 @@ void describe('/rest/basket/:id/checkout', () => {
       await new Promise(resolve => setTimeout(resolve, 200))
       assert.deepEqual(await listReceipts(), receiptsBefore)
     } finally {
+      await item.destroy()
+    }
+  })
+
+  void it('POST placing a wallet order refunds the wallet when the stock update fails', async () => {
+    const item = await BasketItemModel.create({ BasketId: ownBasketId, ProductId: 1, quantity: 1 })
+    const walletBefore = await WalletModel.findOne({ where: { UserId: 2 } })
+    const updateMock = mock.method(QuantityModel, 'update', async () => { throw new Error('Stock update failed') })
+    try {
+      const res = await request(app)
+        .post(`/rest/basket/${ownBasketId}/checkout`)
+        .set(authHeader)
+        .send({ UserId: 2, orderDetails: { paymentId: 'wallet' } })
+      assert.equal(res.status, 500)
+      const walletAfter = await WalletModel.findOne({ where: { UserId: 2 } })
+      assert.equal(walletAfter?.balance, walletBefore?.balance)
+      assert.equal(await BasketItemModel.count({ where: { BasketId: ownBasketId } }), 1)
+    } finally {
+      updateMock.mock.restore()
       await item.destroy()
     }
   })
