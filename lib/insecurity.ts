@@ -174,7 +174,7 @@ const hasValidRs256Signature = (token: string) => {
   }
 }
 
-const verifiedAdminOrUserClaims = (req: Request) => {
+export const verifiedAdminOrUserClaims = (req: Request) => {
   const token = utils.jwtFrom(req)
   const decodedToken = token && hasValidRs256Signature(token) && decode(token)
   const isExpired = typeof decodedToken?.exp === 'number' && decodedToken.exp <= Math.floor(Date.now() / 1000)
@@ -223,20 +223,12 @@ export const appendUserId = () => {
   }
 }
 
-const isValidlySigned = (token: string) => {
-  try {
-    return verify(token)
-  } catch {
-    return false
-  }
-}
-
 const unexpiredSessionFor = (token?: string) => {
   if (!token) return undefined
   const rawToken = utils.unquote(token)
   const payload = decode(rawToken) as ResponseWithUser | undefined
   if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) return undefined
-  return authenticatedUsers.get(token) ?? (isValidlySigned(rawToken) ? payload : undefined)
+  return authenticatedUsers.get(token) ?? (hasValidRs256Signature(rawToken) ? payload : undefined)
 }
 
 export const bindUserId = () => {
@@ -252,11 +244,10 @@ export const bindUserId = () => {
 export const rehydrateAuthenticatedUserFromHeader = () => (req: Request, res: Response, next: NextFunction) => {
   const token = utils.jwtFrom(req)
   if (token && authenticatedUsers.get(token) === undefined) {
-    jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
-      if (err === null && decoded?.data?.id != null) {
-        authenticatedUsers.put(token, decoded)
-      }
-    })
+    const claims = verifiedAdminOrUserClaims(req)
+    if (claims?.id != null) {
+      authenticatedUsers.tokenMap[utils.unquote(token)] = decode(token) as ResponseWithUser
+    }
   }
   next()
 }

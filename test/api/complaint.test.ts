@@ -89,6 +89,16 @@ void describe('/api/Complaints', () => {
     assert.ok(!res.body.data.some((complaint: { UserId: number }) => complaint.UserId === 3))
   })
 
+  void it('GET complaints with an unsigned token claiming another customer is unauthorized', async () => {
+    const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+    const forged = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url') + '.' +
+      Buffer.from(JSON.stringify({ data: { id: 3, email: 'bender@juice-sh.op', role: 'customer' } })).toString('base64url') + '.'
+    const res = await request(app)
+      .get('/api/Complaints')
+      .set({ Authorization: 'Bearer ' + forged, Cookie: 'token=' + token })
+    assert.ok(res.status === 401 || !res.body.data.some((complaint: { UserId: number }) => complaint.UserId === 3))
+  })
+
   void it('GET complaints honors attribute filters within the caller\'s own complaints', async () => {
     const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
     const jimId = security.decode(token).data.id
