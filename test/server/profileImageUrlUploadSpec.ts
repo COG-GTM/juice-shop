@@ -60,7 +60,7 @@ describe('profileImageUrlUpload', () => {
       let redirected = false
       const res: any = { location: () => {}, redirect: () => { redirected = true } }
       let error: unknown
-      await profileImageUrlUpload(async url => await fetchProfileImage(url, { isAllowedAddress: () => true, allowedProtocols: ['http:'] }))(req, res, (err?: unknown) => { error = err })
+      await profileImageUrlUpload(async url => await fetchProfileImage(url, { isAllowedAddress: () => true }))(req, res, (err?: unknown) => { error = err })
 
       expect(error).to.equal(undefined)
       expect(redirected).to.equal(true)
