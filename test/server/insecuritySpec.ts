@@ -6,9 +6,11 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
+import jwt from 'jsonwebtoken'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
-import type { Request } from 'express'
+import type { Request, Response } from 'express'
 const expect = chai.expect
 
 describe('insecurity', () => {
@@ -93,6 +95,12 @@ describe('insecurity', () => {
       expect(security.authenticatedUsers.get(undefined)).to.equal(undefined)
     })
 
+    it('keeps only allowlisted user claims in the session map', () => {
+      security.authenticatedUsers.put('22222', { bid: 3, data: { id: 2, email: 'a@b.c', role: 'customer', password: 'hash', totpSecret: 'SECRET', deluxeToken: 'DELUXE' } as unknown as UserModel } as any)
+
+      expect(security.authenticatedUsers.get('22222')).to.deep.equal({ bid: 3, data: { id: 2, email: 'a@b.c', role: 'customer' } })
+    })
+
     it('returns token by associated user', () => {
       security.authenticatedUsers.put('11111', { data: { id: 1 } as unknown as UserModel })
 
@@ -108,6 +116,66 @@ describe('insecurity', () => {
     it('returns undefined if no token is present in request', () => {
       expect(security.authenticatedUsers.from({ headers: {} } as unknown as Request)).to.equal(undefined)
       expect(security.authenticatedUsers.from({} as unknown as Request)).to.equal(undefined)
+    })
+  })
+
+  describe('updateAuthenticatedUsers', () => {
+    it('sets the token cookie with SameSite=Lax for a newly seen valid token', async () => {
+      const token = security.authorize({ data: { id: 4711, email: 'samesite@juice-sh.op' } })
+      const cookies: any[] = []
+      const req = { cookies: { token }, headers: {}, secure: false } as unknown as Request
+      const res = { cookie: (...args: any[]) => cookies.push(args) } as unknown as Response
+
+      security.updateAuthenticatedUsers()(req, res, () => {})
+      await new Promise(resolve => setImmediate(resolve))
+
+      expect(cookies).to.deep.equal([['token', token, { sameSite: 'lax', secure: false }]])
+    })
+
+    it('restores legacy tokens without their password or TOTP claims and does not reissue them as cookie', async () => {
+      const token = 'legacy.credential.token'
+      const verifyStub = sinon.stub(jwt, 'verify').callsFake((_token: any, _key: any, callback: any) => callback(null, { data: { id: 4712, email: 'legacy@juice-sh.op', password: 'hash', totpSecret: 'SECRET' } }))
+      const cookies: any[] = []
+      const req = { cookies: { token }, headers: {}, secure: false } as unknown as Request
+      const res = { cookie: (...args: any[]) => cookies.push(args) } as unknown as Response
+
+      try {
+        security.updateAuthenticatedUsers()(req, res, () => {})
+        await new Promise(resolve => setImmediate(resolve))
+      } finally {
+        verifyStub.restore()
+      }
+
+      expect(cookies).to.deep.equal([])
+      expect(security.authenticatedUsers.get(token)?.data).to.deep.equal({ id: 4712, email: 'legacy@juice-sh.op' })
+    })
+  })
+
+  describe('authorize', () => {
+    const payloadOf = (token: string) => JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString())
+
+    it('signs only allowlisted user claims', () => {
+      const token = security.authorize({
+        status: 'success',
+        data: { id: 1, email: 'a@b.c', username: 'a', role: 'admin', deluxeToken: '', lastLoginIp: '1.2.3.4', profileImage: 'x.png', password: 'hash', totpSecret: 'SECRET', isActive: true }
+      })
+
+      expect(payloadOf(token).status).to.equal('success')
+      expect(payloadOf(token).data).to.deep.equal({ id: 1, email: 'a@b.c', username: 'a', role: 'admin', deluxeToken: '', lastLoginIp: '1.2.3.4', profileImage: 'x.png' })
+    })
+
+    it('leaves payloads without user data unchanged', () => {
+      const token = security.authorize({ userId: 10, type: 'password_valid_needs_second_factor_token' })
+
+      expect(payloadOf(token).userId).to.equal(10)
+      expect(payloadOf(token).type).to.equal('password_valid_needs_second_factor_token')
+    })
+  })
+
+  describe('tokenCookieOptions', () => {
+    it('marks the token cookie SameSite=Lax, and Secure only on HTTPS requests', () => {
+      expect(security.tokenCookieOptions({ secure: true } as unknown as Request)).to.deep.equal({ sameSite: 'lax', secure: true })
+      expect(security.tokenCookieOptions({ secure: false } as unknown as Request)).to.deep.equal({ sameSite: 'lax', secure: false })
     })
   })
 

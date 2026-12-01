@@ -55,6 +55,11 @@ void describe('/rest/2fa/verify', () => {
     assert.equal(typeof res.body.authentication.umail, 'string')
     assert.equal(typeof res.body.authentication.bid, 'number')
     assert.equal(res.body.authentication.umail, `wurstbrot@${config.get<string>('application.domain')}`)
+
+    const { data } = JSON.parse(Buffer.from(res.body.authentication.token.split('.')[1], 'base64').toString())
+    assert.equal(data.id, 10)
+    assert.equal(data.password, undefined)
+    assert.equal(data.totpSecret, undefined)
   })
 
   void it('POST should fail if a invalid totp token is used', async () => {
@@ -134,6 +139,20 @@ void describe('/rest/2fa/status', () => {
     const res = await request(app).get('/rest/2fa/status')
 
     assert.equal(res.status, 401)
+  })
+
+  void it('GET rate limit is counted per user and not consumed by anonymous requests', async () => {
+    for (let i = 0; i < 101; i++) {
+      assert.equal((await request(app).get('/rest/2fa/status')).status, 401)
+    }
+    const { token: jimToken } = await login(app, { email: `jim@${config.get<string>('application.domain')}`, password: 'ncc-1701' })
+    const { token: adminToken } = await login(app, { email: `admin@${config.get<string>('application.domain')}`, password: 'admin123' })
+
+    for (let i = 0; i < 100; i++) {
+      assert.equal((await getStatus(jimToken)).status, 200)
+    }
+    assert.equal((await getStatus(jimToken)).status, 429)
+    assert.equal((await getStatus(adminToken)).status, 200)
   })
 })
 
