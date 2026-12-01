@@ -133,8 +133,9 @@ export function placeOrder () {
           doc.moveDown()
           doc.font('Times-Roman').fontSize(15).text(req.__('Thank you for your order!'))
 
+          totalPrice = Math.round(totalPrice * 100) / 100
           challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 })
-          if (!(Math.round(totalPrice * 100) >= 0)) {
+          if (!(totalPrice >= 0)) {
             fileWriter.removeAllListeners('finish')
             fileWriter.on('finish', () => { fs.unlink(path.join('ftp/', pdfFile), () => {}) })
             doc.end()
