@@ -40,14 +40,15 @@ describe('challengeUtils', () => {
       notifications.splice(0, notifications.length)
     })
 
-    it('keeps a single pending notification per challenge when it is repeated', () => {
+    it('keeps the original and only the latest repeated notification per challenge', () => {
       const challenge = { key: 'scoreBoardChallenge', name: 'Score Board', description: 'Find it.', solved: true }
       challengeUtils.sendNotification(challenge, false)
       challengeUtils.sendNotification(challenge, true)
       challengeUtils.sendNotification(challenge, true)
 
-      expect(notifications.filter(({ key }) => key === 'scoreBoardChallenge')).to.have.lengthOf(1)
-      expect(notifications[0].isRestore).to.equal(true)
+      expect(notifications.filter(({ key }) => key === 'scoreBoardChallenge')).to.have.lengthOf(2)
+      expect(notifications[0].isRestore).to.equal(false)
+      expect(notifications[1].isRestore).to.equal(true)
     })
   })
 })

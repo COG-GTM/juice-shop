@@ -64,9 +64,9 @@ export const sendNotification = function (challenge: { difficulty?: number, key:
       isRestore,
       codingChallenge: config.get('challenges.codingChallengesEnabled') !== 'never' && hasCodingChallenge
     }
-    const previousIndex = notifications.findIndex(({ key }) => key === challenge.key)
-    const wasPreviouslyShown = previousIndex > -1
-    if (wasPreviouslyShown) {
+    const wasPreviouslyShown = notifications.some(({ key }) => key === challenge.key)
+    const previousIndex = notifications.findIndex((previous) => previous.key === challenge.key && previous.isRestore === isRestore)
+    if (previousIndex > -1) {
       notifications[previousIndex] = notification
     } else {
       notifications.push(notification)

@@ -19,7 +19,7 @@ const globalWithSocketIO = global as typeof globalThis & {
 
 const CLIENT_ID_PATTERN = /^[a-f0-9]{32}$/
 const MAX_TRACKED_CLIENTS = 1000
-const acknowledgedNotifications = new Map<string, Set<string>>()
+const acknowledgedNotifications = new Map<string, WeakSet<object>>()
 
 export const isAuthenticated = (user?: { exp?: number }) => user !== undefined && (user.exp === undefined || user.exp * 1000 > Date.now())
 
@@ -42,16 +42,16 @@ export const socketClientKeyOf = (socket: any) => {
   return typeof clientId === 'string' && CLIENT_ID_PATTERN.test(clientId) ? `client:${clientId}` : `socket:${socket.id}`
 }
 
-const acknowledge = (clientKey: string, flag: string) => {
+const acknowledge = (clientKey: string, notification: object) => {
   let acknowledged = acknowledgedNotifications.get(clientKey)
   if (!acknowledged) {
     if (acknowledgedNotifications.size >= MAX_TRACKED_CLIENTS) {
       acknowledgedNotifications.delete(acknowledgedNotifications.keys().next().value as string)
     }
-    acknowledged = new Set<string>()
+    acknowledged = new WeakSet<object>()
     acknowledgedNotifications.set(clientKey, acknowledged)
   }
-  acknowledged.add(flag)
+  acknowledged.add(notification)
 }
 
 const registerWebsocketEvents = (server: any) => {
@@ -69,14 +69,17 @@ const registerWebsocketEvents = (server: any) => {
     const clientKey = socketClientKeyOf(socket)
 
     notifications.forEach((notification: any) => {
-      if (!acknowledgedNotifications.get(clientKey)?.has(notification.flag)) {
+      if (!acknowledgedNotifications.get(clientKey)?.has(notification)) {
         socket.emit('challenge solved', notification)
       }
     })
 
     socket.on('notification received', (data: any) => {
-      if (typeof data === 'string' && notifications.some(({ flag }: any) => flag === data)) {
-        acknowledge(clientKey, data)
+      if (typeof data !== 'string') return
+      const acknowledged = acknowledgedNotifications.get(clientKey)
+      const notification = notifications.find((notification: any) => notification.flag === data && !acknowledged?.has(notification))
+      if (notification) {
+        acknowledge(clientKey, notification)
       }
     })
 

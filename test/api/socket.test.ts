@@ -137,6 +137,21 @@ void describe('WebSocket notification acknowledgement', () => {
     assert.ok(!sameClient.flags.includes('regression-flag-client'))
     assert.ok(otherClient.flags.includes('regression-flag-client'))
   })
+
+  void it('a repeated notification is replayed to a client that acknowledged the original', async () => {
+    addNotification('regression-flag-repeat')
+    const first = await connect({ clientId: 'c'.repeat(32) })
+    first.socket.emit('notification received', 'regression-flag-repeat')
+    await settle()
+    first.socket.disconnect()
+
+    addNotification('regression-flag-repeat')
+    const sameClient = await connect({ clientId: 'c'.repeat(32) })
+    await settle()
+    sameClient.socket.disconnect()
+
+    assert.deepEqual(sameClient.flags.filter((flag) => flag === 'regression-flag-repeat'), ['regression-flag-repeat'])
+  })
 })
 
 void describe('WebSocket challenge verification', () => {
