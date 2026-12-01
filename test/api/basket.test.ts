@@ -12,7 +12,6 @@ import { login } from './helpers/auth'
 import * as security from '../../lib/insecurity'
 import { BasketModel } from '../../models/basket'
 import { BasketItemModel } from '../../models/basketitem'
-import { BasketModel } from '../../models/basket'
 import { QuantityModel } from '../../models/quantity'
 import { WalletModel } from '../../models/wallet'
 
@@ -197,8 +196,9 @@ void describe('/rest/basket/:id/checkout', () => {
   })
 
   void it('POST placing a wallet order with positive quantities but a negative total is rejected', async () => {
+    const item = await BasketItemModel.create({ BasketId: ownBasketId, ProductId: 1, quantity: 1 })
     const couponRes = await request(app)
-      .put('/rest/basket/2/coupon/' + encodeURIComponent(overDiscountCoupon))
+      .put(`/rest/basket/${ownBasketId}/coupon/` + encodeURIComponent(overDiscountCoupon))
       .set(authHeader)
     assert.equal(couponRes.status, 200)
     assert.equal(couponRes.body.discount, 150000)
@@ -207,7 +207,7 @@ void describe('/rest/basket/:id/checkout', () => {
     const stockBefore = (await QuantityModel.findAll({ order: [['ProductId', 'ASC']] })).map(row => row.quantity)
     try {
       const res = await request(app)
-        .post('/rest/basket/2/checkout')
+        .post(`/rest/basket/${ownBasketId}/checkout`)
         .set(authHeader)
         .send({ UserId: 2, orderDetails: { paymentId: 'wallet' } })
       assert.equal(res.status, 400)
@@ -217,9 +217,10 @@ void describe('/rest/basket/:id/checkout', () => {
       const stockAfter = (await QuantityModel.findAll({ order: [['ProductId', 'ASC']] })).map(row => row.quantity)
       assert.equal(walletAfter?.balance, walletBefore?.balance)
       assert.deepEqual(stockAfter, stockBefore)
-      assert.ok(await BasketItemModel.count({ where: { BasketId: 2 } }) > 0)
+      assert.ok(await BasketItemModel.count({ where: { BasketId: ownBasketId } }) > 0)
     } finally {
-      await BasketModel.update({ coupon: null }, { where: { id: 2 } })
+      await BasketModel.update({ coupon: null }, { where: { id: ownBasketId } })
+      await item.destroy()
     }
   })
 
