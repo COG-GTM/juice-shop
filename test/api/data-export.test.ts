@@ -5,12 +5,13 @@
 
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import path from 'node:path'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { login, register } from './helpers/auth'
 
 let app: Express
 
@@ -264,5 +265,67 @@ void describe('/rest/user/data-export', () => {
     assert.equal(parsedData.email, 'jim@' + config.get<string>('application.domain'))
     assert.equal(parsedData.memories[0].caption, 'Valid Image')
     assert.ok(parsedData.memories[0].imageUrl.includes('assets/public/images/uploads/valid-image'))
+  })
+
+  void it('Export data does not include orders of a user with a vowel-colliding email', async () => {
+    const email = 'edmin@' + config.get<string>('application.domain')
+    const password = randomUUID()
+    await register(app, { email, password })
+    const { token } = await login(app, { email, password })
+
+    const res = await request(app)
+      .post('/rest/user/data-export')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ format: '1' })
+
+    assert.equal(res.status, 200)
+    const parsedData = JSON.parse(res.body.userData)
+    assert.equal(parsedData.email, email)
+    assert.deepEqual(parsedData.orders, [])
+  })
+
+  void it('Export data of a vowel look-alike account does not include a new order placed by the original account', async () => {
+    const suffix = randomUUID().replace(/[aeiou-]/gi, '')
+    const victimEmail = `bob${suffix}@acme.test`
+    const attackerEmail = `bab${suffix}@acme.test`
+    assert.equal(victimEmail.replace(/[aeiou]/gi, '*'), attackerEmail.replace(/[aeiou]/gi, '*'))
+
+    const victimPassword = randomUUID()
+    await register(app, { email: victimEmail, password: victimPassword })
+    const victim = await login(app, { email: victimEmail, password: victimPassword })
+    const victimHeader = { Authorization: 'Bearer ' + victim.token, 'content-type': 'application/json' }
+
+    const itemRes = await request(app)
+      .post('/api/BasketItems')
+      .set(victimHeader)
+      .send({ BasketId: victim.bid, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+
+    const checkoutRes = await request(app)
+      .post(`/rest/basket/${victim.bid}/checkout`)
+      .set(victimHeader)
+    assert.equal(checkoutRes.status, 200)
+    const orderId = checkoutRes.body.orderConfirmation
+
+    const victimExport = await request(app)
+      .post('/rest/user/data-export')
+      .set(victimHeader)
+      .send({ format: '1' })
+    assert.equal(victimExport.status, 200)
+    assert.deepEqual(JSON.parse(victimExport.body.userData).orders.map((o: { orderId: string }) => o.orderId), [orderId])
+
+    const attackerPassword = randomUUID()
+    await register(app, { email: attackerEmail, password: attackerPassword })
+    const attacker = await login(app, { email: attackerEmail, password: attackerPassword })
+
+    const res = await request(app)
+      .post('/rest/user/data-export')
+      .set({ Authorization: 'Bearer ' + attacker.token, 'content-type': 'application/json' })
+      .send({ format: '1' })
+
+    assert.equal(res.status, 200)
+    const parsedData = JSON.parse(res.body.userData)
+    assert.equal(parsedData.email, attackerEmail)
+    assert.deepEqual(parsedData.orders, [])
   })
 })
