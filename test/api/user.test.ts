@@ -223,7 +223,7 @@ void describe('/api/Users', () => {
   })
 
   void it('POST new user with non-string email and password confirmation is rejected', async () => {
-    for (const email of [42, { $ne: '' }, ['a@b.c'], null]) {
+    for (const email of [42, { $ne: '' }, ['a@b.c'], [], null]) {
       const res = await request(app)
         .post('/api/Users')
         .set(jsonHeader)
@@ -237,17 +237,20 @@ void describe('/api/Users', () => {
     }
   })
 
-  void it('POST new user with null password confirmation still stores trimmed email', async () => {
-    const res = await request(app)
-      .post('/api/Users')
-      .set(jsonHeader)
-      .send({
-        email: '  null.repeat@kasper.le  ',
-        password: 'does.not.matter',
-        passwordRepeat: null
-      })
-    assert.equal(res.status, 201)
-    assert.equal(res.body.data.email, 'null.repeat@kasper.le')
+  void it('POST new user with non-string password or confirmation is rejected', async () => {
+    for (const [field, body] of [
+      ['password', { password: 42, passwordRepeat: '42' }],
+      ['password', { password: ['secret'], passwordRepeat: 'secret' }],
+      ['passwordRepeat', { password: 'does.not.matter', passwordRepeat: null }]
+    ] as const) {
+      const res = await request(app)
+        .post('/api/Users')
+        .set(jsonHeader)
+        .send({ email: 'non.string.password@kasper.le', ...body })
+      assert.equal(res.status, 400)
+      assert.equal(res.body.errors[0].field, field)
+      assert.ok(!JSON.stringify(res.body).includes('secret'))
+    }
   })
 })
 
