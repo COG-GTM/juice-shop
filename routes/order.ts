@@ -140,9 +140,10 @@ export function placeOrder () {
 
           challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 })
           if (!(totalPrice >= 0)) {
+            doc.unpipe(fileWriter)
             fileWriter.removeAllListeners('finish')
-            fileWriter.on('finish', () => { fs.unlink(path.join('ftp/', pdfFile), () => {}) })
-            doc.end()
+            fileWriter.on('close', () => { fs.unlink(path.join('ftp/', pdfFile), () => {}) })
+            fileWriter.destroy()
             res.status(400).json({ error: res.__('Order total must not be negative.') })
             return
           }

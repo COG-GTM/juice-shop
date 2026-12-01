@@ -6,6 +6,7 @@
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
+import fs from 'node:fs/promises'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
@@ -23,6 +24,10 @@ const validCoupon = security.generateCoupon(15)
 const outdatedCoupon = security.generateCoupon(20, new Date(2001, 0, 1))
 const forgedCoupon = security.generateCoupon(99)
 const overDiscountCoupon = security.generateCoupon(150000)
+
+async function listReceipts () {
+  return (await fs.readdir('ftp')).filter(file => file.startsWith('order_')).sort()
+}
 
 before(
   async () => {
@@ -205,6 +210,7 @@ void describe('/rest/basket/:id/checkout', () => {
 
     const walletBefore = await WalletModel.findOne({ where: { UserId: 2 } })
     const stockBefore = (await QuantityModel.findAll({ order: [['ProductId', 'ASC']] })).map(row => row.quantity)
+    const receiptsBefore = await listReceipts()
     try {
       const res = await request(app)
         .post(`/rest/basket/${ownBasketId}/checkout`)
@@ -218,6 +224,8 @@ void describe('/rest/basket/:id/checkout', () => {
       assert.equal(walletAfter?.balance, walletBefore?.balance)
       assert.deepEqual(stockAfter, stockBefore)
       assert.ok(await BasketItemModel.count({ where: { BasketId: ownBasketId } }) > 0)
+      await new Promise(resolve => setTimeout(resolve, 200))
+      assert.deepEqual(await listReceipts(), receiptsBefore)
     } finally {
       await BasketModel.update({ coupon: null }, { where: { id: ownBasketId } })
       await item.destroy()
