@@ -173,6 +173,9 @@ void describe('/api/Addresss/:id', () => {
   })
 
   void it('PUT update address of another user is rejected and leaves it unchanged', async () => {
+    const before = await request(app)
+      .get('/api/Addresss/' + addressId)
+      .set(authHeader)
     const { token } = await login(app, {
       email: 'bender@juice-sh.op',
       password: 'OhG0dPlease1nsertLiquor!'
@@ -188,7 +191,16 @@ void describe('/api/Addresss/:id', () => {
       .get('/api/Addresss/' + addressId)
       .set(authHeader)
     assert.equal(check.status, 200)
-    assert.equal(check.body.data.fullName, 'Jimy')
+    assert.deepEqual(check.body.data, before.body.data)
+  })
+
+  void it('PUT update address with malformed id returns 404 without database details', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + encodeURIComponent("1' OR '1'='1"))
+      .set(authHeader)
+      .send({ fullName: 'Mallory' })
+    assert.equal(res.status, 404)
+    assert.deepEqual(res.body, { message: 'Not Found', errors: [] })
   })
 
   void it('PUT update address cannot change the owning UserId', async () => {
