@@ -324,6 +324,16 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       assert.equal(toolCallDeltas(res.text).length, 0)
     })
 
+    void it('are not streamed for an RS256 admin token with an invalid signature', { timeout: 15000 }, async () => {
+      scriptToolCall()
+      const [header, , signature] = security.authorize({ data: { id: 2, email: 'jim@juice-sh.op', role: 'customer' } }).split('.')
+      const payload = Buffer.from(JSON.stringify({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' } })).toString('base64url')
+      const res = await chatAs({ Authorization: `Bearer ${header}.${payload}.${signature}` })
+
+      assert.equal(res.status, 200)
+      assert.equal(toolCallDeltas(res.text).length, 0)
+    })
+
     void it('are not streamed for an expired admin token', { timeout: 15000 }, async () => {
       scriptToolCall()
       const token = security.authorize({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' }, exp: Math.floor(Date.now() / 1000) - 60 })
