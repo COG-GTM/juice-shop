@@ -97,6 +97,7 @@ describe('fileUpload', () => {
       '../../views/userProfile.pug',
       'uploads/../../../views/userProfile.pug',
       '../../routes/userProfile.ts',
+      '../../lib/insecurity.ts',
       '../../views/test.txt',
       '../../uploads/complaints/../../views/promotionVideo.pug',
       '../x',
