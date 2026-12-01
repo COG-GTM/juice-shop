@@ -8,6 +8,7 @@ import chai from 'chai'
 import sinonChai from 'sinon-chai'
 import config from 'config'
 import { oauthLogin } from '../../routes/oauthLogin'
+import { login } from '../../routes/login'
 import { UserModel } from '../../models/user'
 import { BasketModel } from '../../models/basket'
 import { OAuthAccountModel } from '../../models/oauthAccount'
@@ -120,5 +121,18 @@ describe('oauthLogin', () => {
     await oauthLogin()(req, res)
     expect(res.status).to.have.been.calledWith(401)
     expect(res.json).to.have.been.calledWithMatch({ status: 'totp_token_required' })
+  })
+
+  it('should refuse password login for a Google-linked account even with the matching password', async () => {
+    const password = Buffer.from('moc.elpmaxe@ecila').toString('base64')
+    req = { body: { email: 'alice@example.com', password }, headers: {} }
+    sinon.stub(models.sequelize, 'query').resolves({ id: 2, email: 'alice@example.com', totpSecret: '' } as any)
+    const count = sinon.stub(OAuthAccountModel, 'count').resolves(1)
+    const next = sinon.spy()
+    login()(req, res, next)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(count).to.have.been.calledWith({ where: { UserId: 2 } })
+    expect(res.status).to.have.been.calledWith(401)
+    expect(res.json.called).to.equal(false)
   })
 })
