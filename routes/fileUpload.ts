@@ -48,7 +48,12 @@ function extractWithinSizeLimit (entry: any, absolutePath: string, extracted: { 
   })
   pipeline(entry, sizeLimiter, fs.createWriteStream(partFile), function (err) {
     if (err == null) {
-      fs.rename(partFile, absolutePath, function (err) { if (err != null) next(err) })
+      fs.rename(partFile, absolutePath, function (err) {
+        if (err != null) {
+          fs.unlink(partFile, () => {})
+          next(err)
+        }
+      })
       return
     }
     fs.unlink(partFile, () => {})

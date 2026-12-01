@@ -149,15 +149,21 @@ void describe('/file-upload', () => {
   void it('POST zip file exceeding the extraction size limit keeps existing attachment', async () => {
     const file = path.resolve(__dirname, '../files/oversizedArchive.zip')
     const target = path.resolve('uploads/complaints/oversized.txt')
+    const marker = path.resolve('uploads/complaints/oversized-marker.txt')
+    const originalTarget = fs.existsSync(target) ? fs.readFileSync(target) : null
+    fs.rmSync(marker, { force: true })
     fs.writeFileSync(target, 'existing attachment')
     const res = await request(app)
       .post('/file-upload')
       .attach('file', file)
     assert.equal(res.status, 204)
     await new Promise((resolve) => setTimeout(resolve, 1000))
+    assert.equal(fs.readFileSync(marker, 'utf8'), 'extracted before limit')
     assert.equal(fs.readFileSync(target, 'utf8'), 'existing attachment')
     assert.equal(fs.readdirSync(path.dirname(target)).filter((name) => name.endsWith('.part')).length, 0)
-    fs.unlinkSync(target)
+    fs.rmSync(marker)
+    if (originalTarget != null) fs.writeFileSync(target, originalTarget)
+    else fs.rmSync(target)
   })
 
   void it('POST zip file with password protection', async () => {
