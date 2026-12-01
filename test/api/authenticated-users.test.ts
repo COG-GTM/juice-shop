@@ -37,8 +37,10 @@ void describe('/rest/user/authentication-details', () => {
       .set(authHeader)
 
     assert.equal(res.status, 200)
-    for (const user of res.body.data) {
-      assert.ok(!user.deluxeToken || /^\*+$/.test(user.deluxeToken), `deluxeToken of ${user.email} must be masked`)
+    const usersWithToken = res.body.data.filter((user: { deluxeToken?: string }) => user.deluxeToken)
+    assert.ok(usersWithToken.length > 0, 'Expected at least one user with a deluxe token')
+    for (const user of usersWithToken) {
+      assert.match(user.deluxeToken, /^\*+$/, `deluxeToken of ${user.email} must be masked`)
     }
   })
 
