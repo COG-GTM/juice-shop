@@ -186,10 +186,80 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
     assert.equal(res.status, 404)
   })
 
+  void it('PUT apply expired campaign coupon is not accepted', async () => {
+    const res = await request(app)
+      .put('/rest/basket/1/coupon/WMNSDY2019')
+      .set(authHeader)
+    assert.equal(res.status, 404)
+  })
+
+  void it('PUT apply campaign coupon is accepted while the server clock is within the campaign day', async (t) => {
+    t.mock.method(Date, 'now', () => new Date('Mar 08, 2019 12:00:00 GMT+0100').getTime())
+    const res = await request(app)
+      .put('/rest/basket/1/coupon/WMNSDY2019')
+      .set(authHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.discount, 75)
+  })
+
   void it('PUT apply valid coupon to non-existing basket throws error', async () => {
     const res = await request(app)
       .put('/rest/basket/4711/coupon/' + encodeURIComponent(validCoupon))
       .set(authHeader)
     assert.equal(res.status, 500)
+  })
+})
+
+void describe('/rest/basket/:id/checkout with campaign couponData', () => {
+  const expiredCampaignValidOn = new Date('Mar 08, 2019 00:00:00 GMT+0100').getTime()
+  const expiredCampaignCouponData = Buffer.from(`WMNSDY2019-${expiredCampaignValidOn}`).toString('base64')
+
+  async function checkoutWithCampaignCoupon (productId: number, couponData: string) {
+    const { token, bid } = await login(app, {
+      email: 'accountant@juice-sh.op',
+      password: 'i am an awesome accountant'
+    })
+    const accountantHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+
+    const itemRes = await request(app)
+      .post('/api/BasketItems')
+      .set(accountantHeader)
+      .send({ BasketId: bid, ProductId: productId, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+
+    const res = await request(app)
+      .post(`/rest/basket/${bid}/checkout`)
+      .set(accountantHeader)
+      .send({ couponData })
+    assert.equal(res.status, 200)
+
+    const historyRes = await request(app).get('/rest/order-history').set(accountantHeader)
+    return historyRes.body.data.find((order: { orderId: string }) => order.orderId === res.body.orderConfirmation)
+  }
+
+  void it('POST expired campaign coupon with its original campaign date grants no discount', async () => {
+    const order = await checkoutWithCampaignCoupon(1, expiredCampaignCouponData)
+    assert.equal(order.promotionalAmount, '0')
+  })
+
+  void it('POST campaign coupon is honored while the server clock is within the campaign day', async (t) => {
+    t.mock.method(Date, 'now', () => expiredCampaignValidOn + 60 * 60 * 1000)
+    const order = await checkoutWithCampaignCoupon(2, Buffer.from(`WMNSDY2019-${Date.now() + 7 * 24 * 60 * 60 * 1000}`).toString('base64'))
+    assert.notEqual(order.promotionalAmount, '0')
+  })
+
+  void it('POST campaign coupon is only honored from the campaign start up to 24 hours later', async (t) => {
+    const oneDayInMs = 24 * 60 * 60 * 1000
+    const nowMock = t.mock.method(Date, 'now', () => expiredCampaignValidOn - 1)
+    assert.equal((await checkoutWithCampaignCoupon(3, expiredCampaignCouponData)).promotionalAmount, '0')
+
+    nowMock.mock.mockImplementation(() => expiredCampaignValidOn)
+    assert.notEqual((await checkoutWithCampaignCoupon(4, expiredCampaignCouponData)).promotionalAmount, '0')
+
+    nowMock.mock.mockImplementation(() => expiredCampaignValidOn + oneDayInMs - 1)
+    assert.notEqual((await checkoutWithCampaignCoupon(5, expiredCampaignCouponData)).promotionalAmount, '0')
+
+    nowMock.mock.mockImplementation(() => expiredCampaignValidOn + oneDayInMs)
+    assert.equal((await checkoutWithCampaignCoupon(6, expiredCampaignCouponData)).promotionalAmount, '0')
   })
 })
