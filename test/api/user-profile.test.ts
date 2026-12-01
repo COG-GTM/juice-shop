@@ -51,4 +51,26 @@ void describe('/profile', () => {
 
     assert.equal(res.status, 302)
   })
+
+  void it('GET user profile renders template syntax in username as literal text', async () => {
+    for (const username of ['#{7*7}', 'a#{7*7}', "#{global.process.mainModule.require('child_process').execSync('id')}"]) {
+      const update = await request(app)
+        .post('/profile')
+        .set('Cookie', authHeader.Cookie)
+        .type('form')
+        .send({ username })
+        .redirects(0)
+      assert.equal(update.status, 302)
+      const cookie = update.headers['set-cookie']
+
+      const res = await request(app)
+        .get('/profile')
+        .set('Cookie', cookie)
+
+      assert.equal(res.status, 200)
+      assert.ok(!res.text.includes('49'))
+      assert.ok(!res.text.includes('uid='))
+      assert.ok(res.text.includes('#{7*7}') || res.text.includes('#{global.process'))
+    }
+  })
 })
