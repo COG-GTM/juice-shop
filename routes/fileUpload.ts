@@ -7,6 +7,8 @@ import os from 'node:os'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { Transform, pipeline } from 'node:stream'
 import yaml from 'js-yaml'
 import libxml from 'libxmljs2'
 import unzipper from 'unzipper'
@@ -24,6 +26,51 @@ function ensureFileIsPassed ({ file }: Request, res: Response, next: NextFunctio
   }
 }
 
+const complaintsDir = path.resolve('uploads/complaints')
+const maxExtractedArchiveSize = 1000000
+
+function isInsideComplaintsDir (absolutePath: string) {
+  return absolutePath.startsWith(complaintsDir + path.sep)
+}
+
+class ArchiveTooLargeError extends Error {}
+
+interface ArchiveExtraction {
+  bytes: number
+  aborted: boolean
+  active: Set<any>
+  abort: () => void
+}
+
+function extractWithinSizeLimit (entry: any, absolutePath: string, extraction: ArchiveExtraction, next: NextFunction) {
+  const partFile = path.join(complaintsDir, `.${randomUUID()}.part`)
+  const sizeLimiter = new Transform({
+    transform (chunk: Buffer, _encoding, callback) {
+      extraction.bytes += chunk.length
+      if (extraction.bytes > maxExtractedArchiveSize) {
+        callback(new ArchiveTooLargeError()); return
+      }
+      callback(null, chunk)
+    }
+  })
+  extraction.active.add(entry)
+  pipeline(entry, sizeLimiter, fs.createWriteStream(partFile), function (err) {
+    extraction.active.delete(entry)
+    if (err == null) {
+      fs.rename(partFile, absolutePath, function (err) {
+        if (err != null) {
+          fs.unlink(partFile, () => {})
+          next(err)
+        }
+      })
+      return
+    }
+    fs.unlink(partFile, () => {})
+    if (err instanceof ArchiveTooLargeError) extraction.abort()
+    else if (!extraction.aborted) next(err)
+  })
+}
+
 function handleZipFileUpload ({ file }: Request, res: Response, next: NextFunction) {
   if (utils.endsWith(file?.originalname.toLowerCase(), '.zip')) {
     if (((file?.buffer) != null) && utils.isChallengeEnabled(challenges.fileWriteChallenge)) {
@@ -35,18 +82,33 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
         fs.write(fd, buffer, 0, buffer.length, null, function (err) {
           if (err != null) { next(err) }
           fs.close(fd, function () {
-            fs.createReadStream(tempFile)
-              .pipe(unzipper.Parse())
-              .on('entry', function (entry: any) {
-                const fileName = entry.path
-                const absolutePath = path.resolve('uploads/complaints/' + fileName)
-                challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
-                if (absolutePath.includes(path.resolve('.'))) {
-                  entry.pipe(fs.createWriteStream('uploads/complaints/' + fileName).on('error', function (err) { next(err) }))
-                } else {
-                  entry.autodrain()
-                }
-              }).on('error', function (err: unknown) { next(err) })
+            const source = fs.createReadStream(tempFile)
+            const parser = source.pipe(unzipper.Parse())
+            const extraction: ArchiveExtraction = {
+              bytes: 0,
+              aborted: false,
+              active: new Set(),
+              abort: () => {
+                extraction.aborted = true
+                source.unpipe(parser)
+                source.destroy()
+                parser.destroy()
+                extraction.active.forEach((entry) => entry.destroy())
+              }
+            }
+            parser.on('entry', function (entry: any) {
+              const absolutePath = path.resolve(complaintsDir, entry.path)
+              challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
+              if (!extraction.aborted && entry.type === 'File' && !entry.path.includes('\0') && isInsideComplaintsDir(absolutePath)) {
+                extractWithinSizeLimit(entry, absolutePath, extraction, next)
+              } else {
+                entry.autodrain()
+              }
+            }).on('error', function (err: unknown) {
+              if (extraction.aborted) return
+              extraction.abort()
+              next(err)
+            })
           })
         })
       })

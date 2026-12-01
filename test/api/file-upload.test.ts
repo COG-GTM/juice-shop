@@ -7,6 +7,7 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
+import fs from 'node:fs'
 import path from 'node:path'
 import { challenges } from '../../data/datacache'
 import * as utils from '../../lib/utils'
@@ -123,10 +124,64 @@ void describe('/file-upload', () => {
 
   void it('POST zip file with directory traversal payload', async () => {
     const file = path.resolve(__dirname, '../files/arbitraryFileWrite.zip')
+    const legalFile = path.resolve('ftp/legal.md')
+    const legalBefore = fs.readFileSync(legalFile, 'utf8')
     const res = await request(app)
       .post('/file-upload')
       .attach('file', file)
     assert.equal(res.status, 204)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    assert.equal(fs.readFileSync(legalFile, 'utf8'), legalBefore)
+  })
+
+  void it('POST zip file with directory traversal payload into frontend', async () => {
+    const file = path.resolve(__dirname, '../files/videoExploit.zip')
+    const target = path.resolve('frontend/dist/frontend/assets/public/videos/owasp_promo.vtt')
+    const targetBefore = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 204)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    assert.equal(fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null, targetBefore)
+  })
+
+  void it('POST zip file exceeding the cumulative extraction size limit keeps existing attachment', async () => {
+    const file = path.resolve(__dirname, '../files/oversizedArchive.zip')
+    const dir = path.resolve('uploads/complaints')
+    const files = ['oversized-marker.txt', 'oversized-first.txt', 'oversized.txt'].map((name) => path.join(dir, name))
+    const [marker, first, target] = files
+    const originals = files.map((file) => fs.existsSync(file) ? fs.readFileSync(file) : null)
+    try {
+      fs.rmSync(marker, { force: true })
+      fs.rmSync(first, { force: true })
+      fs.writeFileSync(target, 'existing attachment')
+      const res = await request(app)
+        .post('/file-upload')
+        .attach('file', file)
+      assert.equal(res.status, 204)
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      assert.equal(fs.readFileSync(marker, 'utf8'), 'extracted before limit')
+      assert.equal(fs.statSync(first).size, 600000)
+      assert.equal(fs.readFileSync(target, 'utf8'), 'existing attachment')
+      assert.equal(fs.readdirSync(dir).filter((name) => name.endsWith('.part')).length, 0)
+    } finally {
+      files.forEach((file, i) => {
+        const original = originals[i]
+        if (original != null) fs.writeFileSync(file, original)
+        else fs.rmSync(file, { force: true })
+      })
+    }
+  })
+
+  void it('POST zip file with null byte in entry name is skipped', async () => {
+    const file = path.resolve(__dirname, '../files/nullByteEntry.zip')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 204)
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+    assert.equal(fs.readdirSync(path.resolve('uploads/complaints')).filter((name) => name.startsWith('nullbyte') || name.endsWith('.part')).length, 0)
   })
 
   void it('POST zip file with password protection', async () => {
