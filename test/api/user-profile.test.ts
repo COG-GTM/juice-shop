@@ -53,7 +53,7 @@ void describe('/profile', () => {
   })
 
   void it('GET user profile renders template syntax in username as literal text', async () => {
-    for (const username of ['#{7*7}', 'a#{7*7}', "#{global.process.mainModule.require('child_process').execSync('id')}"]) {
+    for (const username of ['#{7*7}', 'a#{7*7}', "#{global.process.mainModule.require('child_process').execSync('id')}", 'Tom & Jerry']) {
       const update = await request(app)
         .post('/profile')
         .set('Cookie', authHeader.Cookie)
