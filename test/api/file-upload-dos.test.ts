@@ -67,6 +67,19 @@ void describe('/file-upload resource limits', () => {
     assert.equal(otherUser.status, 204)
   })
 
+  void it('POST YAML alias bomb of empty strings is rejected quickly', async () => {
+    let yaml = 'a: &a [' + Array(400).fill("''").join(',') + ']\n'
+    let previous = 'a'
+    for (let i = 0; i < 6; i++) {
+      yaml += `b${i}: &b${i} [` + Array(30).fill('*' + previous).join(',') + ']\n'
+      previous = `b${i}`
+    }
+    const started = Date.now()
+    const res = await request(app).post('/file-upload').set(jimHeader).attach('file', Buffer.from(yaml), 'emptyStrings.yml')
+    assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`)
+    assert.equal(res.status, 503)
+  })
+
   void it('POST file without authentication is still rejected with 401', async () => {
     const res = await request(app)
       .post('/file-upload')
