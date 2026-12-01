@@ -120,7 +120,7 @@ export interface CodingChallengeFixInfo {
 
 export interface CodingChallengeInfo {
   fixes: readonly CodingChallengeFixInfo[]
-  hints: readonly string[]
+  hints?: readonly string[]
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -136,16 +136,16 @@ export function parseCodingChallengeInfo (source: string, filename?: string): Co
     throw new Error('Coding challenge info must only define "fixes" and "hints"')
   }
   const fixes = info.fixes ?? []
-  const hints = info.hints ?? []
+  const hints = info.hints ?? undefined
   if (!Array.isArray(fixes) || !fixes.every(isFixInfo)) {
     throw new Error('Coding challenge info "fixes" must be a list of { id, explanation } entries')
   }
-  if (!Array.isArray(hints) || !hints.every(hint => typeof hint === 'string')) {
+  if (hints !== undefined && (!Array.isArray(hints) || !hints.every(hint => typeof hint === 'string'))) {
     throw new Error('Coding challenge info "hints" must be a list of strings')
   }
   return Object.freeze({
     fixes: Object.freeze(fixes.map(({ id, explanation }) => Object.freeze({ id, explanation }))),
-    hints: Object.freeze([...hints])
+    hints: hints === undefined ? undefined : Object.freeze([...hints])
   })
 }
 
