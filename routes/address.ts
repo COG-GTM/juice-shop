@@ -43,7 +43,7 @@ export function updateAddressById () {
       await address.save()
     } catch (error: unknown) {
       if (error instanceof ValidationError) {
-        res.status(400).json({ status: 'error', message: error.message, errors: error.errors })
+        res.status(400).json({ status: 'error', message: error.message })
         return
       }
       throw error
