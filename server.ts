@@ -306,7 +306,20 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   app.use(bodyParser.urlencoded({ extended: true }))
   /* File Upload */
-  app.post('/file-upload', uploadToMemory.single('file'), ensureFileIsPassed, metrics.observeFileUploadMetricsMiddleware(), checkUploadSize, checkFileType, handleZipFileUpload, handleXmlUpload, handleYamlUpload)
+  const fileUploadRateLimit = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 100,
+    validate: false,
+    keyGenerator: (req: any) => `user:${req.user.data.id}`
+  })
+  const requireCompletedLogin = (req: any, res: Response, next: NextFunction) => {
+    if (req.user?.data?.id === undefined) {
+      res.status(401).send('Unauthorized')
+      return
+    }
+    next()
+  }
+  app.post('/file-upload', security.isAuthorized(), requireCompletedLogin, fileUploadRateLimit, uploadToMemory.single('file'), ensureFileIsPassed, metrics.observeFileUploadMetricsMiddleware(), checkUploadSize, checkFileType, handleZipFileUpload, handleXmlUpload, handleYamlUpload)
   app.post('/profile/image/file', uploadToMemory.single('file'), ensureFileIsPassed, metrics.observeFileUploadMetricsMiddleware(), utils.asyncHandler(profileImageFileUpload()))
   app.post('/profile/image/url', uploadToMemory.single('file'), utils.asyncHandler(profileImageUrlUpload()))
   app.post('/rest/memories', uploadToDisk.single('image'), ensureFileIsPassed, security.appendUserId(), metrics.observeFileUploadMetricsMiddleware(), utils.asyncHandler(addMemory()))
