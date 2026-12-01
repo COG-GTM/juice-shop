@@ -76,6 +76,22 @@ void describe('/rest/order-history', () => {
     assert.equal(res.status, 200)
     assert.deepEqual(res.body.data, [])
   })
+
+  void it('GET order history includes an order the customer just placed', async () => {
+    const { token } = await login(app, {
+      email: 'admin@' + config.get<string>('application.domain'),
+      password: 'admin123'
+    })
+    const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+
+    const checkout = await request(app).post('/rest/basket/1/checkout').set(authHeader)
+    assert.equal(checkout.status, 200)
+
+    const res = await request(app).get('/rest/order-history').set(authHeader)
+
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.some((order: { orderId: string }) => order.orderId === checkout.body.orderConfirmation))
+  })
 })
 
 void describe('/rest/order-history/orders', () => {
