@@ -59,12 +59,12 @@ export function servePublicFiles () {
 
     challengeUtils.solveIf(challenges.directoryListingChallenge, () => { return file.toLowerCase() === 'acquisitions.md' })
 
-    res.sendFile(filePath, { dotfiles: 'deny' })
+    res.sendFile(filePath)
   }
 
   // Express has already URL-decoded the parameter once, so a remaining '%' indicates double encoding such as %2500
   function isAllowlistedFileName (file: string) {
-    if (!file || file.includes('\0') || file.includes('%') || file.includes('\\') || path.basename(file) !== file) {
+    if (!file || file.startsWith('.') || file.includes('\0') || file.includes('%') || file.includes('\\') || path.basename(file) !== file) {
       return false
     }
     return allowlistedFileTypes.some(type => utils.endsWith(file, type)) || allowlistedFileNames.includes(file)

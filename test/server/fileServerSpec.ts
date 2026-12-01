@@ -111,6 +111,15 @@ describe('fileServer', () => {
     expect(res.status).to.have.been.calledWith(403)
   })
 
+  it('should raise error for dotfile names', async () => {
+    req.params.file = '.hidden.md'
+
+    await servePublicFiles()(req, res, next)
+
+    expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
+    expect(res.status).to.have.been.calledWith(403)
+  })
+
   it('should raise error for disallowed file type', async () => {
     req.params.file = 'nice.try'
 
