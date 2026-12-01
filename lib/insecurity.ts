@@ -57,7 +57,8 @@ export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: 
 export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
 export const decode = (token: string) => { return jws.decode(token)?.payload }
 
-export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
+// sanitize-html 2.x escapes bare ampersands, which 1.4.2 left as-is (e.g. `a&b@example.com`)
+export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html, { textFilter: (text: string) => text.replace(/&amp;/g, '&') })
 export const sanitizeLegacy = (input = '') => input.replace(/<(?:\w+)\W+?[\w]/gi, '')
 export const sanitizeFilename = (filename: string) => sanitizeFilenameLib(filename)
 export const sanitizeSecure = (html: string): string => {

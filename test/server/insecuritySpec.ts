@@ -161,6 +161,11 @@ describe('insecurity', () => {
   })
 
   describe('sanitizeSecure', () => {
+    it('leaves bare ampersands unescaped', () => {
+      expect(security.sanitizeSecure('a&b@example.com')).to.equal('a&b@example.com')
+      expect(security.sanitizeSecure('Fish & chips')).to.equal('Fish & chips')
+    })
+
     it('handles empty inputs by returning their string representation', () => {
       expect(security.sanitizeSecure('')).to.equal('')
     })
