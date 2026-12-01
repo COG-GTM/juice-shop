@@ -221,6 +221,7 @@ void describe('/api/BasketItems/:id', () => {
         .set('Cookie', 'token=' + otherUserAuthHeader.Authorization.replace('Bearer ', ''))
       assert.equal(res.status, 200)
       assert.equal(res.body.data.BasketId, 2)
+      assert.ok(String(res.headers['set-cookie']).includes('token=' + token))
     } finally {
       if (user) security.authenticatedUsers.put(token, user)
     }
