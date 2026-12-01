@@ -90,6 +90,10 @@ describe('profileImageFetch', () => {
       }
       server = http.createServer((req, res) => {
         hits.push(req.url ?? '')
+        if (req.url === '/slow.png') {
+          setTimeout(() => { res.writeHead(200, { 'content-type': 'image/png' }); res.end(png) }, 150)
+          return
+        }
         const [status, headers, body] = routes[req.url ?? ''] ?? [404, {}, '']
         res.writeHead(status, headers)
         res.end(body)
@@ -137,6 +141,17 @@ describe('profileImageFetch', () => {
         lookupStub.restore()
       }
       expect(Date.now() - startedAt).to.be.below(1000)
+    })
+
+    it('gives the download only the time left after DNS resolution', async () => {
+      const lookupStub = sinon.stub(dns, 'lookup').callsFake(((_hostname: string, _options: unknown, callback: (...args: any[]) => void) => {
+        setTimeout(() => { callback(null, [{ address: '127.0.0.1', family: 4 }]) }, 150)
+      }) as any)
+      try {
+        await expectRejected(fetchProfileImage(baseUrl.replace('127.0.0.1', 'slow-dns.example') + '/slow.png', { ...allowLocalHttp, timeoutMs: 250 }), /timed out/)
+      } finally {
+        lookupStub.restore()
+      }
     })
 
     it('returns a verified image from an allowed host', async () => {
