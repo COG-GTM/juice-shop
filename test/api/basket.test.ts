@@ -251,6 +251,7 @@ void describe('/rest/basket/:id/checkout', () => {
       assert.equal(walletAfter?.balance, walletBefore?.balance)
       assert.deepEqual(stockAfter, stockBefore)
       assert.ok(await BasketItemModel.count({ where: { BasketId: ownBasketId } }) > 0)
+      assert.equal((await BasketModel.findByPk(ownBasketId))?.coupon, null)
       await new Promise(resolve => setTimeout(resolve, 200))
       assert.deepEqual(await listReceipts(), receiptsBefore)
     } finally {
