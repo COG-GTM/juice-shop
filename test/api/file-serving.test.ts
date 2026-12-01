@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
@@ -11,6 +13,7 @@ import config from 'config'
 import { createTestApp } from './helpers/setup'
 import type { Product as ProductConfig } from '../../lib/config.types'
 import * as utils from '../../lib/utils'
+import { login } from './helpers/auth'
 
 let app: Express
 
@@ -201,10 +204,42 @@ void describe('Hidden URL', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('GET folder containing access log files for "Access Log" challenge', async () => {
+  void it('GET access log directory listing is not served', async () => {
+    const res = await request(app)
+      .get('/support/logs')
+    assert.ok(!res.text.includes('access.log'))
+  })
+
+  void it('GET access log file is not served', async () => {
     const res = await request(app)
       .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.text.includes('HTTP/1.1'))
+  })
+
+  void it('GET access log file is not served even to admins', async () => {
+    const { token } = await login(app, { email: 'admin@' + config.get<string>('application.domain'), password: 'admin123' })
+    const res = await request(app)
+      .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
+      .set({ Authorization: 'Bearer ' + token })
+    assert.ok(!res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.text.includes('HTTP/1.1'))
+  })
+
+  void it('access log does not record query strings of requests or referrers', async () => {
+    const pathMarker = 'pathmarker' + Date.now()
+    const queryMarker = 'querymarker' + Date.now()
+    await request(app)
+      .get('/rest/' + pathMarker + '?secret=' + queryMarker)
+      .set({ Referer: 'http://localhost:3000/' + pathMarker + '?secret=' + queryMarker })
+    const logFile = path.resolve('logs/access.log.' + utils.toISO8601(new Date()))
+    let log = ''
+    for (let i = 0; i < 50 && !log.includes(pathMarker); i++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : ''
+    }
+    assert.ok(log.includes('"GET /rest/' + pathMarker + ' HTTP/1.1"'))
+    assert.ok(log.includes('"http://localhost:3000/' + pathMarker + '"'))
+    assert.ok(!log.includes(queryMarker))
   })
 })
