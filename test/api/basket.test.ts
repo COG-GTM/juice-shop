@@ -29,7 +29,8 @@ const forgedCoupon = security.generateCoupon(99)
 const overDiscountCoupon = security.generateCoupon(150000)
 
 async function listReceipts () {
-  return (await fs.readdir('ftp')).filter(file => file.startsWith('order_')).sort()
+  const prefix = `order_${security.hash('jim@juice-sh.op').slice(0, 4)}-`
+  return (await fs.readdir('ftp')).filter(file => file.startsWith(prefix)).sort()
 }
 
 before(
