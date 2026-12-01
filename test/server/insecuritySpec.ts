@@ -239,6 +239,38 @@ describe('insecurity', () => {
     })
   })
 
+  describe('role checks', () => {
+    const forgeRole = (alg: string, data: Record<string, unknown>) => {
+      const header = Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ data })).toString('base64url')
+      const input = `${header}.${payload}`
+      const signature = alg === 'HS256' ? crypto.createHmac('sha256', security.publicKey).update(input).digest('base64url') : ''
+      return `${input}.${signature}`
+    }
+    const request = (token: string) => ({ headers: { authorization: 'Bearer ' + token } }) as unknown as Request
+    const accountingStatus = (token: string) => {
+      let status = 200
+      const res: any = { status: (code: number) => { status = code; return res }, json: () => res }
+      security.isAccounting()(request(token), res, () => {})
+      return status
+    }
+    const deluxe = (email: string) => ({ email, role: security.roles.deluxe, deluxeToken: security.deluxeToken(email) })
+
+    it('accept RS256 tokens issued by authorize()', () => {
+      expect(accountingStatus(security.authorize({ data: { email: 'accountant@juice-sh.op', role: security.roles.accounting } }))).to.equal(200)
+      expect(security.isDeluxe(request(security.authorize({ data: deluxe('bender@juice-sh.op') })))).to.equal(true)
+      expect(security.isCustomer(request(security.authorize({ data: { email: 'jim@juice-sh.op', role: security.roles.customer } })))).to.equal(true)
+    })
+
+    for (const alg of ['none', 'HS256']) {
+      it(`reject ${alg} tokens claiming a role`, () => {
+        expect(accountingStatus(forgeRole(alg, { email: 'accountant@juice-sh.op', role: security.roles.accounting }))).to.equal(403)
+        expect(security.isDeluxe(request(forgeRole(alg, deluxe('bender@juice-sh.op'))))).to.equal(false)
+        expect(security.isCustomer(request(forgeRole(alg, { email: 'jim@juice-sh.op', role: security.roles.customer })))).to.equal(false)
+      })
+    }
+  })
+
   describe('denyAll', () => {
     it('rejects requests carrying a valid RS256 token', () => {
       let error: any
