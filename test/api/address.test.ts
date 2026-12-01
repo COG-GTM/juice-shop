@@ -194,6 +194,18 @@ void describe('/api/Addresss/:id', () => {
     assert.deepEqual(check.body.data, before.body.data)
   })
 
+  void it('PUT update address of another user with invalid fields returns 404', async () => {
+    const { token } = await login(app, {
+      email: 'bender@juice-sh.op',
+      password: 'OhG0dPlease1nsertLiquor!'
+    })
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ zipCode: 'NX 10111111' })
+    assert.equal(res.status, 404)
+  })
+
   void it('PUT update address with malformed id returns 404 without database details', async () => {
     const res = await request(app)
       .put('/api/Addresss/' + encodeURIComponent("1' OR '1'='1"))

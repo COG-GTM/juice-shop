@@ -37,6 +37,10 @@ export function updateAddressById () {
       }
     }
     try {
+      if (await AddressModel.count({ where }) === 0) {
+        res.status(404).json({ message: 'Not Found', errors: [] })
+        return
+      }
       if (Object.keys(fields).length > 0) {
         await AddressModel.update(fields, { where })
       }
