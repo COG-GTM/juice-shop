@@ -15,7 +15,7 @@ type AuthenticatedUser = ReturnType<typeof security.authenticatedUsers.from>
 
 export function addBasketItem () {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const user = security.authenticatedUsers.from(req)
+    const user = security.verifiedAuthenticatedUser(req)
     const basketId = await ownBasketId(user)
     const requestedBasketId = req.body.BasketId
     const hasRequestedBasketId = requestedBasketId !== undefined && requestedBasketId !== null && requestedBasketId !== '' && requestedBasketId !== 'undefined'
@@ -93,7 +93,7 @@ export function deferOffsetUntilOwnBasketItemsFiltered () {
 
 export function onlyOwnBasketItemsInList () {
   return async (req: Request, res: Response, context: BasketItemListContext) => {
-    const userId = security.authenticatedUsers.from(req)?.data?.id
+    const userId = security.verifiedAuthenticatedUser(req)?.data?.id
     if (userId == null) {
       context.instance = []
       return context.continue
@@ -110,7 +110,7 @@ export function onlyOwnBasketItemsInList () {
 export function checkBasketItemOwnership () {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = security.authenticatedUsers.from(req)
+      const user = security.verifiedAuthenticatedUser(req)
       if (user?.data?.id == null) {
         res.status(401).json({ error: 'Unauthorized' })
         return
@@ -129,7 +129,7 @@ export function checkBasketItemOwnership () {
 export function quantityCheckBeforeBasketItemUpdate () {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = security.authenticatedUsers.from(req)
+      const user = security.verifiedAuthenticatedUser(req)
       if (user?.data?.id == null) {
         res.status(401).json({ error: 'Unauthorized' })
         return

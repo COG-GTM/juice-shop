@@ -228,8 +228,11 @@ const unexpiredSessionFor = (token?: string) => {
   const rawToken = utils.unquote(token)
   const payload = decode(rawToken) as ResponseWithUser | undefined
   if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) return undefined
-  return authenticatedUsers.get(token) ?? (hasValidRs256Signature(rawToken) ? payload : undefined)
+  if (!hasValidRs256Signature(rawToken)) return undefined
+  return authenticatedUsers.get(token) ?? payload
 }
+
+export const verifiedAuthenticatedUser = (req: Request) => verifiedAdminOrUserClaims(req) ? authenticatedUsers.from(req) : undefined
 
 export const bindUserId = () => {
   return (req: Request, res: Response, next: NextFunction) => {

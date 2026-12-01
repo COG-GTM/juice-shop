@@ -181,6 +181,23 @@ describe('insecurity', () => {
     })
   })
 
+  describe('verifiedAuthenticatedUser', () => {
+    it('returns the cached session for an RS256-signed token', () => {
+      const token = security.authorize({ data: { id: 4 } })
+      security.authenticatedUsers.put(token, { data: { id: 4 } as unknown as UserModel })
+
+      expect(security.verifiedAuthenticatedUser({ headers: { authorization: 'Bearer ' + token } } as unknown as Request)?.data.id).to.equal(4)
+    })
+
+    it('ignores a cached session whose token has a forged signature', () => {
+      const [header, payload] = security.authorize({ data: { id: 4 } }).split('.')
+      const token = `${header}.${payload}.c2ln`
+      security.authenticatedUsers.put(token, { data: { id: 4 } as unknown as UserModel })
+
+      expect(security.verifiedAuthenticatedUser({ headers: { authorization: 'Bearer ' + token } } as unknown as Request)).to.equal(undefined)
+    })
+  })
+
   describe('bindUserId', () => {
     const bind = (req: any) => {
       let nextCalled = false
@@ -193,7 +210,7 @@ describe('insecurity', () => {
       .join('.') + '.c2ln'
 
     it('replaces a client-supplied UserId with the id of the authenticated user', () => {
-      const token = tokenExpiringIn(3600)
+      const token = security.authorize({ data: { id: 2 } })
       security.authenticatedUsers.put(token, { data: { id: 2 } as unknown as UserModel })
 
       expect(bind({ headers: { authorization: 'Bearer ' + token }, body: { UserId: 1, comment: 'x' } })).to.deep.equal({ UserId: 2, comment: 'x' })
@@ -206,10 +223,11 @@ describe('insecurity', () => {
       expect(bind({ headers: {}, cookies: { token }, body: { UserId: 3 } }).UserId).to.equal(null)
     })
 
-    it('accepts a token without expiry claim', () => {
-      security.authenticatedUsers.put('22222', { data: { id: 2 } as unknown as UserModel })
+    it('ignores a cached session whose token is not RS256-signed', () => {
+      const token = tokenExpiringIn(3600)
+      security.authenticatedUsers.put(token, { data: { id: 2 } as unknown as UserModel })
 
-      expect(bind({ headers: { authorization: 'Bearer 22222' }, body: { UserId: 1 } }).UserId).to.equal(2)
+      expect(bind({ headers: { authorization: 'Bearer ' + token }, body: { UserId: 2 } }).UserId).to.equal(null)
     })
 
     it('sets UserId to null for an expired token', () => {
