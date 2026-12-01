@@ -180,6 +180,19 @@ void describe('WebSocket challenge verification', () => {
     await assertUnsolvedAfter({ token: security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' }, exp: Math.floor(Date.now() / 1000) - 60 }) })
   })
 
+  void it('socket whose token expires while connected can no longer solve challenges', async () => {
+    const exp = Math.floor(Date.now() / 1000) + 2
+    const { socket } = await connect({ token: security.authorize({ data: { id: 1, email: 'admin@juice-sh.op' }, exp }) })
+    await settle(exp * 1000 - Date.now() + 200)
+    socket.emit('verifyLocalXssChallenge', xssPayload)
+    socket.emit('verifyCloseNotificationsChallenge', [1, 2])
+    await settle()
+    socket.disconnect()
+
+    assert.equal(challenges.localXssChallenge.solved, false)
+    assert.equal(challenges.closeNotificationsChallenge.solved, false)
+  })
+
   void it('socket with a malformed token is treated as anonymous without crashing the server', async () => {
     const b64 = (value: string) => Buffer.from(value).toString('base64url')
     for (const token of [`${b64('{"alg":"RS256","typ":"JWT"}')}.${b64('{bad')}.x`, `${b64('{"alg":"RS256"}')}.e30.x`, 'a.b.c']) {
