@@ -8,7 +8,6 @@ import packageJson from '../package.json'
 import fs from 'node:fs'
 import logger from './logger'
 import config from 'config'
-import download from 'download'
 import crypto from 'node:crypto'
 import clarinet from 'clarinet'
 import type { Challenge } from 'data/types'
@@ -116,10 +115,20 @@ export const extractFilename = (url: string) => {
 
 export const downloadToFile = async (url: string, dest: string) => {
   try {
-    const data = await download(url)
-    fs.writeFileSync(dest, data)
+    const { protocol } = new URL(url)
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      throw new Error('Unsupported protocol ' + protocol)
+    }
+    const response = await fetch(url)
+    if (!response.ok) {
+      await response.body?.cancel()
+      throw new Error('Response code ' + response.status)
+    }
+    fs.writeFileSync(dest, Buffer.from(await response.arrayBuffer()))
   } catch (err) {
-    logger.warn('Failed to download ' + url + ' (' + getErrorMessage(err) + ')')
+    const { cause } = err as { cause?: unknown }
+    const detail = cause !== undefined ? ': ' + getErrorMessage(cause) : ''
+    logger.warn('Failed to download ' + url + ' (' + getErrorMessage(err) + detail + ')')
   }
 }
 
