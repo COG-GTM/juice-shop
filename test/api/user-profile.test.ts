@@ -68,9 +68,9 @@ void describe('/profile', () => {
         .set('Cookie', cookie)
 
       assert.equal(res.status, 200)
-      assert.ok(!res.text.includes('49'))
       assert.ok(!res.text.includes('uid='))
-      assert.ok(res.text.includes('#{7*7}') || res.text.includes('#{global.process'))
+      const displayName = /text-align: center;">([^<]*)<\/p>/.exec(res.text)?.[1]
+      assert.equal(displayName, username.replace(/&/g, '&amp;'))
     }
   })
 })
