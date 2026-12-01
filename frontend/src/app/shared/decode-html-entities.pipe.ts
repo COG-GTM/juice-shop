@@ -5,8 +5,9 @@
 
 import { Pipe, type PipeTransform } from '@angular/core'
 
-// Server-side sanitization stores entities like `&amp;` and `&lt;`; decode them for text interpolation.
-// A detached <textarea> parses its content as RCDATA, so markup stays literal text and nothing executes.
+const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }
+
+// Reverses only the escaping sanitize-html applies, so stored text renders as typed (e.g. `&not` stays literal)
 @Pipe({
   name: 'decodeHtmlEntities',
   pure: true,
@@ -14,11 +15,6 @@ import { Pipe, type PipeTransform } from '@angular/core'
 })
 export class DecodeHtmlEntitiesPipe implements PipeTransform {
   transform (value: string | null | undefined): string {
-    if (!value) {
-      return ''
-    }
-    const textarea = document.createElement('textarea')
-    textarea.innerHTML = value
-    return textarea.value
+    return value ? value.replace(/&(amp|lt|gt|quot|#39);/g, (_, entity: string) => entities[entity]) : ''
   }
 }

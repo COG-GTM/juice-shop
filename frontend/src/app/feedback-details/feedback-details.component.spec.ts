@@ -59,4 +59,11 @@ describe('FeedbackDetailsComponent', () => {
         expect(fixture.nativeElement.querySelector('cite img')).toBeNull()
         expect(fixture.nativeElement.querySelector('cite').textContent).toBe('Fish & chips <img src="x" onerror="alert(1)">')
     })
+
+    it('should leave ampersand sequences that sanitize-html does not produce untouched', () => {
+        component.feedback = 'r&notary@example.com &amp;lt;'
+        fixture.detectChanges()
+
+        expect(fixture.nativeElement.querySelector('cite').textContent).toBe('r&notary@example.com &lt;')
+    })
 })
