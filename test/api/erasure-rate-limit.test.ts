@@ -28,7 +28,7 @@ void describe('/dataerasure rate limit', () => {
     }
   })
 
-  void it('POST is blocked after ten failed attempts for the same user', async () => {
+  void it('POST is blocked after ten failed attempts for the same user, even in a new session', async () => {
     const { token } = await login(app, { email: 'bjoern@owasp.org', password: 'kitten lesser pooch karate buffoon indoors' })
 
     for (let i = 0; i < 10; i++) {
@@ -39,9 +39,10 @@ void describe('/dataerasure rate limit', () => {
       assert.equal(res.status, 401)
     }
 
+    const { token: newSessionToken } = await login(app, { email: 'bjoern@owasp.org', password: 'kitten lesser pooch karate buffoon indoors' })
     const res = await request(app)
       .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
+      .set({ Cookie: 'token=' + newSessionToken })
       .send({ email: 'bjoern@owasp.org', securityAnswer: 'Zaya' })
     assert.equal(res.status, 429)
   })
