@@ -200,6 +200,21 @@ describe('insecurity', () => {
       expect(security.authenticatedUsers.tokenOf({ id: 6 } as unknown as UserModel)).to.equal(older)
     })
 
+    it('returns another active session of the user when the indexed session has expired', () => {
+      const older = security.authorize({ data: { id: 7 } })
+      const clock = sinon.useFakeTimers({ now: Date.now() + 3 * 60 * 60 * 1000, toFake: ['Date'] })
+      try {
+        const newer = security.authorize({ data: { id: 7 } })
+        security.authenticatedUsers.put(newer, { data: { id: 7 } as unknown as UserModel })
+        security.authenticatedUsers.put(older, { data: { id: 7 } as unknown as UserModel })
+        clock.tick(3 * 60 * 60 * 1000 + 1000)
+
+        expect(security.authenticatedUsers.tokenOf({ id: 7 } as unknown as UserModel)).to.equal(newer)
+      } finally {
+        clock.restore()
+      }
+    })
+
     it('prunes many expired sessions at once and keeps the remaining session of each user', () => {
       const expiring = Array.from({ length: 50 }, (_, i) => security.authorize({ data: { id: 100 + i } }))
       const clock = sinon.useFakeTimers({ now: Date.now() + 3 * 60 * 60 * 1000, toFake: ['Date'] })

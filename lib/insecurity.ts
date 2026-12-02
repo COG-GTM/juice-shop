@@ -158,8 +158,16 @@ export const authenticatedUsers: IAuthenticatedUsers = {
     return user
   },
   tokenOf: function (user: UserModel) {
-    const token = user ? this.idMap.get(String(user.id)) : undefined
-    return token !== undefined && this.get(token) !== undefined ? token : undefined
+    if (!user) {
+      return undefined
+    }
+    const userId = String(user.id)
+    const token = this.idMap.get(userId)
+    if (token === undefined || this.get(token) !== undefined) {
+      return token
+    }
+    const repairedToken = this.idMap.get(userId)
+    return repairedToken !== undefined && this.get(repairedToken) !== undefined ? repairedToken : undefined
   },
   from: function (req: Request) {
     const token = utils.jwtFrom(req)
