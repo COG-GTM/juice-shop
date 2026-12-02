@@ -41,6 +41,11 @@ void describe('/rest/user/login', () => {
     assert.equal(typeof res.body.authentication.token, 'string')
     assert.equal(typeof res.body.authentication.umail, 'string')
     assert.equal(typeof res.body.authentication.bid, 'number')
+
+    const payload = JSON.parse(Buffer.from(res.body.authentication.token.split('.')[1], 'base64url').toString())
+    assert.equal(payload.data.email, 'kalli@kasper.le')
+    assert.equal(payload.data.password, undefined)
+    assert.equal(payload.data.totpSecret, undefined)
   })
 
   void it('POST login non-existing user', async () => {
