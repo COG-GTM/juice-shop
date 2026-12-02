@@ -16,8 +16,9 @@ import { ContactComponent } from './contact.component'
 import { MatInputModule } from '@angular/material/input'
 import { ReactiveFormsModule } from '@angular/forms'
 import { FeedbackService } from '../Services/feedback.service'
+import { FormSubmitService } from '../Services/form-submit.service'
 import { MatSliderModule } from '@angular/material/slider'
-import { of, throwError } from 'rxjs'
+import { NEVER, of, throwError } from 'rxjs'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 
 describe('ContactComponent', () => {
@@ -137,6 +138,15 @@ describe('ContactComponent', () => {
         expect(component.captchaId).toBe(2)
     })
 
+    it('should attach the enter key handler only once', () => {
+        const formSubmitService = TestBed.inject(FormSubmitService)
+        const attach = vi.spyOn(formSubmitService, 'attachEnterKeyHandler').mockImplementation(() => {})
+        const freshFixture = TestBed.createComponent(ContactComponent)
+        freshFixture.detectChanges()
+        freshFixture.componentInstance.ngOnInit()
+        expect(attach).toHaveBeenCalledTimes(1)
+    })
+
     it('should hold the user id of the currently logged in user', () => {
         userService.whoAmI.mockReturnValue(of({ id: 42 }))
         component.ngOnInit()
@@ -212,6 +222,31 @@ describe('ContactComponent', () => {
         component.save()
         expect(snackBar.open).toHaveBeenCalled()
         expect(component.resetCaptcha).toHaveBeenCalled()
+    })
+
+    it('should fetch a new captcha if saving feedback fails', () => {
+        feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
+        captchaService.getCaptcha.mockReturnValue(of({ captcha: 'new', captchaId: 3 }))
+        component.save()
+        expect(component.captcha).toBe('new')
+        expect(component.captchaId).toBe(3)
+    })
+
+    it('should not send feedback again while a save is in progress', () => {
+        feedbackService.save.mockReturnValue(NEVER)
+        component.save()
+        component.save()
+        expect(feedbackService.save).toHaveBeenCalledTimes(1)
+    })
+
+    it('should hide the consumed captcha while a new one loads', () => {
+        feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
+        captchaService.getCaptcha.mockReturnValue(NEVER)
+        component.captcha = 'old'
+        component.captchaId = 1
+        component.save()
+        expect(component.captcha).toBeUndefined()
+        expect(component.captchaId).toBeUndefined()
     })
 
     it('should clear the feedback object if saving feedback fails', () => {

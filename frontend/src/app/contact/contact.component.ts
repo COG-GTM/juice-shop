@@ -48,6 +48,8 @@ export class ContactComponent implements OnInit {
   public captchaId: any
   public confirmation: any
   public error: any
+  private enterKeyHandlerAttached = false
+  private saving = false
 
   ngOnInit (): void {
     this.userService.whoAmI(['id', 'email']).subscribe({
@@ -65,7 +67,10 @@ export class ContactComponent implements OnInit {
     })
     this.getNewCaptcha()
 
-    this.formSubmitService.attachEnterKeyHandler('feedback-form', 'submitButton', () => { this.save() })
+    if (!this.enterKeyHandlerAttached) {
+      this.formSubmitService.attachEnterKeyHandler('feedback-form', 'submitButton', () => { this.save() })
+      this.enterKeyHandlerAttached = true
+    }
   }
 
   getNewCaptcha () {
@@ -79,6 +84,10 @@ export class ContactComponent implements OnInit {
   }
 
   save () {
+    if (this.saving) {
+      return
+    }
+    this.saving = true
     this.feedback.captchaId = this.captchaId
     this.feedback.captcha = this.captchaControl.value
 
@@ -87,6 +96,7 @@ export class ContactComponent implements OnInit {
     this.feedback.UserId = this.userIdControl.value
     this.feedbackService.save(this.feedback).subscribe({
       next: (savedFeedback) => {
+        this.saving = false
         if (savedFeedback.rating === 5) {
           this.translate.get('FEEDBACK_FIVE_STAR_THANK_YOU').subscribe({
             next: (feedbackThankYou) => {
@@ -111,6 +121,7 @@ export class ContactComponent implements OnInit {
         this.resetForm()
       },
       error: (err) => {
+        this.saving = false
         console.log(err)
         this.snackBarHelperService.open(err.error, 'errorBar')
         this.feedback = {}
@@ -136,6 +147,9 @@ export class ContactComponent implements OnInit {
     this.captchaControl.markAsUntouched()
     this.captchaControl.markAsPristine()
     this.captchaControl.setValue('')
+    this.captcha = undefined
+    this.captchaId = undefined
+    this.getNewCaptcha()
   }
 
   formatRating (value: number) {

@@ -12,6 +12,8 @@ import { login } from './helpers/auth'
 import { challenges } from '../../data/datacache'
 import * as security from '../../lib/insecurity'
 import * as utils from '../../lib/utils'
+import { CaptchaModel } from '../../models/captcha'
+import { CAPTCHA_TTL_MS } from '../../routes/captcha'
 
 let app: Express
 const authHeader = { Authorization: 'Bearer ' + security.authorize(), 'content-type': 'application/json' }
@@ -300,5 +302,110 @@ void describe('/api/Feedbacks/:id', () => {
       .delete('/api/Feedbacks/' + createRes.body.data.id)
       .set(authHeader)
     assert.equal(res.status, 200)
+  })
+})
+
+void describe('/api/Feedbacks CAPTCHA', () => {
+  void it('POST feedback with an already used CAPTCHA is rejected', async () => {
+    const captchaRes = await request(app)
+      .get('/rest/captcha')
+    assert.equal(captchaRes.status, 200)
+
+    const feedback = {
+      comment: 'Replay me',
+      rating: 5,
+      captchaId: captchaRes.body.captchaId,
+      captcha: captchaRes.body.answer
+    }
+    const firstRes = await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send(feedback)
+    assert.equal(firstRes.status, 201)
+
+    const replayRes = await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send(feedback)
+    assert.equal(replayRes.status, 401)
+  })
+
+  void it('POST feedback with the same CAPTCHA concurrently is accepted only once', async () => {
+    const captchaRes = await request(app)
+      .get('/rest/captcha')
+    assert.equal(captchaRes.status, 200)
+
+    const feedback = {
+      comment: 'Race me',
+      rating: 5,
+      captchaId: captchaRes.body.captchaId,
+      captcha: captchaRes.body.answer
+    }
+    const responses = await Promise.all(Array.from({ length: 5 }, async () => await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send(feedback)))
+    assert.equal(responses.filter(res => res.status === 201).length, 1)
+    assert.equal(responses.filter(res => res.status === 401).length, 4)
+  })
+
+  void it('POST feedback with a CAPTCHA consumed by a wrong answer is rejected', async () => {
+    const captchaRes = await request(app)
+      .get('/rest/captcha')
+    assert.equal(captchaRes.status, 200)
+
+    const wrongRes = await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send({ comment: 'Guess', rating: 5, captchaId: captchaRes.body.captchaId, captcha: 'wrong' })
+    assert.equal(wrongRes.status, 401)
+
+    const res = await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send({ comment: 'Guess', rating: 5, captchaId: captchaRes.body.captchaId, captcha: captchaRes.body.answer })
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST feedback with a list of CAPTCHA ids does not consume any of them', async () => {
+    const first = await request(app)
+      .get('/rest/captcha')
+    const second = await request(app)
+      .get('/rest/captcha')
+    assert.equal(first.status, 200)
+    assert.equal(second.status, 200)
+
+    for (const captchaId of [[first.body.captchaId], [first.body.captchaId, second.body.captchaId]]) {
+      const bulkRes = await request(app)
+        .post('/api/Feedbacks')
+        .set(jsonHeader)
+        .send({ comment: 'Bulk', rating: 5, captchaId, captcha: 'wrong' })
+      assert.equal(bulkRes.status, 401)
+    }
+
+    for (const captchaRes of [first, second]) {
+      const res = await request(app)
+        .post('/api/Feedbacks')
+        .set(jsonHeader)
+        .send({ comment: 'Bulk', rating: 5, captchaId: captchaRes.body.captchaId, captcha: captchaRes.body.answer })
+      assert.equal(res.status, 201)
+    }
+  })
+
+  void it('POST feedback with an expired CAPTCHA is rejected', async () => {
+    const captchaRes = await request(app)
+      .get('/rest/captcha')
+    assert.equal(captchaRes.status, 200)
+
+    await CaptchaModel.update(
+      { createdAt: new Date(Date.now() - CAPTCHA_TTL_MS - 1000) },
+      { where: { captchaId: captchaRes.body.captchaId }, silent: true }
+    )
+
+    const res = await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send({ comment: 'Too late', rating: 5, captchaId: captchaRes.body.captchaId, captcha: captchaRes.body.answer })
+    assert.equal(res.status, 401)
   })
 })
