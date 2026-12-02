@@ -214,6 +214,14 @@ describe('ContactComponent', () => {
         expect(component.resetCaptcha).toHaveBeenCalled()
     })
 
+    it('should fetch a new captcha if saving feedback fails', () => {
+        feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
+        captchaService.getCaptcha.mockReturnValue(of({ captcha: 'new', captchaId: 3 }))
+        component.save()
+        expect(component.captcha).toBe('new')
+        expect(component.captchaId).toBe(3)
+    })
+
     it('should clear the feedback object if saving feedback fails', () => {
         feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
         component.save()
