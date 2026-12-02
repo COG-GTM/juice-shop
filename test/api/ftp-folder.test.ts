@@ -188,6 +188,13 @@ void describe('/ftp', () => {
     assert.ok(responseText(res).includes('"epilogue-js": "~0.7",'))
   })
 
+  void it('GET a quarantined file whose name contains a "\\" fails with a 403 error', async () => {
+    const res = await request(app)
+      .get('/ftp/quarantine/..%5c..%5cpackage.json')
+    assert.equal(res.status, 403)
+    assert.ok(res.text.includes('Error: File names cannot contain path traversal sequences!'))
+  })
+
   void it('GET file /ftp/quarantine/juicy_malware_linux_amd_64.url', async () => {
     const res = await request(app)
       .get('/ftp/quarantine/juicy_malware_linux_amd_64.url')
