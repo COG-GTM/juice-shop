@@ -113,6 +113,7 @@ import { serveQuarantineFiles } from './routes/quarantineServer'
 import { showProductReviews } from './routes/showProductReviews'
 import { nftMintListener, walletNFTVerify } from './routes/nftMint'
 import { createProductReviews } from './routes/createProductReviews'
+import { unlockHint } from './routes/hints'
 import { getWalletBalance, addWalletBalance } from './routes/wallet'
 import { retrieveAppConfiguration } from './routes/appConfiguration'
 import { updateProductReviews } from './routes/updateProductReviews'
@@ -474,6 +475,8 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   )
   /* Verifying DB related challenges can be postponed until the next request for challenges is coming via finale */
   app.use(verify.databaseRelatedChallenges())
+  /* Hints: PUT may only unlock a hint, all other attributes are ignored */
+  app.put('/api/Hints/:id', unlockHint())
 
   // vuln-code-snippet start registerAdminChallenge
   /* Generated API endpoints */
