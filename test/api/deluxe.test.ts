@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { WalletModel } from '../../models/wallet'
 
 let app: Express
 
@@ -138,6 +139,29 @@ void describe('/rest/deluxe-membership', () => {
 
     assert.equal(res.status, 400)
     assert.equal(res.body.error, 'Insuffienct funds in Wallet')
+  })
+
+  void it('POST concurrent wallet upgrades only debit a wallet covering one membership once', async () => {
+    const email = 'deluxe.race@juice-sh.op'
+    const password = 'deluxeRace123'
+    const userRes = await request(app)
+      .post('/api/Users')
+      .set({ 'content-type': 'application/json' })
+      .send({ email, password })
+      .expect(201)
+    await WalletModel.update({ balance: 49 }, { where: { UserId: userRes.body.data.id } })
+
+    const { token } = await login(app, { email, password })
+    const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+
+    const responses = await Promise.all([1, 2, 3].map(async () => await request(app)
+      .post('/rest/deluxe-membership')
+      .set(authHeader)
+      .send({ paymentMode: 'wallet' })))
+
+    assert.equal(responses.filter(res => res.status === 200).length, 1)
+    const wallet = await WalletModel.findOne({ where: { UserId: userRes.body.data.id } })
+    assert.equal(wallet?.balance, 0)
   })
 
   for (const paymentMode of ['free', null, undefined]) {
