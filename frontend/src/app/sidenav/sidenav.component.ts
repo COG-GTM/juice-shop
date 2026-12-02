@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { finalize } from 'rxjs/operators'
 import { environment } from '../../environments/environment'
 import { ChallengeService } from '../Services/challenge.service'
 import { Component, EventEmitter, NgZone, type OnInit, Output, inject } from '@angular/core'
@@ -91,7 +92,11 @@ export class SidenavComponent implements OnInit {
   }
 
   logout () {
-    this.userService.saveLastLoginIp().subscribe({ next: () => { this.noop() }, error: (err) => { console.log(err) } })
+    const token = localStorage.getItem('token')
+    const cookieToken = this.cookieService.get('token')
+    this.userService.saveLastLoginIp().pipe(finalize(() => {
+      this.userService.logout(token, cookieToken).subscribe({ next: () => { this.noop() }, error: (err) => { console.log(err) } })
+    })).subscribe({ next: () => { this.noop() }, error: (err) => { console.log(err) } })
     localStorage.removeItem('token')
     this.cookieService.remove('token')
     sessionStorage.removeItem('bid')
