@@ -13,6 +13,8 @@ describe('metrics', () => {
     it('keeps known upload file types', () => {
       expect(fileTypeLabel('application/pdf')).to.equal('application/pdf')
       expect(fileTypeLabel('image/png')).to.equal('image/png')
+      expect(fileTypeLabel('image/jpg')).to.equal('image/jpg')
+      expect(fileTypeLabel('multipart/x-zip')).to.equal('multipart/x-zip')
     })
 
     it('normalizes case and strips parameters', () => {
