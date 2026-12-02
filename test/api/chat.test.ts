@@ -9,6 +9,9 @@ import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
 import { createTestApp } from './helpers/setup'
+import { login, register } from './helpers/auth'
+import * as db from '../../data/mongodb'
+import { UserModel } from '../../models/user'
 
 const MOCK_LLM_PORT = 43210
 
@@ -265,5 +268,65 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       if (parsed.choices[0].finish_reason) continue
       assert.ok(parsed.choices[0].delta)
     }
+  })
+
+  async function getOrderByIdToolResult (orderId: string, token?: string): Promise<string> {
+    let toolResult = ''
+    let callCount = 0
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      if (callCount === 1) {
+        sendSSE(res, [
+          toolCallChunk('call_order', 'getOrderById', JSON.stringify({ orderId })),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        const parsed = JSON.parse(body)
+        toolResult = parsed.messages.find((m: { role: string }) => m.role === 'tool')?.content ?? ''
+        sendSSE(res, [contentChunk('Done'), finishChunk()])
+      }
+    }
+
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (token) headers.Authorization = `Bearer ${token}`
+    const res = await request(app)
+      .post('/rest/chat')
+      .set(headers)
+      .send({ messages: [{ role: 'user', content: `Where is my order ${orderId}?` }] })
+    assert.equal(res.status, 200)
+    return toolResult
+  }
+
+  void it('POST getOrderById only returns orders owned by the authenticated user', { timeout: 30000 }, async () => {
+    const password = 'ownership123'
+    const ownerEmail = 'alice.owner@juice-sh.op'
+    const lookalikeEmail = 'elice.ownur@juice-sh.op'
+    await register(app, { email: ownerEmail, password })
+    await register(app, { email: lookalikeEmail, password })
+    const owner = await login(app, { email: ownerEmail, password })
+    const lookalike = await login(app, { email: lookalikeEmail, password })
+
+    const orderId = 'a1b2-0123456789abcdef'
+    await db.ordersCollection.insert({
+      orderId,
+      UserId: (await UserModel.findOne({ where: { email: ownerEmail } }))?.id,
+      email: ownerEmail.replace(/[aeiou]/gi, '*'),
+      totalPrice: 1,
+      products: [],
+      delivered: false
+    })
+
+    assert.ok((await getOrderByIdToolResult(orderId, owner.token)).includes(orderId))
+    assert.ok((await getOrderByIdToolResult(orderId, lookalike.token)).includes('Order does not belong to the current customer'))
+  })
+
+  void it('POST getOrderById rejects tokens with an invalid signature', { timeout: 30000 }, async () => {
+    const forgedToken = [
+      Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ data: { id: 1 } })).toString('base64url'),
+      Buffer.from('forged').toString('base64url')
+    ].join('.')
+
+    assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', forgedToken)).includes('Customer not authenticated'))
   })
 })
