@@ -26,8 +26,7 @@ function clientIp (req: Request) {
   if (headerIp && isIP(headerIp) !== 0 && typeof trustProxy === 'function' && trustProxy(remoteAddress, 0) === true) {
     return normalizeIp(headerIp)
   }
-  const ip = req.ip ?? ''
-  return normalizeIp(isIP(ip) !== 0 ? ip : remoteAddress)
+  return normalizeIp(remoteAddress)
 }
 
 export function saveLoginIp () {
