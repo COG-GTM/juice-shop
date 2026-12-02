@@ -29,8 +29,13 @@ export const getVideo = () => {
       }
       headers['Content-Location'] = '/assets/public/videos/owasp_promo.mp4'
     }
-    res.sendFile(videoFile, { headers }, (err) => {
-      if (err && !res.headersSent) next(err)
+    res.sendFile(videoFile, { headers }, (err?: Error & { code?: string, status?: number }) => {
+      if (err == null || res.headersSent || err.code === 'ECONNABORTED') return
+      if (err.status !== undefined) {
+        res.sendStatus(err.status)
+      } else {
+        next(err)
+      }
     })
   }
 }

@@ -78,4 +78,11 @@ void describe('/video', () => {
     assert.equal(res.status, 416)
   })
 
+  void it('GET promotion video with failed precondition returns 412 without error page', async () => {
+    const res = await request(app)
+      .get('/video')
+      .set('If-Match', '"does-not-match"')
+    assert.equal(res.status, 412)
+    assert.ok(!res.text.includes('videoHandler'))
+  })
 })
