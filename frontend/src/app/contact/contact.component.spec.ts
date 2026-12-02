@@ -232,6 +232,13 @@ describe('ContactComponent', () => {
         expect(component.captchaId).toBe(3)
     })
 
+    it('should not send feedback again while a save is in progress', () => {
+        feedbackService.save.mockReturnValue(NEVER)
+        component.save()
+        component.save()
+        expect(feedbackService.save).toHaveBeenCalledTimes(1)
+    })
+
     it('should hide the consumed captcha while a new one loads', () => {
         feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
         captchaService.getCaptcha.mockReturnValue(NEVER)

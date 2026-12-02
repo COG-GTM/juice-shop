@@ -49,6 +49,7 @@ export class ContactComponent implements OnInit {
   public confirmation: any
   public error: any
   private enterKeyHandlerAttached = false
+  private saving = false
 
   ngOnInit (): void {
     this.userService.whoAmI(['id', 'email']).subscribe({
@@ -83,6 +84,10 @@ export class ContactComponent implements OnInit {
   }
 
   save () {
+    if (this.saving) {
+      return
+    }
+    this.saving = true
     this.feedback.captchaId = this.captchaId
     this.feedback.captcha = this.captchaControl.value
 
@@ -91,6 +96,7 @@ export class ContactComponent implements OnInit {
     this.feedback.UserId = this.userIdControl.value
     this.feedbackService.save(this.feedback).subscribe({
       next: (savedFeedback) => {
+        this.saving = false
         if (savedFeedback.rating === 5) {
           this.translate.get('FEEDBACK_FIVE_STAR_THANK_YOU').subscribe({
             next: (feedbackThankYou) => {
@@ -115,6 +121,7 @@ export class ContactComponent implements OnInit {
         this.resetForm()
       },
       error: (err) => {
+        this.saving = false
         console.log(err)
         this.snackBarHelperService.open(err.error, 'errorBar')
         this.feedback = {}
