@@ -5,6 +5,7 @@
 
 import fs from 'node:fs/promises'
 import { type Request, type Response, type NextFunction } from 'express'
+import multer from 'multer'
 import { MemoryModel } from '../models/memory'
 import { UserModel } from '../models/user'
 
@@ -37,7 +38,18 @@ export function verifyMemoryImage () {
       return
     }
     await removeUploadedFile(req.file)
-    res.status(400).json({ status: 'error', message: 'Uploaded file is not a valid PNG or JPEG image' })
+    res.status(400).json({ error: 'Uploaded file is not a valid PNG or JPEG image' })
+  }
+}
+
+export function handleMemoryUploadErrors () {
+  return (err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof multer.MulterError) {
+      const tooLarge = err.code === 'LIMIT_FILE_SIZE'
+      res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? 'File too large' : err.message })
+      return
+    }
+    next(err)
   }
 }
 

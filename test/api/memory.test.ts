@@ -77,6 +77,7 @@ void describe('/rest/memories', () => {
       .attach('image', Buffer.from('<html>not an image</html>'), { filename: 'fake-image-content.png', contentType: 'image/png' })
       .field('caption', 'Fake image')
     assert.equal(res.status, 400)
+    assert.equal(res.body.error, 'Uploaded file is not a valid PNG or JPEG image')
     assert.deepEqual(uploadedFilesStartingWith('fake-image-content'), [])
   })
 
@@ -89,8 +90,8 @@ void describe('/rest/memories', () => {
       .set('Authorization', 'Bearer ' + token)
       .attach('image', oversized, { filename: 'oversized-image.jpg', contentType: 'image/jpeg' })
       .field('caption', 'Oversized')
-    assert.equal(res.status, 500)
-    assert.ok(res.text.includes('File too large'))
+    assert.equal(res.status, 413)
+    assert.equal(res.body.error, 'File too large')
     assert.deepEqual(uploadedFilesStartingWith('oversized-image'), [])
   })
 
