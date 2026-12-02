@@ -18,7 +18,7 @@ import { ReactiveFormsModule } from '@angular/forms'
 import { FeedbackService } from '../Services/feedback.service'
 import { FormSubmitService } from '../Services/form-submit.service'
 import { MatSliderModule } from '@angular/material/slider'
-import { of, throwError } from 'rxjs'
+import { NEVER, of, throwError } from 'rxjs'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 
 describe('ContactComponent', () => {
@@ -140,9 +140,11 @@ describe('ContactComponent', () => {
 
     it('should attach the enter key handler only once', () => {
         const formSubmitService = TestBed.inject(FormSubmitService)
-        vi.spyOn(formSubmitService, 'attachEnterKeyHandler')
-        component.ngOnInit()
-        expect(formSubmitService.attachEnterKeyHandler).not.toHaveBeenCalled()
+        const attach = vi.spyOn(formSubmitService, 'attachEnterKeyHandler').mockImplementation(() => {})
+        const freshFixture = TestBed.createComponent(ContactComponent)
+        freshFixture.detectChanges()
+        freshFixture.componentInstance.ngOnInit()
+        expect(attach).toHaveBeenCalledTimes(1)
     })
 
     it('should hold the user id of the currently logged in user', () => {
@@ -228,6 +230,16 @@ describe('ContactComponent', () => {
         component.save()
         expect(component.captcha).toBe('new')
         expect(component.captchaId).toBe(3)
+    })
+
+    it('should hide the consumed captcha while a new one loads', () => {
+        feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
+        captchaService.getCaptcha.mockReturnValue(NEVER)
+        component.captcha = 'old'
+        component.captchaId = 1
+        component.save()
+        expect(component.captcha).toBeUndefined()
+        expect(component.captchaId).toBeUndefined()
     })
 
     it('should clear the feedback object if saving feedback fails', () => {
