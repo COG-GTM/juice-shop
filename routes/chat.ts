@@ -5,6 +5,7 @@
 
 import { type Request, type Response } from 'express'
 import config from 'config'
+import { rateLimit } from 'express-rate-limit'
 import { stepCountIs, streamText, tool } from 'ai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { z } from 'zod'
@@ -77,6 +78,68 @@ const metricToolCalls = new Counter({
   help: 'Number of tool calls made',
   labelNames: ['tool'],
 })
+
+const MAX_MESSAGES = 200
+const MAX_MESSAGE_LENGTH = 8000
+const MAX_CONTEXT_MESSAGES = 50
+const MAX_CONTEXT_LENGTH = 32000
+const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000
+
+type ChatMessage = { role: 'user' | 'assistant', content: string }
+
+const chatMessagesSchema = z.array(z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string()
+}).strict())
+  .min(1)
+  .refine(messages => messages[messages.length - 1]?.role === 'user', { message: 'Last message must be from the user' })
+  .refine(messages => (messages[messages.length - 1]?.content.length ?? 0) <= MAX_MESSAGE_LENGTH, { message: `Last message must not exceed ${MAX_MESSAGE_LENGTH} characters` })
+
+function recentContext (messages: ChatMessage[]): ChatMessage[] {
+  const context: ChatMessage[] = []
+  let length = 0
+  for (let i = messages.length - 1; i >= 0 && context.length < MAX_CONTEXT_MESSAGES; i--) {
+    if (messages[i].content.length > MAX_MESSAGE_LENGTH) continue
+    length += messages[i].content.length
+    if (length > MAX_CONTEXT_LENGTH) break
+    context.unshift(messages[i])
+  }
+  return context
+}
+
+function issuedTokenUserId (req: Request): number | undefined {
+  return security.authenticatedUsers.get(utils.jwtFrom(req))?.data?.id
+}
+
+function clientAddressKey (req: Request): string {
+  const address = req.socket.remoteAddress ?? 'unknown'
+  if (!address.includes(':') || address.startsWith('::ffff:')) return address
+  const [head, tail = ''] = address.split('::')
+  const headGroups = head ? head.split(':') : []
+  const tailGroups = tail ? tail.split(':') : []
+  const groups = address.includes('::')
+    ? [...headGroups, ...Array(8 - headGroups.length - tailGroups.length).fill('0'), ...tailGroups]
+    : headGroups
+  return groups.slice(0, 4).join(':') + '::/64'
+}
+
+export function chatRateLimit () {
+  return [
+    rateLimit({
+      windowMs: RATE_LIMIT_WINDOW_MS,
+      max: 50,
+      validate: false,
+      keyGenerator: clientAddressKey
+    }),
+    rateLimit({
+      windowMs: RATE_LIMIT_WINDOW_MS,
+      max: 25,
+      validate: false,
+      skip: (req: Request) => issuedTokenUserId(req) === undefined,
+      keyGenerator: (req: Request) => `user-${issuedTokenUserId(req)}`
+    })
+  ]
+}
 
 // vuln-code-snippet start chatbotGreedyInjectionChallenge
 function buildSystemPrompt (userName?: string) { // vuln-code-snippet neutral-line chatbotGreedyInjectionChallenge
@@ -185,8 +248,15 @@ export function chat () {
       })
     } // vuln-code-snippet end chatbotGreedyInjectionChallenge chatbotPromptInjectionChallenge
 
+    const rawMessages = req.body?.messages
+    const parsedMessages = chatMessagesSchema.safeParse(Array.isArray(rawMessages) ? rawMessages.slice(-MAX_MESSAGES) : rawMessages)
+    if (!parsedMessages.success) {
+      res.status(400).json({ error: 'Invalid chat messages', details: parsedMessages.error.issues.map(issue => issue.message) })
+      return
+    }
+    const messages = recentContext(parsedMessages.data)
+
     const model = config.get<string>('application.chatBot.model')
-    const messages = req.body?.messages ?? []
     const userName = await getUserNameFromToken(req)
 
     res.setHeader('Content-Type', 'text/event-stream')
