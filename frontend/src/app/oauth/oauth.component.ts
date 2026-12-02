@@ -5,10 +5,13 @@
 
 import { ActivatedRoute, Router } from '@angular/router'
 import { UserService } from '../Services/user.service'
+import { ConfigurationService } from '../Services/configuration.service'
 import { CookieService } from 'ngy-cookie'
 import { Component, NgZone, type OnInit, inject } from '@angular/core'
 import { TranslateModule } from '@ngx-translate/core'
 import { MatCardModule } from '@angular/material/card'
+import { forkJoin, throwError } from 'rxjs'
+import { switchMap } from 'rxjs/operators'
 
 @Component({
   selector: 'app-oauth',
@@ -19,13 +22,33 @@ import { MatCardModule } from '@angular/material/card'
 export class OAuthComponent implements OnInit {
   private readonly cookieService = inject(CookieService)
   private readonly userService = inject(UserService)
+  private readonly configurationService = inject(ConfigurationService)
   private readonly router = inject(Router)
   private readonly route = inject(ActivatedRoute)
   private readonly ngZone = inject(NgZone)
 
 
   ngOnInit (): void {
-    this.userService.oauthLogin(this.parseRedirectUrlParams().access_token).subscribe({
+    const params = this.parseRedirectUrlParams()
+    const expectedState = sessionStorage.getItem('oauthState')
+    sessionStorage.removeItem('oauthState')
+    if (!expectedState || !params.access_token || params.state !== expectedState) {
+      this.ngZone.run(async () => await this.router.navigate(['/login']))
+      return
+    }
+
+    forkJoin([
+      this.configurationService.getApplicationConfiguration(),
+      this.userService.oauthTokenInfo(params.access_token)
+    ]).pipe(
+      switchMap(([config, tokenInfo]: [any, any]) => {
+        const clientId = config?.application?.googleOauth?.clientId
+        if (!clientId || tokenInfo?.aud !== clientId) {
+          return throwError(() => new Error('OAuth access token was not issued for this application'))
+        }
+        return this.userService.oauthLogin(params.access_token)
+      })
+    ).subscribe({
       next: (profile: any) => {
         const password = btoa(profile.email.split('').reverse().join(''))
         this.userService.save({ email: profile.email, password, passwordRepeat: password }).subscribe({

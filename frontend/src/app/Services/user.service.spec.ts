@@ -189,6 +189,32 @@ describe('UserService', () => {
         httpMock.verify()
     })
 
+    it('should URL-encode the access token sent to Google via oauthLogin', () => {
+        const service = TestBed.inject(UserService)
+        const httpMock = TestBed.inject(HttpTestingController)
+
+        service.oauthLogin('a&b=c').subscribe()
+
+        const req = httpMock.expectOne('https://www.googleapis.com/oauth2/v1/userinfo?alt=json&access_token=a%26b%3Dc')
+        req.flush({})
+        httpMock.verify()
+    })
+
+    it('should fetch access token info from Google via oauthTokenInfo', () => {
+        const service = TestBed.inject(UserService)
+        const httpMock = TestBed.inject(HttpTestingController)
+
+        let res: any
+        service.oauthTokenInfo('a&b=c').subscribe((data) => (res = data))
+
+        const req = httpMock.expectOne('https://oauth2.googleapis.com/tokeninfo?access_token=a%26b%3Dc')
+        req.flush({ aud: 'clientId' })
+
+        expect(req.request.method).toBe('GET')
+        expect(res).toEqual({ aud: 'clientId' })
+        httpMock.verify()
+    })
+
     it('should save last login ip via the rest api', () => {
         const service = TestBed.inject(UserService)
         const httpMock = TestBed.inject(HttpTestingController)
