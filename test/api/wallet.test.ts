@@ -73,4 +73,28 @@ void describe('/api/Wallets', () => {
       .send({ balance: 10 })
     assert.equal(res.status, 402)
   })
+
+  for (const balance of [-10, 0, 9, 1001, 1000000, 10.5, '100', null]) {
+    void it(`PUT charge wallet with invalid amount ${JSON.stringify(balance)} is rejected`, async () => {
+      const before = await request(app).get('/rest/wallet/balance').set(authHeader)
+      const res = await request(app)
+        .put('/rest/wallet/balance')
+        .set(authHeader)
+        .send({ balance, paymentId: 2 })
+      assert.equal(res.status, 400)
+      const after = await request(app).get('/rest/wallet/balance').set(authHeader)
+      assert.equal(after.body.data, before.body.data)
+    })
+  }
+
+  void it('PUT charge wallet with valid amount but foreign card leaves balance unchanged', async () => {
+    const before = await request(app).get('/rest/wallet/balance').set(authHeader)
+    const res = await request(app)
+      .put('/rest/wallet/balance')
+      .set(authHeader)
+      .send({ balance: 100, paymentId: 1 })
+    assert.equal(res.status, 402)
+    const after = await request(app).get('/rest/wallet/balance').set(authHeader)
+    assert.equal(after.body.data, before.body.data)
+  })
 })
