@@ -11,12 +11,17 @@ const expect = chai.expect
 
 describe('rateLimiting', () => {
   describe('accountByEmail', () => {
-    it('normalizes the email address', () => {
-      expect(accountByEmail({ body: { email: ' Morty@Juice-sh.op ' } } as unknown as Request)).to.equal('morty@juice-sh.op')
+    it('keys on the exact email address as the user lookups are case-sensitive', () => {
+      expect(accountByEmail({ body: { email: 'Morty@juice-sh.op' } } as unknown as Request)).to.equal('email:Morty@juice-sh.op')
     })
 
-    it('returns undefined for non-string emails', () => {
-      expect(accountByEmail({ body: { email: ['a@b.c'] } } as unknown as Request)).to.equal(undefined)
+    it('puts all non-string emails into one shared bucket', () => {
+      expect(accountByEmail({ body: { email: ['a@b.c'] } } as unknown as Request)).to.equal('email:non-string')
+      expect(accountByEmail({ body: { email: { a: 1 } } } as unknown as Request)).to.equal('email:non-string')
+    })
+
+    it('returns undefined without an email', () => {
+      expect(accountByEmail({ body: {} } as unknown as Request)).to.equal(undefined)
       expect(accountByEmail({ body: 'text' } as unknown as Request)).to.equal(undefined)
     })
   })
@@ -31,6 +36,12 @@ describe('rateLimiting', () => {
       const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
       const payload = Buffer.from(JSON.stringify({ userId: 10, type: 'password_valid_needs_second_factor_token' })).toString('base64url')
       expect(accountBySecondFactorToken({ body: { tmpToken: `${header}.${payload}.` } } as unknown as Request)).to.equal('user:10')
+    })
+
+    it('returns undefined for a user id that is neither a number nor a string', () => {
+      const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ userId: { toString: 1, valueOf: 1 } })).toString('base64url')
+      expect(accountBySecondFactorToken({ body: { tmpToken: `${header}.${payload}.` } } as unknown as Request)).to.equal(undefined)
     })
 
     it('returns undefined for a missing or non-string token', () => {

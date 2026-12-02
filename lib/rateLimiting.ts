@@ -24,14 +24,15 @@ export const perAccount = (accountOf: AccountResolver) => rateLimit({
 
 export const accountByEmail: AccountResolver = (req) => {
   const email = req.body?.email
-  return typeof email === 'string' ? email.trim().toLowerCase() : undefined
+  if (email === undefined) return undefined
+  return typeof email === 'string' ? `email:${email}` : 'email:non-string'
 }
 
 export const accountBySecondFactorToken: AccountResolver = (req) => {
   const tmpToken = req.body?.tmpToken
   if (typeof tmpToken !== 'string') return undefined
   const userId = security.decode(tmpToken)?.userId
-  return userId != null ? `user:${userId}` : undefined
+  return typeof userId === 'number' || typeof userId === 'string' ? `user:${userId}` : undefined
 }
 
 export const accountByAuthenticatedUser: AccountResolver = (req) => {
