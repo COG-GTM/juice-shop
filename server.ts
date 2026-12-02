@@ -597,7 +597,6 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.post('/rest/user/reset-password', utils.asyncHandler(resetPassword()))
   app.get('/rest/user/security-question',
     rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 10, validate: false, keyGenerator: ({ query }: { query: any }) => String(query.email).toLowerCase() }),
     utils.asyncHandler(securityQuestion()))
   app.get('/rest/user/whoami', security.updateAuthenticatedUsers(), utils.asyncHandler(retrieveLoggedInUser()))
   app.get('/rest/user/authentication-details', utils.asyncHandler(authenticatedUsers()))

@@ -102,17 +102,6 @@ void describe('/rest/user/security-question', () => {
     assert.deepEqual(Object.keys(unknown.body.question).sort(), Object.keys(known.body.question).sort())
   })
 
-  void it('GET security question is rate limited per email address', async () => {
-    const email = 'ratelimit@unknown-us.er'
-    for (let i = 0; i < 10; i++) {
-      const res = await request(app).get(`/rest/user/security-question?email=${email}`)
-      assert.equal(res.status, 200)
-    }
-    const res = await request(app).get(`/rest/user/security-question?email=${email}`)
-
-    assert.equal(res.status, 429)
-  })
-
   void it('GET security question throws error for missing email address', async () => {
     const res = await request(app)
       .get('/rest/user/security-question')
@@ -128,5 +117,14 @@ void describe('/rest/user/security-question', () => {
       .get("/rest/user/security-question?email=';")
 
     assert.equal(res.status, 200)
+  })
+
+  void it('GET security question is rate limited per client', async () => {
+    let status = 200
+    for (let i = 0; i < 101 && status === 200; i++) {
+      status = (await request(app).get(`/rest/user/security-question?email=user${i}@unknown-us.er`)).status
+    }
+
+    assert.equal(status, 429)
   })
 })
