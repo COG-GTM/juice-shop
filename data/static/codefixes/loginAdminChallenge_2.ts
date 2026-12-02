@@ -12,7 +12,7 @@ export function login () {
   }
 
   return (req: Request, res: Response, next: NextFunction) => {
-    models.sequelize.query(`SELECT * FROM Users WHERE email = $1 AND password = '${security.hash(req.body.password || '')}' AND deletedAt IS NULL`,
+    models.sequelize.query(`SELECT * FROM Users WHERE email = $1 AND deletedAt IS NULL`,
       { bind: [ req.body.email ], model: models.User, plain: true })
       .then(async (candidateUser) => await verifyPasswordAndUpgradeHash(candidateUser, req.body.password))
       .then((authenticatedUser) => {
