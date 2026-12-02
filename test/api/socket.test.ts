@@ -91,6 +91,7 @@ void describe('WebSocket', () => {
       }
     }
     await new Promise((resolve) => setTimeout(resolve, 200))
+    assert.ok(socket.connected)
     const start = Date.now()
     const status = await new Promise<number | undefined>((resolve, reject) => {
       http.get(`http://localhost:${serverPort}/rest/admin/application-version`, (res) => {
