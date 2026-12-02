@@ -5,6 +5,8 @@
 
 import os from 'node:os'
 import fs from 'node:fs'
+import path from 'node:path'
+import sinon from 'sinon'
 import chai from 'chai'
 import { challenges } from '../../data/datacache'
 import { type Challenge } from 'data/types'
@@ -68,30 +70,36 @@ describe('fileUpload', () => {
 
   describe('handleZipFileUpload', () => {
     const emptyZip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x05, 0x06]), Buffer.alloc(18)])
-    const tempDirs = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('juice-shop-zip-'))
 
     it('should not use the uploaded file name for the temp file and should clean it up', (done) => {
       challenges.fileWriteChallenge = { solved: false, save } as unknown as Challenge
-      const tempDirsBefore = tempDirs().length
       const originalname = 'a'.repeat(300) + '.zip'
       req.file = { originalname, buffer: emptyZip }
       res = { status: () => ({ end: () => {} }) }
+      const rm = sinon.spy(fs, 'rm')
       let nextError: unknown
 
       handleZipFileUpload(req, res, (err?: unknown) => { nextError = err })
 
       const deadline = Date.now() + 2000
       const check = () => {
-        if (tempDirs().length <= tempDirsBefore || Date.now() > deadline) {
-          expect(nextError).to.equal(undefined)
-          expect(tempDirs().length).to.be.at.most(tempDirsBefore)
-          expect(fs.existsSync(os.tmpdir() + '/' + originalname)).to.equal(false)
-          done()
+        const tempDir = rm.args.map(args => String(args[0])).find(dir => path.basename(dir).startsWith('juice-shop-zip-'))
+        if ((tempDir !== undefined && !fs.existsSync(tempDir)) || Date.now() > deadline) {
+          rm.restore()
+          try {
+            expect(nextError).to.equal(undefined)
+            expect(tempDir).to.not.equal(undefined)
+            expect(fs.existsSync(String(tempDir))).to.equal(false)
+            expect(fs.existsSync(path.join(os.tmpdir(), originalname))).to.equal(false)
+            done()
+          } catch (e) {
+            done(e)
+          }
         } else {
           setTimeout(check, 20)
         }
       }
-      setTimeout(check, 50)
+      setTimeout(check, 20)
     })
   })
 })
