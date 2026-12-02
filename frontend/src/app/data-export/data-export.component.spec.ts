@@ -108,6 +108,12 @@ describe('DataExportComponent', () => {
         expect(component.captcha).toBeUndefined()
     })
 
+    it('should display the request error message if the captcha cannot be loaded due to a network error', () => {
+        imageCaptchaService.getCaptcha.mockReturnValue(throwError({ error: new ProgressEvent('error'), message: 'Http failure response' }))
+        component.getNewCaptcha()
+        expect(component.error).toBe('Http failure response')
+    })
+
     it('should store the captcha on getting new captcha', () => {
         imageCaptchaService.getCaptcha.mockReturnValue(of({ image: '<svg>captcha</svg>' }))
         component.getNewCaptcha()

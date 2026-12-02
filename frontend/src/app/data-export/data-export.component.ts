@@ -49,7 +49,7 @@ export class DataExportComponent implements OnInit {
       },
       error: (error) => {
         this.captcha = undefined
-        this.error = error.error
+        this.error = typeof error.error === 'string' ? error.error : error.message
       }
     })
   }
