@@ -9,10 +9,24 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import path from 'node:path'
+import fs from 'node:fs'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 
 let app: Express
+
+const uploadsDir = path.resolve('frontend/dist/frontend/assets/public/images/uploads/')
+
+function uploadedFilesStartingWith (prefix: string) {
+  return fs.existsSync(uploadsDir) ? fs.readdirSync(uploadsDir).filter(name => name.startsWith(prefix)) : []
+}
+
+async function loginJim () {
+  return await login(app, {
+    email: 'jim@' + config.get<string>('application.domain'),
+    password: 'ncc-1701'
+  })
+}
 
 before(async () => {
   const result = await createTestApp()
@@ -44,6 +58,41 @@ void describe('/rest/memories', () => {
       .attach('image', file, 'Valid Image')
       .field('caption', 'Valid Image')
     assert.equal(res.status, 401)
+  })
+
+  void it('POST new memory via public API does not write the file to disk', async () => {
+    const res = await request(app)
+      .post('/rest/memories')
+      .attach('image', Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), { filename: 'unauthenticated-upload.jpg', contentType: 'image/jpeg' })
+      .field('caption', 'Unauthenticated')
+    assert.equal(res.status, 401)
+    assert.deepEqual(uploadedFilesStartingWith('unauthenticated-upload'), [])
+  })
+
+  void it('POST new memory with image MIME type but non-image content is rejected and removed', async () => {
+    const { token } = await loginJim()
+    const res = await request(app)
+      .post('/rest/memories')
+      .set('Authorization', 'Bearer ' + token)
+      .attach('image', Buffer.from('<html>not an image</html>'), { filename: 'fake-image-content.png', contentType: 'image/png' })
+      .field('caption', 'Fake image')
+    assert.equal(res.status, 400)
+    assert.equal(res.body.error, 'Uploaded file is not a valid PNG or JPEG image')
+    assert.deepEqual(uploadedFilesStartingWith('fake-image-content'), [])
+  })
+
+  void it('POST new memory with oversized image is rejected and removed', async () => {
+    const { token } = await loginJim()
+    const oversized = Buffer.alloc(5 * 1024 * 1024 + 1)
+    oversized.set([0xFF, 0xD8, 0xFF, 0xE0])
+    const res = await request(app)
+      .post('/rest/memories')
+      .set('Authorization', 'Bearer ' + token)
+      .attach('image', oversized, { filename: 'oversized-image.jpg', contentType: 'image/jpeg' })
+      .field('caption', 'Oversized')
+    assert.equal(res.status, 413)
+    assert.equal(res.body.error, 'File too large')
+    assert.deepEqual(uploadedFilesStartingWith('oversized-image'), [])
   })
 
   void it('POST new memory image file invalid type', async () => {
@@ -103,8 +152,10 @@ void describe('/rest/memories', () => {
   })
 
   void it('Should not crash the node-js server when sending invalid content like described in CVE-2022-24434', async () => {
+    const { token } = await loginJim()
     const res = await request(app)
       .post('/rest/memories')
+      .set('Authorization', 'Bearer ' + token)
       .set('Content-Type', 'multipart/form-data; boundary=----WebKitFormBoundaryoo6vortfDzBsDiro')
       .send('------WebKitFormBoundaryoo6vortfDzBsDiro\r\n Content-Disposition: form-data; name="bildbeschreibung"\r\n\r\n\r\n------WebKitFormBoundaryoo6vortfDzBsDiro--')
     assert.equal(res.status, 500)
