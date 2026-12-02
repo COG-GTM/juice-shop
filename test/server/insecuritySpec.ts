@@ -163,6 +163,27 @@ describe('insecurity', () => {
       expect(security.authenticatedUsers.get(token)).to.equal(undefined)
     })
 
+    it('issues distinct tokens for identical claims so a fresh login is not revoked by an earlier logout', () => {
+      const first = security.authorize({ data: { id: 5 } })
+      const second = security.authorize({ data: { id: 5 } })
+      security.authenticatedUsers.put(first, { data: { id: 5 } as unknown as UserModel })
+      security.authenticatedUsers.remove(first)
+      security.authenticatedUsers.put(second, { data: { id: 5 } as unknown as UserModel })
+
+      expect(first).to.not.equal(second)
+      expect(security.authenticatedUsers.get(second)).to.deep.equal({ data: { id: 5 } })
+    })
+
+    it('keeps an older active session of the user when the latest one is removed', () => {
+      const older = security.authorize({ data: { id: 6 } })
+      const latest = security.authorize({ data: { id: 6 } })
+      security.authenticatedUsers.put(older, { data: { id: 6 } as unknown as UserModel })
+      security.authenticatedUsers.put(latest, { data: { id: 6 } as unknown as UserModel })
+      security.authenticatedUsers.remove(latest)
+
+      expect(security.authenticatedUsers.tokenOf({ id: 6 } as unknown as UserModel)).to.equal(older)
+    })
+
     it('returns token by associated user', () => {
       security.authenticatedUsers.put(token, { data: { id: 1 } as unknown as UserModel })
 
@@ -178,6 +199,50 @@ describe('insecurity', () => {
     it('returns undefined if no token is present in request', () => {
       expect(security.authenticatedUsers.from({ headers: {} } as unknown as Request)).to.equal(undefined)
       expect(security.authenticatedUsers.from({} as unknown as Request)).to.equal(undefined)
+    })
+  })
+
+  describe('isAccounting', () => {
+    const accountingRequest = (token: string) => ({ headers: { authorization: `Bearer ${token}` } } as unknown as Request)
+    let clock: sinon.SinonFakeTimers | undefined
+
+    afterEach(() => {
+      clock?.restore()
+      clock = undefined
+    })
+
+    it('allows an active accounting session', () => {
+      const token = security.authorize({ data: { id: 7, role: security.roles.accounting } })
+      const next = sinon.spy()
+
+      security.isAccounting()(accountingRequest(token), {} as unknown as Response, next)
+
+      expect(next).to.have.callCount(1)
+    })
+
+    it('rejects accounting tokens after logout', () => {
+      const token = security.authorize({ data: { id: 8, role: security.roles.accounting } })
+      security.authenticatedUsers.put(token, { data: { id: 8 } as unknown as UserModel })
+      security.authenticatedUsers.remove(token)
+      const res = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+      const next = sinon.spy()
+
+      security.isAccounting()(accountingRequest(token), res as unknown as Response, next)
+
+      expect(res.status).to.have.been.calledWith(403)
+      expect(next).to.have.callCount(0)
+    })
+
+    it('rejects expired accounting tokens', () => {
+      const token = security.authorize({ data: { id: 9, role: security.roles.accounting } })
+      clock = sinon.useFakeTimers({ now: Date.now() + 6 * 60 * 60 * 1000 + 1000, toFake: ['Date'] })
+      const res = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+      const next = sinon.spy()
+
+      security.isAccounting()(accountingRequest(token), res as unknown as Response, next)
+
+      expect(res.status).to.have.been.calledWith(403)
+      expect(next).to.have.callCount(0)
     })
   })
 
