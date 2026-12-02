@@ -25,7 +25,7 @@ export const solveIf = function (challenge: any, criteria: () => any, isRestore:
   try {
     criteriaMet = Boolean(criteria())
   } catch (error) {
-    logger.warn(`Error while checking solve criteria of ${challenge?.key ?? 'unknown'} challenge: ${utils.getErrorMessage(error)}`)
+    logger.warn(`Error while checking challenge solve criteria: ${utils.getErrorMessage(error)}`)
   }
   if (criteriaMet) {
     solve(challenge, isRestore, isCheating)
