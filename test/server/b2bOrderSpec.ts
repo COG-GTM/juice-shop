@@ -52,6 +52,15 @@ describe('b2bOrder', () => {
     expect(res.status).to.have.been.calledWith(400)
   })
 
+  it('accepts order lines with additional customer specific fields', () => {
+    req.body.orderLinesData = '{"productId": 1, "quantity": 1, "deliveryNote": "Gate 4"}'
+
+    b2bOrder()(req, res)
+
+    expect(res.status).to.have.callCount(0)
+    expect(res.json).to.have.callCount(1)
+  })
+
   it('rejects more than 100 order lines', () => {
     req.body.orderLinesData = JSON.stringify(Array(101).fill({ productId: 1, quantity: 1 }))
 

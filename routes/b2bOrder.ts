@@ -13,7 +13,7 @@ const orderLineSchema = z.object({
   quantity: z.number().int().min(1),
   customerReference: z.union([z.string().max(100), z.array(z.string().max(100)).max(10)]).optional(),
   couponCode: z.string().max(100).optional()
-}).strict()
+})
 
 const orderLinesSchema = z.union([orderLineSchema, z.array(orderLineSchema).min(1).max(100)])
 
