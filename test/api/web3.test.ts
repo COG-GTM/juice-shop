@@ -16,7 +16,6 @@ let app: Express
 const skipReason = process.env.ALCHEMY_API_KEY ? undefined : 'ALCHEMY_API_KEY not set'
 
 before(async () => {
-  if (!process.env.ALCHEMY_API_KEY) return
   const result = await createTestApp()
   app = result.app
 }, { timeout: 60000 })
@@ -125,7 +124,7 @@ void describe('/walletNFTVerify', { skip: skipReason }, () => {
   })
 })
 
-void describe('/walletExploitAddress', { skip: skipReason }, () => {
+void describe('/walletExploitAddress', () => {
   let authHeader: Record<string, string>
 
   before(async () => {
@@ -161,7 +160,7 @@ void describe('/walletExploitAddress', { skip: skipReason }, () => {
     assert.equal(res.body.success, false)
   })
 
-  void it('POST self-referential address in request body leads to success notification', async () => {
+  void it('POST self-referential address in request body leads to success notification', { skip: skipReason }, async () => {
     const res = await request(app)
       .post('/rest/web3/walletExploitAddress')
       .set(authHeader)
