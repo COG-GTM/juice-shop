@@ -171,7 +171,7 @@ export function placeOrder () {
           })
           fileWriter.on('error', (error: Error) => {
             doc.unpipe(fileWriter)
-            logger.warn(`Could not write order confirmation ${pdfFile}: ${error.message}`)
+            logger.warn(`Could not write order confirmation: ${(error as NodeJS.ErrnoException).code ?? error.name}`)
             if (!res.headersSent) {
               res.json({ orderConfirmation: orderId })
             }
