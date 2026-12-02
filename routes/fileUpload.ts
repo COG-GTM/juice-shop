@@ -42,7 +42,7 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
                 const uploadDir = path.resolve('uploads/complaints')
                 const absolutePath = path.resolve(uploadDir, fileName)
                 challengeUtils.solveIf(challenges.fileWriteChallenge, () => { return absolutePath === path.resolve('ftp/legal.md') })
-                if (absolutePath.startsWith(uploadDir + path.sep)) {
+                if (entry.type === 'File' && absolutePath.startsWith(uploadDir + path.sep)) {
                   entry.pipe(fs.createWriteStream(absolutePath).on('error', function (err) { next(err) }))
                 } else {
                   entry.autodrain()
