@@ -22,6 +22,7 @@ import { SecurityAnswerModel } from '../models/securityAnswer'
 import { SecurityQuestionModel } from '../models/securityQuestion'
 import { UserModel } from '../models/user'
 import { WalletModel } from '../models/wallet'
+import { WishlistModel } from '../models/wishlist'
 import { type Product } from './types'
 import logger from '../lib/logger'
 import { getCodeChallenges } from '../lib/codingChallenges'
@@ -50,6 +51,7 @@ export default async () => {
     createProducts,
     createBaskets,
     createBasketItems,
+    createWishlists,
     createAnonymousFeedback,
     createComplaints,
     createRecycleItem,
@@ -543,6 +545,22 @@ async function createBasketItems () {
     basketItems.map(async basketItem => {
       return await BasketItemModel.create(basketItem).catch((err: unknown) => {
         logger.error(`Could not insert BasketItem for BasketId ${basketItem.BasketId}: ${utils.getErrorMessage(err)}`)
+      })
+    })
+  )
+}
+
+async function createWishlists () {
+  const product = await ProductModel.findOne({ order: [['id', 'ASC']] })
+  if (product == null) return
+  const wishlists = [
+    { UserId: 3, ProductId: product.id }
+  ]
+
+  return await Promise.all(
+    wishlists.map(async wishlist => {
+      return await WishlistModel.create(wishlist).catch((err: unknown) => {
+        logger.error(`Could not insert Wishlist item for UserId ${wishlist.UserId}: ${utils.getErrorMessage(err)}`)
       })
     })
   )

@@ -17,6 +17,7 @@ import { SecurityAnswerModel } from './securityAnswer'
 import { SecurityQuestionModel } from './securityQuestion'
 import { UserModel } from './user'
 import { WalletModel } from './wallet'
+import { WishlistModel } from './wishlist'
 
 import { makeKeyNonUpdatable } from '../lib/noUpdate'
 
@@ -140,6 +141,20 @@ const relationsInit = (_sequelize: Sequelize) => {
     foreignKeyConstraint: true,
     foreignKey: {
       name: 'UserId'
+    }
+  })
+  WishlistModel.belongsTo(UserModel, {
+    constraints: true,
+    foreignKeyConstraint: true,
+    foreignKey: {
+      name: 'UserId'
+    }
+  })
+  WishlistModel.belongsTo(ProductModel, {
+    constraints: true,
+    foreignKeyConstraint: true,
+    foreignKey: {
+      name: 'ProductId'
     }
   })
   ChallengeModel.hasMany(ChallengeDependencyModel)

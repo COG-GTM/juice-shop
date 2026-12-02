@@ -25,6 +25,7 @@ import { SecurityAnswerModelInit } from './securityAnswer'
 import { SecurityQuestionModelInit } from './securityQuestion'
 import { UserModelInit } from './user'
 import { WalletModelInit } from './wallet'
+import { WishlistModelInit } from './wishlist'
 import { Sequelize, Transaction } from 'sequelize'
 
 let sequelize = createSequelize()
@@ -65,6 +66,7 @@ function initModels (seq: Sequelize) {
   SecurityQuestionModelInit(seq)
   UserModelInit(seq)
   WalletModelInit(seq)
+  WishlistModelInit(seq)
   relationsInit(seq)
 }
 
