@@ -5,6 +5,7 @@
 
 import fs from 'node:fs'
 import crypto from 'node:crypto'
+import { promisify } from 'node:util'
 import { type Request, type Response, type NextFunction } from 'express'
 import { type UserModel } from 'models/user'
 import expressJwt from 'express-jwt'
@@ -43,19 +44,21 @@ interface IAuthenticatedUsers {
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
 
 const SECURITY_ANSWER_KEY_LENGTH = 64
+const SECURITY_ANSWER_HASH_PATTERN = /^scrypt\$([0-9a-f]{32})\$([0-9a-f]{128})$/
+const scrypt = promisify(crypto.scrypt) as (password: string, salt: string, keylen: number) => Promise<Buffer>
 
-export const hashSecurityAnswer = (answer: string) => {
+export const hashSecurityAnswer = async (answer: string) => {
   const salt = crypto.randomBytes(16).toString('hex')
-  const derivedKey = crypto.scryptSync(answer, salt, SECURITY_ANSWER_KEY_LENGTH).toString('hex')
-  return `scrypt$${salt}$${derivedKey}`
+  const derivedKey = await scrypt(answer, salt, SECURITY_ANSWER_KEY_LENGTH)
+  return `scrypt$${salt}$${derivedKey.toString('hex')}`
 }
 
-export const verifySecurityAnswer = (answer: string, storedHash?: string | null) => {
-  const [algorithm, salt, derivedKey] = (storedHash ?? '').split('$')
-  if (algorithm !== 'scrypt' || !salt || !derivedKey) return false
-  const expected = Buffer.from(derivedKey, 'hex')
-  const actual = crypto.scryptSync(answer, salt, expected.length)
-  return expected.length === SECURITY_ANSWER_KEY_LENGTH && crypto.timingSafeEqual(actual, expected)
+export const verifySecurityAnswer = async (answer: string, storedHash?: string | null) => {
+  const match = SECURITY_ANSWER_HASH_PATTERN.exec(storedHash ?? '')
+  if (match == null) return false
+  const [, salt, derivedKey] = match
+  const actual = await scrypt(answer, salt, SECURITY_ANSWER_KEY_LENGTH)
+  return crypto.timingSafeEqual(actual, Buffer.from(derivedKey, 'hex'))
 }
 
 export const cutOffPoisonNullByte = (str: string) => {

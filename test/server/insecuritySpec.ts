@@ -197,28 +197,31 @@ describe('insecurity', () => {
   })
 
   describe('hashSecurityAnswer', () => {
-    it('returns a salted scrypt hash that differs for the same answer', () => {
-      const first = security.hashSecurityAnswer('Samuel')
-      const second = security.hashSecurityAnswer('Samuel')
+    it('returns a salted scrypt hash that differs for the same answer', async () => {
+      const first = await security.hashSecurityAnswer('Samuel')
+      const second = await security.hashSecurityAnswer('Samuel')
       expect(first).to.match(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/)
       expect(first).to.not.equal(second)
     })
   })
 
   describe('verifySecurityAnswer', () => {
-    it('accepts the correct answer', () => {
-      expect(security.verifySecurityAnswer('Samuel', security.hashSecurityAnswer('Samuel'))).to.equal(true)
+    it('accepts the correct answer', async () => {
+      expect(await security.verifySecurityAnswer('Samuel', await security.hashSecurityAnswer('Samuel'))).to.equal(true)
     })
 
-    it('rejects a wrong answer', () => {
-      expect(security.verifySecurityAnswer('samuel', security.hashSecurityAnswer('Samuel'))).to.equal(false)
+    it('rejects a wrong answer', async () => {
+      expect(await security.verifySecurityAnswer('samuel', await security.hashSecurityAnswer('Samuel'))).to.equal(false)
     })
 
-    it('rejects malformed or missing stored hashes', () => {
-      expect(security.verifySecurityAnswer('Samuel', undefined)).to.equal(false)
-      expect(security.verifySecurityAnswer('Samuel', '')).to.equal(false)
-      expect(security.verifySecurityAnswer('Samuel', 'f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')).to.equal(false)
-      expect(security.verifySecurityAnswer('Samuel', 'scrypt$00$00')).to.equal(false)
+    it('rejects malformed or missing stored hashes', async () => {
+      const valid = await security.hashSecurityAnswer('Samuel')
+      expect(await security.verifySecurityAnswer('Samuel', undefined)).to.equal(false)
+      expect(await security.verifySecurityAnswer('Samuel', '')).to.equal(false)
+      expect(await security.verifySecurityAnswer('Samuel', 'f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')).to.equal(false)
+      expect(await security.verifySecurityAnswer('Samuel', 'scrypt$00$00')).to.equal(false)
+      expect(await security.verifySecurityAnswer('Samuel', valid + '0')).to.equal(false)
+      expect(await security.verifySecurityAnswer('Samuel', valid + '$extra')).to.equal(false)
     })
   })
 })

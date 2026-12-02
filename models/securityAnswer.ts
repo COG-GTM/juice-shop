@@ -41,15 +41,19 @@ const SecurityAnswerModelInit = (sequelize: Sequelize) => {
         autoIncrement: true
       },
       answer: {
-        type: DataTypes.STRING,
-        set (answer: string) {
-          this.setDataValue('answer', security.hashSecurityAnswer(answer))
-        }
+        type: DataTypes.STRING
       }
     },
     {
       tableName: 'SecurityAnswers',
-      sequelize
+      sequelize,
+      hooks: {
+        beforeSave: async (securityAnswer: SecurityAnswer) => {
+          if (securityAnswer.changed('answer')) {
+            securityAnswer.answer = await security.hashSecurityAnswer(securityAnswer.answer)
+          }
+        }
+      }
     }
   )
 }
