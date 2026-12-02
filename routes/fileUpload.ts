@@ -38,6 +38,7 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
             next(err)
             return
           }
+          res.status(204).end()
           const tempFileStream = fs.createReadStream(tempFile)
             .on('close', cleanUp)
             .on('error', function (err: unknown) { next(err) })
@@ -58,8 +59,9 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
             })
         })
       })
+    } else {
+      res.status(204).end()
     }
-    res.status(204).end()
   } else {
     next()
   }
