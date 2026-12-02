@@ -34,7 +34,16 @@ void describe('/promotion', () => {
     const res = await request(app)
       .get('/promotion')
     assert.ok(res.headers['content-type']?.includes('text/html'))
-    assert.ok(res.text.includes('<script id="subtitle" type="text/vtt" data-label="English" data-lang="en">'))
+    assert.ok(res.text.includes('<script id="subtitle" type="application/json" data-label="English" data-lang="en">'))
+  })
+
+  void it('GET promotion video page encodes subtitles so they cannot break out of the <script> block', async () => {
+    const res = await request(app)
+      .get('/promotion')
+    const match = res.text.match(/<script id="subtitle"[^>]*>([\s\S]*?)<\/script>/)
+    assert.ok(match)
+    assert.ok(!match[1].includes('<'))
+    assert.ok((JSON.parse(match[1]) as string).startsWith('WEBVTT'))
   })
 })
 
