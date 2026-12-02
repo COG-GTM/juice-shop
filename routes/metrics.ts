@@ -26,13 +26,13 @@ const register = Prometheus.register
 
 const fileUploadsCountMetric = new Prometheus.Counter({
   name: 'file_uploads_count',
-  help: 'Total number of successful file uploads grouped by file type.',
+  help: 'Total number of successful file uploads grouped by file type (unlisted types are counted as "other").',
   labelNames: ['file_type']
 })
 
 const fileUploadErrorsMetric = new Prometheus.Counter({
   name: 'file_upload_errors',
-  help: 'Total number of failed file uploads grouped by file type.',
+  help: 'Total number of failed file uploads grouped by file type (unlisted types are counted as "other").',
   labelNames: ['file_type']
 })
 
