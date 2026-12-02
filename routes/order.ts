@@ -139,6 +139,7 @@ export function placeOrder () {
               next(new Error('Insufficient wallet balance.'))
               return
             }
+            await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
           }
 
           try {
@@ -155,9 +156,6 @@ export function placeOrder () {
 
           if (req.body.UserId) {
             try {
-              if (payFromWallet) {
-                await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
-              }
               await WalletModel.increment({ balance: totalPoints }, { where: { UserId: req.body.UserId } })
             } catch (error: unknown) {
               next(error)
