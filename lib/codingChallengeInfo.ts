@@ -15,20 +15,19 @@ export interface CodingChallengeInfo {
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
+  typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype
+
+const isFix = (value: unknown): value is { id: number, explanation: string } =>
+  isRecord(value) && typeof value.id === 'number' && typeof value.explanation === 'string'
 
 export const parseCodingChallengeInfo = (content: string): CodingChallengeInfo | null => {
   const data: unknown = safeLoad(content)
   if (!isRecord(data)) return null
-  if (data.fixes !== undefined && !Array.isArray(data.fixes)) return null
-  if (data.hints !== undefined && !Array.isArray(data.hints)) return null
-  const fixes = (data.fixes ?? []) as unknown[]
-  const hints = (data.hints ?? []) as unknown[]
-  if (!fixes.every(fix => isRecord(fix) && typeof fix.id === 'number' && typeof fix.explanation === 'string')) return null
-  if (!hints.every(hint => typeof hint === 'string')) return null
+  const fixes = Array.isArray(data.fixes) && data.fixes.every(isFix) ? data.fixes : []
+  const hints = Array.isArray(data.hints) && data.hints.every(hint => typeof hint === 'string') ? data.hints as string[] : []
   return {
-    fixes: fixes.map(fix => ({ id: (fix as { id: number }).id, explanation: (fix as { explanation: string }).explanation })),
-    hints: hints as string[]
+    fixes: fixes.map(({ id, explanation }) => ({ id, explanation })),
+    hints
   }
 }
 
@@ -39,7 +38,7 @@ export const loadCodingChallengeInfo = (key: string): CodingChallengeInfo | null
   try {
     return parseCodingChallengeInfo(fs.readFileSync(infoPath, 'utf8'))
   } catch (err) {
-    logger.warn(`Coding challenge info file ${infoPath} could not be parsed: ${err instanceof Error ? err.message : String(err)}`)
+    logger.warn(`Coding challenge info file ${infoPath} is not valid YAML and was ignored (${err instanceof Error ? err.name : 'Error'})`)
     return null
   }
 }

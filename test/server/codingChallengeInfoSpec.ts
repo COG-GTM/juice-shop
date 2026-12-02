@@ -37,15 +37,18 @@ describe('codingChallengeInfo', () => {
       expect(parseCodingChallengeInfo('just a string')).to.equal(null)
     })
 
-    it('should return null when fixes or hints are not arrays', () => {
-      expect(parseCodingChallengeInfo('fixes:\n  find: 1\nhints: []\n')).to.equal(null)
-      expect(parseCodingChallengeInfo('fixes: []\nhints: "Hint"\n')).to.equal(null)
+    it('should return null for a non-plain-object document such as a timestamp', () => {
+      expect(parseCodingChallengeInfo('2026-12-01 10:00:00\n')).to.equal(null)
     })
 
-    it('should return null when entries have the wrong shape', () => {
-      expect(parseCodingChallengeInfo('fixes:\n  - id: "1"\n    explanation: "Expl"\n')).to.equal(null)
-      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n')).to.equal(null)
-      expect(parseCodingChallengeInfo('hints:\n  - id: 1\n')).to.equal(null)
+    it('should drop a section that is not an array of the expected shape', () => {
+      expect(parseCodingChallengeInfo('fixes:\n  find: 1\nhints:\n  - "Hint"\n')).to.deep.equal({ fixes: [], hints: ['Hint'] })
+      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints: "Hint"\n')).to.deep.equal({ fixes: [{ id: 1, explanation: 'Expl' }], hints: [] })
+    })
+
+    it('should keep the valid section when the other has entries of the wrong shape', () => {
+      expect(parseCodingChallengeInfo('fixes:\n  - id: "1"\n    explanation: "Expl"\nhints:\n  - "Hint"\n')).to.deep.equal({ fixes: [], hints: ['Hint'] })
+      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints:\n  - id: 1\n')).to.deep.equal({ fixes: [{ id: 1, explanation: 'Expl' }], hints: [] })
     })
 
     it('should default missing fixes and hints to empty arrays', () => {
@@ -70,10 +73,17 @@ describe('codingChallengeInfo', () => {
       expect(loadCodingChallengeInfo('loginAdminChallenge')).to.equal(null)
     })
 
-    it('should load the shipped info file of a coding challenge', () => {
-      const info = loadCodingChallengeInfo('loginAdminChallenge')
-      expect(info?.fixes.length).to.be.greaterThan(0)
-      expect(info?.hints.length).to.be.greaterThan(0)
+    it('should load every shipped coding challenge info file with fixes and hints', () => {
+      const keys = fs.readdirSync('data/static/codefixes')
+        .filter(file => file.endsWith('.info.yml'))
+        .map(file => file.replace('.info.yml', ''))
+      expect(keys.length).to.be.greaterThan(0)
+      for (const key of keys) {
+        const info = loadCodingChallengeInfo(key)
+        expect(info, `Info file of ${key} could not be parsed`).to.not.equal(null)
+        expect(info?.fixes.length, `Info file of ${key} has no fix explanations`).to.be.greaterThan(0)
+        expect(info?.hints.length, `Info file of ${key} has no hints`).to.be.greaterThan(0)
+      }
     })
   })
 })
