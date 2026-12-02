@@ -219,6 +219,18 @@ describe('UserService', () => {
         httpMock.verify()
     })
 
+    it('should also terminate the cookie session on the server', () => {
+        const service = TestBed.inject(UserService)
+        const httpMock = TestBed.inject(HttpTestingController)
+        service.logout('session-token', 'cookie-token').subscribe()
+
+        const req = httpMock.expectOne('http://localhost:3000/rest/user/logout')
+        req.flush({ status: 'success' })
+
+        expect(req.request.body).toEqual({ token: 'cookie-token' })
+        httpMock.verify()
+    })
+
     // Added: error handling tests to UserService spec to cover error wording convention
     it('should handle error when login fails', () => {
         const service = TestBed.inject(UserService)

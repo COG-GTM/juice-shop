@@ -59,6 +59,37 @@ void describe('/rest/user/logout', () => {
     assert.equal(whoami.body.user.email, undefined)
   })
 
+  void it('POST logout also terminates the cookie session passed in the body', async () => {
+    const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+    const { token: cookieToken } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+
+    const res = await request(app)
+      .post('/rest/user/logout')
+      .set('Authorization', 'Bearer ' + token)
+      .set('content-type', 'application/json')
+      .send({ token: cookieToken })
+    assert.equal(res.status, 200)
+
+    const cards = await request(app)
+      .get('/api/Cards')
+      .set('Authorization', 'Bearer ' + cookieToken)
+    assert.equal(cards.status, 401)
+  })
+
+  void it('POST logout without a bearer token does not terminate the cookie session', async () => {
+    const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+
+    const res = await request(app)
+      .post('/rest/user/logout')
+      .set('Cookie', 'token=' + token)
+    assert.equal(res.status, 200)
+
+    const cards = await request(app)
+      .get('/api/Cards')
+      .set('Authorization', 'Bearer ' + token)
+    assert.equal(cards.status, 200)
+  })
+
   void it('POST logout without a token succeeds', async () => {
     const res = await request(app)
       .post('/rest/user/logout')

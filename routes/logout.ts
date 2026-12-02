@@ -9,8 +9,12 @@ import * as utils from '../lib/utils'
 
 export function logout () {
   return (req: Request, res: Response) => {
-    security.authenticatedUsers.remove(utils.jwtFrom(req))
-    security.authenticatedUsers.remove(req.cookies?.token)
+    const bearerToken = utils.jwtFrom(req)
+    security.authenticatedUsers.remove(bearerToken)
+    if (bearerToken) {
+      security.authenticatedUsers.remove(req.cookies?.token)
+      security.authenticatedUsers.remove(req.body?.token)
+    }
     res.clearCookie('token')
     res.json({ status: 'success' })
   }

@@ -199,8 +199,9 @@ describe('SidenavComponent', () => {
 
     it('should terminate the session on the server with the current token', () => {
         localStorage.setItem('token', 'session-token')
+        cookieService.get.mockReturnValue('cookie-token')
         component.logout()
-        expect(userService.logout).toHaveBeenCalledWith('session-token')
+        expect(userService.logout).toHaveBeenCalledWith('session-token', 'cookie-token')
     })
 
     it('should forward to main page', async () => {

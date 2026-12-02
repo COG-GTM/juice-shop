@@ -68,9 +68,9 @@ export class UserService {
     return this.http.get('https://www.googleapis.com/oauth2/v1/userinfo?alt=json&access_token=' + accessToken)
   }
 
-  logout (token: string | null) {
+  logout (token: string | null, cookieToken?: string) {
     const headers = token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : undefined
-    return this.http.post(this.hostServer + '/rest/user/logout', {}, { headers }).pipe(map((response: any) => response), catchError((err) => { throw err }))
+    return this.http.post(this.hostServer + '/rest/user/logout', cookieToken ? { token: cookieToken } : {}, { headers }).pipe(map((response: any) => response), catchError((err) => { throw err }))
   }
 
   saveLastLoginIp () {

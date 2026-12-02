@@ -93,8 +93,9 @@ export class SidenavComponent implements OnInit {
 
   logout () {
     const token = localStorage.getItem('token')
+    const cookieToken = this.cookieService.get('token')
     this.userService.saveLastLoginIp().pipe(finalize(() => {
-      this.userService.logout(token).subscribe({ next: () => { this.noop() }, error: (err) => { console.log(err) } })
+      this.userService.logout(token, cookieToken).subscribe({ next: () => { this.noop() }, error: (err) => { console.log(err) } })
     })).subscribe({ next: () => { this.noop() }, error: (err) => { console.log(err) } })
     localStorage.removeItem('token')
     this.cookieService.remove('token')
