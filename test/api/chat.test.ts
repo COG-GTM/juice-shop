@@ -392,18 +392,20 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       sendSSE(res, [contentChunk('Hi'), finishChunk()])
     }
 
-    let status = 0
-    for (let i = 0; i < 60 && status !== 429; i++) {
-      const res = await request(app)
+    const { app: freshApp } = await createTestApp()
+    const statuses: number[] = []
+    for (let i = 0; i < 51; i++) {
+      const res = await request(freshApp)
         .post('/rest/chat')
         .set({ 'content-type': 'application/json' })
         .send({ messages: [] })
-      status = res.status
+      statuses.push(res.status)
     }
-    assert.equal(status, 429)
+    assert.equal(statuses.slice(0, 50).every(status => status === 400), true)
+    assert.equal(statuses[50], 429)
 
     const callsBefore = llmCalls
-    const res = await request(app)
+    const res = await request(freshApp)
       .post('/rest/chat')
       .set({ 'content-type': 'application/json' })
       .send({ messages: [{ role: 'user', content: 'Hi' }] })
