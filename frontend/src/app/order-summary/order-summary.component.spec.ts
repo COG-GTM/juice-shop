@@ -160,6 +160,12 @@ describe('OrderSummaryComponent', () => {
         expect(component.bonus).toBe(1)
     })
 
+    it('should show checkout error message in snackbar', () => {
+        basketService.checkout.mockReturnValue(throwError(() => ({ error: { error: 'Order total must not be negative.' } })))
+        component.placeOrder()
+        expect(snackBar.open).toHaveBeenCalledWith('Order total must not be negative.', 'X', { duration: 5000, panelClass: ['errorBar', 'mat-body'] })
+    })
+
     it('should remove session details from session storage', () => {
         basketService.checkout.mockReturnValue(of({ orderConfirmationId: '1234123412341234' }))
         const removeItemSpy = vi.spyOn(Storage.prototype, 'removeItem')
