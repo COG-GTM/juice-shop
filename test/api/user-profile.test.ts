@@ -50,5 +50,7 @@ void describe('/profile', () => {
       .redirects(0)
 
     assert.equal(res.status, 302)
+    const setCookie = ([] as string[]).concat(res.headers['set-cookie'] ?? [])
+    assert.ok(setCookie.some(cookie => cookie.startsWith('token=') && cookie.includes('SameSite=Strict')))
   })
 })
