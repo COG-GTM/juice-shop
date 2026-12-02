@@ -107,21 +107,26 @@ describe('fileUpload', () => {
         it(`when fs.${fn} fails`, (done) => {
           challenges.fileWriteChallenge = { solved: false, save } as unknown as Challenge
           req.file = { originalname: 'test.zip', buffer: emptyZip }
-          const status = sinon.spy()
+          const end = sinon.spy()
+          const status = sinon.stub().returns({ end })
           res = { status }
           const error = new Error(`${fn} failed`)
           const stub = sinon.stub(fs, fn as 'mkdtemp').callsFake((...args: any[]) => { args[args.length - 1](error) })
 
-          handleZipFileUpload(req, res, (err?: unknown) => {
+          let nextError: unknown
+          handleZipFileUpload(req, res, (err?: unknown) => { nextError = err })
+
+          setTimeout(() => {
             stub.restore()
             try {
-              expect(err).to.equal(error)
+              expect(nextError).to.equal(error)
               expect(status.called).to.equal(false)
+              expect(end.called).to.equal(false)
               done()
             } catch (e) {
               done(e)
             }
-          })
+          }, 50)
         })
       })
     })
