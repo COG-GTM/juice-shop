@@ -5,6 +5,7 @@
 
 import fs from 'node:fs'
 import crypto from 'node:crypto'
+import { promisify } from 'node:util'
 import { type Request, type Response, type NextFunction } from 'express'
 import { type UserModel } from 'models/user'
 import expressJwt from 'express-jwt'
@@ -41,7 +42,24 @@ interface IAuthenticatedUsers {
 }
 
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
-export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
+
+const SECURITY_ANSWER_KEY_LENGTH = 64
+const SECURITY_ANSWER_HASH_PATTERN = /^scrypt\$([0-9a-f]{32})\$([0-9a-f]{128})$/
+const scrypt = promisify(crypto.scrypt) as (password: string, salt: string, keylen: number) => Promise<Buffer>
+
+export const hashSecurityAnswer = async (answer: string) => {
+  const salt = crypto.randomBytes(16).toString('hex')
+  const derivedKey = await scrypt(answer, salt, SECURITY_ANSWER_KEY_LENGTH)
+  return `scrypt$${salt}$${derivedKey.toString('hex')}`
+}
+
+export const verifySecurityAnswer = async (answer: string, storedHash?: string | null) => {
+  const match = SECURITY_ANSWER_HASH_PATTERN.exec(storedHash ?? '')
+  if (match == null) return false
+  const [, salt, derivedKey] = match
+  const actual = await scrypt(answer, salt, SECURITY_ANSWER_KEY_LENGTH)
+  return crypto.timingSafeEqual(actual, Buffer.from(derivedKey, 'hex'))
+}
 
 export const cutOffPoisonNullByte = (str: string) => {
   const nullByte = '%00'
