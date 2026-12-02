@@ -10,6 +10,8 @@ import * as http from 'http'
 import ioClient from 'socket.io-client'
 import { createTestApp } from './helpers/setup'
 import registerWebsocketEvents from '../../lib/startup/registerWebsocketEvents'
+import { challenges } from '../../data/datacache'
+import * as security from '../../lib/insecurity'
 
 let app: Express
 let server: http.Server
@@ -81,5 +83,70 @@ void describe('WebSocket', () => {
   void it('server handles empty confirmation message', () => {
     socket.emit('notification received', undefined)
     assert.ok(true)
+  })
+})
+
+const connect = async (auth?: Record<string, string>, extraHeaders?: Record<string, string>) => {
+  return await new Promise<ReturnType<typeof ioClient>>((resolve) => {
+    const socket = ioClient(`http://localhost:${serverPort}`, {
+      reconnectionDelay: 0,
+      forceNew: true,
+      auth,
+      extraHeaders
+    } as any)
+    socket.on('connect', () => {
+      resolve(socket)
+    })
+  })
+}
+
+const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 200)) }
+
+const xssPayload = '<iframe src="javascript:alert(`xss`)">'
+
+void describe('WebSocket challenge verification events', () => {
+  beforeEach(() => {
+    challenges.localXssChallenge.solved = false
+    challenges.closeNotificationsChallenge.solved = false
+  })
+
+  void it('ignores verifyLocalXssChallenge from an unauthenticated socket', async () => {
+    const socket = await connect()
+    socket.emit('verifyLocalXssChallenge', xssPayload)
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.localXssChallenge.solved, false)
+  })
+
+  void it('ignores verifyCloseNotificationsChallenge from an unauthenticated socket', async () => {
+    const socket = await connect()
+    socket.emit('verifyCloseNotificationsChallenge', [{}, {}])
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.closeNotificationsChallenge.solved, false)
+  })
+
+  void it('ignores verification events carrying a forged token', async () => {
+    const socket = await connect({ token: 'eyJhbGciOiJub25lIn0.eyJkYXRhIjp7ImlkIjoxfX0.' })
+    socket.emit('verifyLocalXssChallenge', xssPayload)
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.localXssChallenge.solved, false)
+  })
+
+  void it('accepts verifyLocalXssChallenge from a socket authenticated via handshake auth', async () => {
+    const socket = await connect({ token: security.authorize({ data: { id: 1 } }) })
+    socket.emit('verifyLocalXssChallenge', xssPayload)
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.localXssChallenge.solved, true)
+  })
+
+  void it('accepts verifyCloseNotificationsChallenge from a socket authenticated via token cookie', async () => {
+    const socket = await connect(undefined, { Cookie: `token=${security.authorize({ data: { id: 1 } })}` })
+    socket.emit('verifyCloseNotificationsChallenge', [{}, {}])
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.closeNotificationsChallenge.solved, true)
   })
 })
