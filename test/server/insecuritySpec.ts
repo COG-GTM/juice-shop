@@ -5,6 +5,7 @@
 
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
+import crypto from 'node:crypto'
 import chai from 'chai'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
@@ -197,10 +198,60 @@ describe('insecurity', () => {
   })
 
   describe('hmac', () => {
-    it('returns SHA-256 HMAC with "pa4qacea4VK9t9nGv7yZtwmj" as salt any input string', () => {
-      expect(security.hmac('admin123')).to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
-      expect(security.hmac('password')).to.equal('da28fc4354f4a458508a461fbae364720c4249c27f10fccf68317fc4bf6531ed')
-      expect(security.hmac('')).to.equal('f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')
+    it('returns a deterministic SHA-256 HMAC for any input string', () => {
+      expect(security.hmac('admin123')).to.match(/^[0-9a-f]{64}$/)
+      expect(security.hmac('admin123')).to.equal(security.hmac('admin123'))
+      expect(security.hmac('admin123')).not.to.equal(security.hmac('password'))
+    })
+
+    it('uses the key configured in SECURITY_ANSWER_HMAC_KEY', () => {
+      const previousKey = process.env.SECURITY_ANSWER_HMAC_KEY
+      process.env.SECURITY_ANSWER_HMAC_KEY = 'test-key'
+      try {
+        expect(security.hmac('admin123')).to.equal(crypto.createHmac('sha256', 'test-key').update('admin123').digest('hex'))
+      } finally {
+        if (previousKey === undefined) {
+          delete process.env.SECURITY_ANSWER_HMAC_KEY
+        } else {
+          process.env.SECURITY_ANSWER_HMAC_KEY = previousKey
+        }
+      }
+    })
+
+    it('does not use the formerly hard-coded key', () => {
+      expect(security.hmac('admin123')).not.to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
+    })
+  })
+
+  describe('hashPassword', () => {
+    it('returns a salted scrypt hash', () => {
+      expect(security.hashPassword('admin123')).to.match(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/)
+    })
+
+    it('returns different hashes for the same password', () => {
+      expect(security.hashPassword('admin123')).not.to.equal(security.hashPassword('admin123'))
+    })
+  })
+
+  describe('verifyPassword', () => {
+    it('accepts the correct password for a scrypt hash', async () => {
+      expect(await security.verifyPassword('admin123', security.hashPassword('admin123'))).to.equal(true)
+    })
+
+    it('rejects a wrong password for a scrypt hash', async () => {
+      expect(await security.verifyPassword('admin1234', security.hashPassword('admin123'))).to.equal(false)
+    })
+
+    it('accepts the correct password for a legacy MD5 hash', async () => {
+      expect(await security.verifyPassword('admin123', '0192023a7bbd73250516f069df18b500')).to.equal(true)
+      expect(security.isLegacyPasswordHash('0192023a7bbd73250516f069df18b500')).to.equal(true)
+    })
+
+    it('rejects missing or malformed input', async () => {
+      expect(await security.verifyPassword(undefined, security.hashPassword('admin123'))).to.equal(false)
+      expect(await security.verifyPassword('admin123', undefined)).to.equal(false)
+      expect(await security.verifyPassword('admin123', 'scrypt$')).to.equal(false)
+      expect(await security.verifyPassword('admin123', '12345')).to.equal(false)
     })
   })
 })

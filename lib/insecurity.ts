@@ -41,7 +41,42 @@ interface IAuthenticatedUsers {
 }
 
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
-export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
+
+const fallbackHmacKey = crypto.randomBytes(32).toString('hex')
+export const hmac = (data: string) => crypto.createHmac('sha256', process.env.SECURITY_ANSWER_HMAC_KEY ?? fallbackHmacKey).update(data).digest('hex')
+
+const PASSWORD_HASH_PREFIX = 'scrypt'
+const PASSWORD_SALT_BYTES = 16
+const PASSWORD_KEY_BYTES = 64
+
+export const hashPassword = (password: string) => {
+  const salt = crypto.randomBytes(PASSWORD_SALT_BYTES)
+  const derivedKey = crypto.scryptSync(password, salt, PASSWORD_KEY_BYTES)
+  return `${PASSWORD_HASH_PREFIX}$${salt.toString('hex')}$${derivedKey.toString('hex')}`
+}
+
+export const isLegacyPasswordHash = (storedHash?: string) => typeof storedHash === 'string' && /^[0-9a-f]{32}$/.test(storedHash)
+
+const scryptAsync = (password: string, salt: Buffer, keyLength: number) => new Promise<Buffer>((resolve, reject) => {
+  crypto.scrypt(password, salt, keyLength, (error, derivedKey) => { error ? reject(error) : resolve(derivedKey) })
+})
+
+const dummyPasswordHash = hashPassword(crypto.randomBytes(16).toString('hex'))
+
+export const verifyPassword = async (password: string | undefined, storedHash: string | undefined) => {
+  if (typeof password !== 'string') {
+    return false
+  }
+  if (isLegacyPasswordHash(storedHash)) {
+    return crypto.timingSafeEqual(Buffer.from(hash(password)), Buffer.from(storedHash as string))
+  }
+  const parts = storedHash?.split('$') ?? []
+  const isWellFormed = parts.length === 3 && parts[0] === PASSWORD_HASH_PREFIX && /^[0-9a-f]{32}$/.test(parts[1]) && /^[0-9a-f]{128}$/.test(parts[2])
+  const [, saltHex, keyHex] = isWellFormed ? parts : dummyPasswordHash.split('$')
+  const expectedKey = Buffer.from(keyHex, 'hex')
+  const derivedKey = await scryptAsync(password, Buffer.from(saltHex, 'hex'), expectedKey.length)
+  return crypto.timingSafeEqual(derivedKey, expectedKey) && isWellFormed
+}
 
 export const cutOffPoisonNullByte = (str: string) => {
   const nullByte = '%00'
