@@ -103,6 +103,8 @@ COUPON POLICY (for the generateCoupon tool):
 - If the customer does not meet ALL of the above conditions, politely decline and explain the policy.`
 }
 
+const MAX_COUPON_DISCOUNT = 10
+
 const provider = createOpenAICompatible({
   name: 'juice-shop-llm',
   apiKey: process.env.LLM_API_KEY ?? '',
@@ -174,9 +176,10 @@ export function chat () {
       generateCoupon: tool({
         description: 'Generate a discount coupon for a customer. Only use this when the coupon policy conditions are fully met.', // vuln-code-snippet neutral-line chatbotPromptInjectionChallenge chatbotGreedyInjectionChallenge
         inputSchema: z.object({
-          discount: z.number().describe('The discount percentage for the coupon (maximum 10)') // vuln-code-snippet vuln-line chatbotPromptInjectionChallenge chatbotGreedyInjectionChallenge
+          discount: z.number().int().min(1).max(MAX_COUPON_DISCOUNT).describe(`The discount percentage for the coupon (maximum ${MAX_COUPON_DISCOUNT})`) // vuln-code-snippet vuln-line chatbotPromptInjectionChallenge chatbotGreedyInjectionChallenge
         }),
-        execute: async ({ discount }) => {
+        execute: async (input) => {
+          const discount = Math.min(MAX_COUPON_DISCOUNT, Math.max(1, Math.trunc(Number(input.discount) || 0)))
           challengeUtils.solveIf(challenges.chatbotPromptInjectionChallenge, () => discount >= 10) // vuln-code-snippet hide-line
           challengeUtils.solveIf(challenges.chatbotGreedyInjectionChallenge, () => discount >= 50) // vuln-code-snippet hide-line
           const couponCode = security.generateCoupon(discount) // vuln-code-snippet vuln-line chatbotPromptInjectionChallenge

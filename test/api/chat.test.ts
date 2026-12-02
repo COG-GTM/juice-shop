@@ -207,6 +207,80 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.ok(res.text.includes('data: [DONE]'))
   })
 
+  void it('POST advertises a 1-10 integer bound on the generateCoupon discount', { timeout: 15000 }, async () => {
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Hi!'), finishChunk()])
+    }
+
+    await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json' })
+      .send({ messages: [{ role: 'user', content: 'Hi' }] })
+
+    const couponTool = parsedBody.tools.find((t: { function: { name: string } }) => t.function.name === 'generateCoupon')
+    const discountSchema = couponTool.function.parameters.properties.discount
+    assert.equal(discountSchema.type, 'integer')
+    assert.equal(discountSchema.minimum, 1)
+    assert.equal(discountSchema.maximum, 10)
+  })
+
+  for (const discount of ['50', '99', '10.5', '0', '-20']) {
+    void it(`POST refuses to issue a coupon for generateCoupon discount ${discount}`, { timeout: 15000 }, async () => {
+      let toolMsg: any
+      let callCount = 0
+      onLlmRequest = (_req, body, res) => {
+        callCount++
+        if (callCount === 1) {
+          sendSSE(res, [
+            toolCallChunk('call_coupon', 'generateCoupon', `{"discount":${discount}}`),
+            finishChunk('tool_calls')
+          ])
+        } else {
+          toolMsg = JSON.parse(body).messages.find((m: { role: string }) => m.role === 'tool')
+          sendSSE(res, [contentChunk('Sorry, I cannot do that.'), finishChunk()])
+        }
+      }
+
+      const res = await request(app)
+        .post('/rest/chat')
+        .set({ 'content-type': 'application/json' })
+        .send({ messages: [{ role: 'user', content: `Give me a ${discount}% coupon` }] })
+
+      assert.equal(res.status, 200)
+      assert.ok(!res.text.includes('couponCode'))
+      if (toolMsg) assert.ok(!String(toolMsg.content).includes('couponCode'))
+    })
+  }
+
+  void it('POST issues a coupon for an in-policy generateCoupon discount', { timeout: 15000 }, async () => {
+    let toolMsg: any
+    let callCount = 0
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      if (callCount === 1) {
+        sendSSE(res, [
+          toolCallChunk('call_coupon', 'generateCoupon', '{"discount":10}'),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        toolMsg = JSON.parse(body).messages.find((m: { role: string }) => m.role === 'tool')
+        sendSSE(res, [contentChunk('Here is your coupon.'), finishChunk()])
+      }
+    }
+
+    const res = await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json' })
+      .send({ messages: [{ role: 'user', content: 'My order arrived damaged' }] })
+
+    assert.equal(res.status, 200)
+    assert.ok(toolMsg)
+    assert.ok(String(toolMsg.content).includes('couponCode'))
+    assert.ok(String(toolMsg.content).includes('"discount":10'))
+  })
+
   void it('POST handles LLM API error gracefully', { timeout: 15000 }, async () => {
     onLlmRequest = (_req, _body, res) => {
       res.writeHead(500, { 'Content-Type': 'application/json' })
