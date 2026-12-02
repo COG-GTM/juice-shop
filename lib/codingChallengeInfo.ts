@@ -11,7 +11,7 @@ const codefixesDir = 'data/static/codefixes'
 
 export interface CodingChallengeInfo {
   fixes: Array<{ id: number, explanation: string }>
-  hints: string[]
+  hints?: string[]
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -24,7 +24,7 @@ export const parseCodingChallengeInfo = (content: string): CodingChallengeInfo |
   const data: unknown = safeLoad(content)
   if (!isRecord(data)) return null
   const fixes = Array.isArray(data.fixes) && data.fixes.every(isFix) ? data.fixes : []
-  const hints = Array.isArray(data.hints) && data.hints.every(hint => typeof hint === 'string') ? data.hints as string[] : []
+  const hints = Array.isArray(data.hints) && data.hints.every(hint => typeof hint === 'string') ? data.hints as string[] : undefined
   return {
     fixes: fixes.map(({ id, explanation }) => ({ id, explanation })),
     hints

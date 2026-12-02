@@ -43,16 +43,20 @@ describe('codingChallengeInfo', () => {
 
     it('should drop a section that is not an array of the expected shape', () => {
       expect(parseCodingChallengeInfo('fixes:\n  find: 1\nhints:\n  - "Hint"\n')).to.deep.equal({ fixes: [], hints: ['Hint'] })
-      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints: "Hint"\n')).to.deep.equal({ fixes: [{ id: 1, explanation: 'Expl' }], hints: [] })
+      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints: "Hint"\n')).to.deep.equal({ fixes: [{ id: 1, explanation: 'Expl' }], hints: undefined })
     })
 
     it('should keep the valid section when the other has entries of the wrong shape', () => {
       expect(parseCodingChallengeInfo('fixes:\n  - id: "1"\n    explanation: "Expl"\nhints:\n  - "Hint"\n')).to.deep.equal({ fixes: [], hints: ['Hint'] })
-      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints:\n  - id: 1\n')).to.deep.equal({ fixes: [{ id: 1, explanation: 'Expl' }], hints: [] })
+      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints:\n  - id: 1\n')).to.deep.equal({ fixes: [{ id: 1, explanation: 'Expl' }], hints: undefined })
     })
 
-    it('should default missing fixes and hints to empty arrays', () => {
-      expect(parseCodingChallengeInfo('other: 1\n')).to.deep.equal({ fixes: [], hints: [] })
+    it('should default missing fixes to an empty array and leave missing hints undefined', () => {
+      expect(parseCodingChallengeInfo('other: 1\n')).to.deep.equal({ fixes: [], hints: undefined })
+    })
+
+    it('should keep an explicitly empty hints list', () => {
+      expect(parseCodingChallengeInfo('fixes: []\nhints: []\n')).to.deep.equal({ fixes: [], hints: [] })
     })
   })
 
@@ -82,7 +86,7 @@ describe('codingChallengeInfo', () => {
         const info = loadCodingChallengeInfo(key)
         expect(info, `Info file of ${key} could not be parsed`).to.not.equal(null)
         expect(info?.fixes.length, `Info file of ${key} has no fix explanations`).to.be.greaterThan(0)
-        expect(info?.hints.length, `Info file of ${key} has no hints`).to.be.greaterThan(0)
+        expect(info?.hints?.length, `Info file of ${key} has no hints`).to.be.greaterThan(0)
       }
     })
   })

@@ -57,7 +57,7 @@ describe('vulnCodeSnippet', () => {
       sinon.restore()
     })
 
-    it('should not reveal the vulnerable lines when the challenge has no hints', async () => {
+    it('should not reveal the vulnerable lines when the challenge info has no hints field', async () => {
       const key = 'loginAdminChallenge'
       const readFileSync = fs.readFileSync
       sinon.stub(fs, 'readFileSync').callsFake(((path: string, options: any) => path.endsWith('.info.yml') ? 'fixes: []\n' : readFileSync(path, options)) as any)
@@ -67,6 +67,17 @@ describe('vulnCodeSnippet', () => {
       await checkVulnLines()({ body: { key, selectedLines: [] } } as any, res, sinon.spy())
 
       expect(res.json).to.have.been.calledWith({ verdict: false, hint: undefined })
+    })
+
+    it('should reveal the vulnerable lines after the first attempt when the hints list is empty', async () => {
+      const key = 'adminSectionChallenge'
+      const readFileSync = fs.readFileSync
+      sinon.stub(fs, 'readFileSync').callsFake(((path: string, options: any) => path.endsWith('.info.yml') ? 'fixes: []\nhints: []\n' : readFileSync(path, options)) as any)
+      accuracy.storeFindItVerdict(key, false)
+
+      await checkVulnLines()({ body: { key, selectedLines: [] } } as any, res, sinon.spy())
+
+      expect(res.json).to.have.been.calledWith(sinon.match({ verdict: false, hint: sinon.match(/responsible for this vulnerability/) }))
     })
 
     it('should reveal the vulnerable lines once all configured hints were shown', async () => {
