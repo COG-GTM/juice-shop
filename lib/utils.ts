@@ -78,10 +78,7 @@ const getCtfKey = () => {
   if (process.env.CTF_KEY !== undefined && process.env.CTF_KEY !== '') {
     return process.env.CTF_KEY
   }
-  if (!generatedCtfKey) {
-    generatedCtfKey = crypto.randomBytes(32).toString('hex')
-    logger.warn('CTF_KEY is not set: CTF flags are signed with a random key generated for this process. Set CTF_KEY to get flags that stay stable across restarts and can be verified by a CTF scoreboard.')
-  }
+  generatedCtfKey ??= crypto.randomBytes(32).toString('hex')
   return generatedCtfKey
 }
 export const ctfFlag = (text: string) => {

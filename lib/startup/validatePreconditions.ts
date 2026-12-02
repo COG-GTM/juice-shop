@@ -102,6 +102,10 @@ const validatePreconditions = async ({ exitOnFailure = true } = {}) => {
     logger.info(`Check ${colors.bold('https://howto-llm.owasp-juice.shop')} for instructions on how to set up and configure the LLM API`)
   }
 
+  if (!process.env.CTF_KEY) {
+    logger.warn(`Environment variable ${colors.bold('CTF_KEY')} is not present: CTF flags are signed with a random key that changes on every restart (${colors.yellow('WARNING')})`)
+  }
+
   resolvePreconditionsReady()
 
   if ((!success || !asyncConditions) && exitOnFailure) {
