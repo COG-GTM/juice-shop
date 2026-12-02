@@ -218,6 +218,28 @@ describe('insecurity', () => {
     })
   })
 
+  describe('isDeluxe and isCustomer', () => {
+    const requestWith = (token: string) => ({ headers: { authorization: `Bearer ${token}` } } as unknown as Request)
+
+    it('recognize the role of an active session', () => {
+      const deluxe = security.authorize({ data: { id: 13, email: 'deluxe@juice-sh.op', role: security.roles.deluxe, deluxeToken: security.deluxeToken('deluxe@juice-sh.op') } })
+      const customer = security.authorize({ data: { id: 14, role: security.roles.customer } })
+
+      expect(security.isDeluxe(requestWith(deluxe))).to.equal(true)
+      expect(security.isCustomer(requestWith(customer))).to.equal(true)
+    })
+
+    it('do not recognize the role of a logged-out session', () => {
+      const deluxe = security.authorize({ data: { id: 15, email: 'deluxe@juice-sh.op', role: security.roles.deluxe, deluxeToken: security.deluxeToken('deluxe@juice-sh.op') } })
+      const customer = security.authorize({ data: { id: 16, role: security.roles.customer } })
+      security.authenticatedUsers.remove(deluxe)
+      security.authenticatedUsers.remove(customer)
+
+      expect(security.isDeluxe(requestWith(deluxe))).to.not.equal(true)
+      expect(security.isCustomer(requestWith(customer))).to.not.equal(true)
+    })
+  })
+
   describe('updateAuthenticatedUsers', () => {
     it('does not reinstall a logged-out token as cookie', () => {
       const token = security.authorize({ data: { id: 10 } })

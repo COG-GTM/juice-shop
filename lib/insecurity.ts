@@ -64,7 +64,7 @@ export const isAuthorized = () => {
     checkJwt(req, res, (error?: unknown) => {
       if (error !== undefined && error !== null) {
         next(error)
-      } else if (authenticatedUsers.isRevoked(utils.jwtFrom(req)) || !isActiveSession(utils.jwtFrom(req))) {
+      } else if (!isLiveSession(utils.jwtFrom(req))) {
         res.status(401).json({ status: 'error', message: 'Session has been terminated' })
       } else {
         next()
@@ -100,6 +100,8 @@ const sessionExpiryOf = (token: string): number | undefined => {
 const isUnexpired = (expiry?: number) => expiry !== undefined && Date.now() / 1000 < expiry
 
 const isActiveSession = (token: string) => isUnexpired(authenticatedUsers.sessionExpiries.get(token) ?? sessionExpiryOf(token))
+
+const isLiveSession = (token: string) => !authenticatedUsers.isRevoked(token) && isActiveSession(token)
 
 const revocationKey = (token: string) => {
   const parts = utils.unquote(token).split('.')
@@ -278,7 +280,7 @@ export const deluxeToken = (email: string) => {
 export const isAccounting = () => {
   return (req: Request, res: Response, next: NextFunction) => {
     const token = utils.jwtFrom(req)
-    const decodedToken = isActiveSession(token) && !authenticatedUsers.isRevoked(token) && decode(token)
+    const decodedToken = isLiveSession(token) && decode(token)
     if (decodedToken?.data?.role === roles.accounting) {
       next()
     } else {
@@ -288,12 +290,12 @@ export const isAccounting = () => {
 }
 
 export const isDeluxe = (req: Request) => {
-  const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
+  const decodedToken = isLiveSession(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
   return decodedToken?.data?.role === roles.deluxe && decodedToken?.data?.deluxeToken && decodedToken?.data?.deluxeToken === deluxeToken(decodedToken?.data?.email)
 }
 
 export const isCustomer = (req: Request) => {
-  const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
+  const decodedToken = isLiveSession(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
   return decodedToken?.data?.role === roles.customer
 }
 
