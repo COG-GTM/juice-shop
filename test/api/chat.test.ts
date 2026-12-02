@@ -9,6 +9,9 @@ import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
 import { createTestApp } from './helpers/setup'
+import { login } from './helpers/auth'
+import * as security from '../../lib/insecurity'
+import crypto from 'node:crypto'
 
 const MOCK_LLM_PORT = 43210
 
@@ -57,6 +60,12 @@ function finishChunk (reason: string = 'stop'): object {
     model: 'test-model',
     choices: [{ index: 0, delta: {}, finish_reason: reason }]
   }
+}
+
+function forgedToken (payload: object, alg: string = 'RS256', sign: (input: string) => string = () => 'invalid'): string {
+  const header = Buffer.from(JSON.stringify({ typ: 'JWT', alg })).toString('base64url')
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url')
+  return `${header}.${body}.${sign(`${header}.${body}`)}`
 }
 
 function sendSSE (res: http.ServerResponse, chunks: object[]): void {
@@ -265,5 +274,98 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       if (parsed.choices[0].finish_reason) continue
       assert.ok(parsed.choices[0].delta)
     }
+  })
+  void it('POST puts the username of a validly signed token into the system prompt', { timeout: 15000 }, async () => {
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + token })
+      .send({ messages: [{ role: 'user', content: 'What is my name?' }] })
+
+    assert.ok(parsedBody.messages[0].content.includes('The customer you are currently chatting with is bkimminich.'))
+  })
+
+  void it('POST ignores the user of a token with an invalid signature', { timeout: 15000 }, async () => {
+    const token = forgedToken({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) + 3600 })
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + token })
+      .send({ messages: [{ role: 'user', content: 'What is my name?' }] })
+
+    assert.ok(!parsedBody.messages[0].content.includes('currently chatting with'))
+  })
+
+  void it('POST ignores the user of an HS256 token signed with the public key', { timeout: 15000 }, async () => {
+    const token = forgedToken({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) + 3600 }, 'HS256',
+      (input) => crypto.createHmac('sha256', security.publicKey).update(input).digest('base64url'))
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + token })
+      .send({ messages: [{ role: 'user', content: 'What is my name?' }] })
+
+    assert.ok(!parsedBody.messages[0].content.includes('currently chatting with'))
+  })
+
+  void it('POST ignores the user of an expired token', { timeout: 15000 }, async () => {
+    const token = security.authorize({ data: { id: 1 } })
+    const [header, , signature] = token.split('.')
+    const decoded = security.decode(token) as { data: object, iat: number }
+    const expiredPayload = Buffer.from(JSON.stringify({ ...decoded, exp: decoded.iat - 1 })).toString('base64url')
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + `${header}.${expiredPayload}.${signature}` })
+      .send({ messages: [{ role: 'user', content: 'What is my name?' }] })
+
+    assert.ok(!parsedBody.messages[0].content.includes('currently chatting with'))
+  })
+
+  void it('POST getOrderById tool rejects a token with an invalid signature', { timeout: 15000 }, async () => {
+    const token = forgedToken({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) + 3600 })
+    let toolContent: string | undefined
+    let callCount = 0
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      if (callCount === 1) {
+        sendSSE(res, [
+          toolCallChunk('call_order', 'getOrderById', '{"orderId":"5267-f9cd5882f54c75a3"}'),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        const parsed = JSON.parse(body)
+        toolContent = parsed.messages.find((m: { role: string }) => m.role === 'tool')?.content
+        sendSSE(res, [contentChunk('Sorry'), finishChunk()])
+      }
+    }
+
+    await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + token })
+      .send({ messages: [{ role: 'user', content: 'Show order 5267-f9cd5882f54c75a3' }] })
+
+    assert.ok(toolContent?.includes('Customer not authenticated'))
   })
 })
