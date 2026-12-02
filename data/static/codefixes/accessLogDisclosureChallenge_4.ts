@@ -6,9 +6,9 @@
   app.use('/.well-known', serveIndexMiddleware, serveIndex('.well-known', { icons: true, view: 'details' }))
   app.use('/.well-known', express.static('.well-known'))
 
-  /* /encryptionkeys directory browsing */
-  app.use('/encryptionkeys', serveIndexMiddleware, serveIndex('encryptionkeys', { icons: true, view: 'details' }))
-  app.use('/encryptionkeys/:file', serveKeyFiles())
+  /* JWT public key */
+  app.get('/encryptionkeys/jwt.pub', serveJwtPublicKey())
+  app.use('/encryptionkeys', (req: Request, res: Response) => { res.sendStatus(404) })
 
   /* /logs directory browsing */
   app.use('/support/logs/:file', serveLogFiles())

@@ -49,6 +49,7 @@ module.exports = function (grunt) {
               'data/*.ts',
               'data/static/**',
               'encryptionkeys/**',
+              'privatekeys/**',
               'frontend/dist/frontend/**',
               'frontend/dist/bom/**',
               'frontend/src/**/*.ts',
