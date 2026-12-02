@@ -367,6 +367,24 @@ void describe('/api/Feedbacks CAPTCHA', () => {
     assert.equal(res.status, 401)
   })
 
+  void it('POST feedback with a list of CAPTCHA ids does not consume any of them', async () => {
+    const captchaRes = await request(app)
+      .get('/rest/captcha')
+    assert.equal(captchaRes.status, 200)
+
+    const bulkRes = await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send({ comment: 'Bulk', rating: 5, captchaId: [1, captchaRes.body.captchaId], captcha: 'wrong' })
+    assert.equal(bulkRes.status, 401)
+
+    const res = await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send({ comment: 'Bulk', rating: 5, captchaId: captchaRes.body.captchaId, captcha: captchaRes.body.answer })
+    assert.equal(res.status, 201)
+  })
+
   void it('POST feedback with an expired CAPTCHA is rejected', async () => {
     const captchaRes = await request(app)
       .get('/rest/captcha')

@@ -39,7 +39,8 @@ export function captchas () {
 
 export const verifyCaptcha = () => async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const captcha = await CaptchaModel.findOne({ where: { captchaId: req.body.captchaId } })
+    const captchaId = Number(req.body.captchaId)
+    const captcha = Number.isSafeInteger(captchaId) ? await CaptchaModel.findOne({ where: { captchaId } }) : null
     const valid = captcha != null &&
       await CaptchaModel.destroy({ where: { captchaId: captcha.captchaId } }) > 0 &&
       Date.now() - captcha.createdAt.getTime() <= CAPTCHA_TTL_MS &&
