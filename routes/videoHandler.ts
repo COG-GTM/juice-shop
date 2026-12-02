@@ -4,8 +4,9 @@
  */
 
 import fs from 'node:fs'
+import path from 'node:path'
 import config from 'config'
-import { type Request, type Response } from 'express'
+import { type NextFunction, type Request, type Response } from 'express'
 import { AllHtmlEntities as Entities } from 'html-entities'
 
 import * as challengeUtils from '../lib/challengeUtils'
@@ -16,34 +17,20 @@ import * as utils from '../lib/utils'
 const entities = new Entities()
 
 export const getVideo = () => {
-  return (req: Request, res: Response) => {
-    const path = videoPath()
-    const stat = fs.statSync(path)
-    const fileSize = stat.size
-    const range = req.headers.range
-    if (range) {
-      const parts = range.replace(/bytes=/, '').split('-')
-      const start = parseInt(parts[0], 10)
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1
-      const chunksize = (end - start) + 1
-      const file = fs.createReadStream(path, { start, end })
-      const head = {
-        'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-        'Accept-Ranges': 'bytes',
-        'Content-Length': chunksize,
-        'Content-Location': '/assets/public/videos/owasp_promo.mp4',
-        'Content-Type': 'video/mp4'
+  return (req: Request, res: Response, next: NextFunction) => {
+    const videoFile = path.resolve(videoPath())
+    const headers: Record<string, string> = { 'Content-Type': 'video/mp4' }
+    if (req.headers.range) {
+      const fileSize = fs.statSync(videoFile).size
+      if (typeof req.range(fileSize) === 'number') {
+        res.status(416).set('Content-Range', `bytes */${fileSize}`).end()
+        return
       }
-      res.writeHead(206, head)
-      file.pipe(res)
-    } else {
-      const head = {
-        'Content-Length': fileSize,
-        'Content-Type': 'video/mp4'
-      }
-      res.writeHead(200, head)
-      fs.createReadStream(path).pipe(res)
+      headers['Content-Location'] = '/assets/public/videos/owasp_promo.mp4'
     }
+    res.sendFile(videoFile, { headers }, (err) => {
+      if (err && !res.headersSent) next(err)
+    })
   }
 }
 
