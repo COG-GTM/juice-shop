@@ -21,6 +21,7 @@ import { reviewsCollection, ordersCollection } from '../data/mongodb'
 import { challenges } from '../data/datacache'
 import * as Prometheus from 'prom-client'
 import onFinished from 'on-finished'
+import crypto from 'node:crypto'
 
 const register = Prometheus.register
 
@@ -59,6 +60,25 @@ export function observeFileUploadMetricsMiddleware () {
         res.statusCode < 400 ? fileUploadsCountMetric.labels(file.mimetype).inc() : fileUploadErrorsMetric.labels(file.mimetype).inc()
       }
     })
+    next()
+  }
+}
+
+const sha256 = (value: string) => crypto.createHash('sha256').update(value).digest()
+
+export function requireScrapeToken () {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const expectedToken = process.env.METRICS_SCRAPE_TOKEN
+    if (!expectedToken) {
+      res.status(404).end()
+      return
+    }
+    const match = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '')
+    const providedToken = match?.[1] ?? ''
+    if (!crypto.timingSafeEqual(sha256(providedToken), sha256(expectedToken))) {
+      res.set('WWW-Authenticate', 'Bearer').status(401).end()
+      return
+    }
     next()
   }
 }
