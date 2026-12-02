@@ -1,0 +1,90 @@
+/*
+ * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
+ * SPDX-License-Identifier: MIT
+ */
+
+import { describe, it, before } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import request from 'supertest'
+import type { Express } from 'express'
+import type { Sequelize } from 'sequelize'
+import { createTestApp } from './helpers/setup'
+import { login, register } from './helpers/auth'
+
+let app: Express
+let sequelize: Sequelize
+
+async function newCustomer (email: string) {
+  const registration = await register(app, { email, password: 'ncc-1701' })
+  const { token, bid } = await login(app, { email, password: 'ncc-1701' })
+  return {
+    userId: registration.body.data.id as number,
+    basketId: bid as number,
+    authHeader: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+  }
+}
+
+async function stockOf (productId: number) {
+  const row = await sequelize.models.Quantity.findOne({ where: { ProductId: productId } })
+  return row?.get('quantity') as number
+}
+
+async function walletBalanceOf (userId: number) {
+  const row = await sequelize.models.Wallet.findOne({ where: { UserId: userId } })
+  return row?.get('balance') as number
+}
+
+function orderPdfCount () {
+  return fs.readdirSync('ftp/').filter(file => file.startsWith('order_')).length
+}
+
+before(async () => {
+  const result = await createTestApp()
+  app = result.app
+  sequelize = result.sequelize
+}, { timeout: 60000 })
+
+void describe('/rest/basket/:id/checkout with wallet payment', () => {
+  void it('POST checkout with insufficient wallet balance changes neither stock nor basket and writes no PDF', async () => {
+    const { userId, basketId, authHeader } = await newCustomer('broke.customer@juice-sh.op')
+    const itemRes = await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: basketId, ProductId: 1, quantity: 3 })
+    assert.equal(itemRes.status, 200)
+
+    const stockBefore = await stockOf(1)
+    const pdfsBefore = orderPdfCount()
+
+    const res = await request(app)
+      .post(`/rest/basket/${basketId}/checkout`)
+      .set(authHeader)
+      .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('Insufficient wallet balance.'))
+
+    assert.equal(await stockOf(1), stockBefore)
+    assert.equal(await sequelize.models.BasketItem.count({ where: { BasketId: basketId } }), 1)
+    assert.equal(await walletBalanceOf(userId), 0)
+    assert.equal(orderPdfCount(), pdfsBefore)
+  })
+
+  void it('POST parallel checkouts cannot spend the same wallet balance twice', async () => {
+    const { userId, basketId, authHeader } = await newCustomer('racing.customer@juice-sh.op')
+    const itemRes = await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: basketId, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+
+    const product = await sequelize.models.Product.findByPk(1)
+    const price = product?.get('price') as number
+    await sequelize.models.Wallet.update({ balance: price }, { where: { UserId: userId }, validate: false })
+    const stockBefore = await stockOf(1)
+
+    const responses = await Promise.all(Array.from({ length: 5 }, async () => await request(app)
+      .post(`/rest/basket/${basketId}/checkout`)
+      .set(authHeader)
+      .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })))
+
+    assert.equal(responses.filter(res => res.status === 200).length, 1)
+    assert.equal(await stockOf(1), stockBefore - 1)
+    assert.equal(await walletBalanceOf(userId), Math.round(price / 10))
+    assert.equal(await sequelize.models.BasketItem.count({ where: { BasketId: basketId } }), 0)
+  })
+})

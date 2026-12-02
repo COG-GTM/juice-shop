@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import config from 'config'
 import { type Request, type Response, type NextFunction } from 'express'
+import { Op } from 'sequelize'
 
 import { challenges, products } from '../data/datacache'
 import * as challengeUtils from '../lib/challengeUtils'
@@ -19,6 +20,7 @@ import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 import * as db from '../data/mongodb'
+import { sequelize } from '../models/index'
 
 interface Product {
   quantity: number
@@ -27,6 +29,21 @@ interface Product {
   price: number
   total: number
   bonus: number
+}
+
+class InsufficientWalletBalanceError extends Error {
+  constructor () {
+    super('Insufficient wallet balance.')
+  }
+}
+
+let checkoutQueue: Promise<unknown> = Promise.resolve()
+
+// SQLite allows only one write transaction at a time, so checkouts are committed one after another
+async function serializeCheckout<T> (task: () => Promise<T>): Promise<T> {
+  const result = checkoutQueue.then(task, task)
+  checkoutQueue = result.catch(() => undefined)
+  return await result
 }
 
 export function placeOrder () {
@@ -39,47 +56,15 @@ export function placeOrder () {
           const email = customer ? customer.data ? customer.data.email : '' : ''
           const orderId = security.hash(email).slice(0, 4) + '-' + utils.randomHexString(16)
           const pdfFile = `order_${orderId}.pdf`
-          const { default: PDFDocument } = await import('pdfkit')
-          const doc = new PDFDocument()
           const date = new Date().toJSON().slice(0, 10)
-          const fileWriter = doc.pipe(fs.createWriteStream(path.join('ftp/', pdfFile)))
-
-          fileWriter.on('finish', () => {
-            void (async () => {
-              void basket.update({ coupon: null })
-              await BasketItemModel.destroy({ where: { BasketId: id } })
-              res.json({ orderConfirmation: orderId })
-            })()
-          })
-
-          doc.font('Times-Roman').fontSize(40).text(config.get<string>('application.name'), { align: 'center' })
-          doc.moveTo(70, 115).lineTo(540, 115).stroke()
-          doc.moveTo(70, 120).lineTo(540, 120).stroke()
-          doc.fontSize(20).moveDown()
-          doc.font('Times-Roman').fontSize(20).text(req.__('Order Confirmation'), { align: 'center' })
-          doc.fontSize(20).moveDown()
-          doc.font('Times-Roman').fontSize(15).text(`${req.__('Customer')}: ${email}`, { align: 'left' })
-          doc.font('Times-Roman').fontSize(15).text(`${req.__('Order')} #: ${orderId}`, { align: 'left' })
-          doc.moveDown()
-          doc.font('Times-Roman').fontSize(15).text(`${req.__('Date')}: ${date}`, { align: 'left' })
-          doc.moveDown()
-          doc.moveDown()
           let totalPrice = 0
           const basketProducts: Product[] = []
+          const basketItems: Array<{ ProductId: number, quantity: number }> = []
           let totalPoints = 0
           for (const { BasketItem, price, deluxePrice, name, id } of basket.Products ?? []) {
             if (BasketItem != null) {
               challengeUtils.solveIf(challenges.christmasSpecialChallenge, () => { return BasketItem.ProductId === products.christmasSpecial.id })
-              try {
-                const quantityRow = await QuantityModel.findOne({ where: { ProductId: BasketItem.ProductId } })
-                if (quantityRow) {
-                  const newQuantity = quantityRow.quantity - BasketItem.quantity
-                  await QuantityModel.update({ quantity: newQuantity }, { where: { ProductId: BasketItem.ProductId } })
-                }
-              } catch (error: unknown) {
-                next(error)
-                return
-              }
+              basketItems.push({ ProductId: BasketItem.ProductId, quantity: BasketItem.quantity })
               let itemPrice: number
               if (security.isDeluxe(req)) {
                 itemPrice = deluxePrice
@@ -97,19 +82,14 @@ export function placeOrder () {
                 bonus: itemBonus
               }
               basketProducts.push(product)
-              doc.text(`${BasketItem.quantity}x ${req.__(name)} ${req.__('ea.')} ${itemPrice} = ${itemTotal}¤`)
-              doc.moveDown()
               totalPrice += itemTotal
               totalPoints += itemBonus
             }
           }
-          doc.moveDown()
           const discount = calculateApplicableDiscount(basket, req) ?? 0
           let discountAmount = '0'
           if (discount > 0) {
             discountAmount = (totalPrice * (discount / 100)).toFixed(2)
-            doc.text(discount + '% discount from coupon: -' + discountAmount + '¤')
-            doc.moveDown()
             totalPrice -= parseFloat(discountAmount)
           }
           const deliveryMethod = {
@@ -127,37 +107,37 @@ export function placeOrder () {
           }
           const deliveryAmount = security.isDeluxe(req) ? deliveryMethod.deluxePrice : deliveryMethod.price
           totalPrice += deliveryAmount
-          doc.text(`${req.__('Delivery Price')}: ${deliveryAmount.toFixed(2)}¤`)
-          doc.moveDown()
-          doc.font('Helvetica-Bold').fontSize(20).text(`${req.__('Total Price')}: ${totalPrice.toFixed(2)}¤`)
-          doc.moveDown()
-          doc.font('Helvetica-Bold').fontSize(15).text(`${req.__('Bonus Points Earned')}: ${totalPoints}`)
-          doc.font('Times-Roman').fontSize(15).text(`(${req.__('The bonus points from this order will be added 1:1 to your wallet ¤-fund for future purchases!')}`)
-          doc.moveDown()
-          doc.moveDown()
-          doc.font('Times-Roman').fontSize(15).text(req.__('Thank you for your order!'))
 
           challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 })
 
-          if (req.body.UserId) {
-            if (req.body.orderDetails && req.body.orderDetails.paymentId === 'wallet') {
-              const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
-              if ((wallet != null) && wallet.balance >= totalPrice) {
-                await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
-              } else {
-                next(new Error('Insufficient wallet balance.'))
-                return
-              }
-            }
-            try {
-              await WalletModel.increment({ balance: totalPoints }, { where: { UserId: req.body.UserId } })
-            } catch (error: unknown) {
-              next(error)
-              return
-            }
+          try {
+            await serializeCheckout(async () => {
+              await sequelize.transaction(async (transaction) => {
+                if (req.body.UserId) {
+                  if (req.body.orderDetails && req.body.orderDetails.paymentId === 'wallet') {
+                    const [affectedRows] = await WalletModel.update(
+                      { balance: sequelize.literal(`balance - ${sequelize.escape(totalPrice)}`) as unknown as number },
+                      { where: { UserId: req.body.UserId, balance: { [Op.gte]: totalPrice } }, transaction }
+                    )
+                    if (affectedRows === 0) {
+                      throw new InsufficientWalletBalanceError()
+                    }
+                  }
+                  await WalletModel.increment({ balance: totalPoints }, { where: { UserId: req.body.UserId }, transaction })
+                }
+                for (const { ProductId, quantity } of basketItems) {
+                  await QuantityModel.decrement({ quantity }, { where: { ProductId }, transaction })
+                }
+                await basket.update({ coupon: null }, { transaction })
+                await BasketItemModel.destroy({ where: { BasketId: id }, transaction })
+              })
+            })
+          } catch (error: unknown) {
+            next(error)
+            return
           }
 
-          db.ordersCollection.insert({
+          await db.ordersCollection.insert({
             promotionalAmount: discountAmount,
             paymentId: req.body.orderDetails ? req.body.orderDetails.paymentId : null,
             addressId: req.body.orderDetails ? req.body.orderDetails.addressId : null,
@@ -169,9 +149,50 @@ export function placeOrder () {
             bonus: totalPoints,
             deliveryPrice: deliveryAmount,
             eta: deliveryMethod.eta.toString()
-          }).then(() => {
-            doc.end()
           })
+
+          const { default: PDFDocument } = await import('pdfkit')
+          const doc = new PDFDocument()
+          const fileWriter = doc.pipe(fs.createWriteStream(path.join('ftp/', pdfFile)))
+          fileWriter.on('finish', () => {
+            res.json({ orderConfirmation: orderId })
+          })
+          fileWriter.on('error', (error: Error) => {
+            doc.unpipe(fileWriter)
+            next(error)
+          })
+
+          doc.font('Times-Roman').fontSize(40).text(config.get<string>('application.name'), { align: 'center' })
+          doc.moveTo(70, 115).lineTo(540, 115).stroke()
+          doc.moveTo(70, 120).lineTo(540, 120).stroke()
+          doc.fontSize(20).moveDown()
+          doc.font('Times-Roman').fontSize(20).text(req.__('Order Confirmation'), { align: 'center' })
+          doc.fontSize(20).moveDown()
+          doc.font('Times-Roman').fontSize(15).text(`${req.__('Customer')}: ${email}`, { align: 'left' })
+          doc.font('Times-Roman').fontSize(15).text(`${req.__('Order')} #: ${orderId}`, { align: 'left' })
+          doc.moveDown()
+          doc.font('Times-Roman').fontSize(15).text(`${req.__('Date')}: ${date}`, { align: 'left' })
+          doc.moveDown()
+          doc.moveDown()
+          for (const { quantity, name, price, total } of basketProducts) {
+            doc.text(`${quantity}x ${name} ${req.__('ea.')} ${price} = ${total}¤`)
+            doc.moveDown()
+          }
+          doc.moveDown()
+          if (discount > 0) {
+            doc.text(discount + '% discount from coupon: -' + discountAmount + '¤')
+            doc.moveDown()
+          }
+          doc.text(`${req.__('Delivery Price')}: ${deliveryAmount.toFixed(2)}¤`)
+          doc.moveDown()
+          doc.font('Helvetica-Bold').fontSize(20).text(`${req.__('Total Price')}: ${totalPrice.toFixed(2)}¤`)
+          doc.moveDown()
+          doc.font('Helvetica-Bold').fontSize(15).text(`${req.__('Bonus Points Earned')}: ${totalPoints}`)
+          doc.font('Times-Roman').fontSize(15).text(`(${req.__('The bonus points from this order will be added 1:1 to your wallet ¤-fund for future purchases!')}`)
+          doc.moveDown()
+          doc.moveDown()
+          doc.font('Times-Roman').fontSize(15).text(req.__('Thank you for your order!'))
+          doc.end()
         } else {
           next(new Error(`Basket with id=${id} does not exist.`))
         }
