@@ -79,12 +79,38 @@ void describe('/rest/user/security-question', () => {
     assert.equal(res.body.question.question, 'Your eldest siblings middle name?')
   })
 
-  void it('GET security question returns nothing for an unknown email address', async () => {
-    const res = await request(app)
+  void it('GET security question returns a stable decoy question for an unknown email address', async () => {
+    const first = await request(app)
+      .get('/rest/user/security-question?email=horst@unknown-us.er')
+    const second = await request(app)
       .get('/rest/user/security-question?email=horst@unknown-us.er')
 
-    assert.equal(res.status, 200)
-    assert.deepEqual(res.body, {})
+    assert.equal(first.status, 200)
+    assert.equal(typeof first.body.question.id, 'number')
+    assert.equal(typeof first.body.question.question, 'string')
+    assert.deepEqual(second.body, first.body)
+  })
+
+  void it('GET security question responds identically shaped for registered and unregistered email addresses', async () => {
+    const known = await request(app)
+      .get(`/rest/user/security-question?email=bender@${config.get<string>('application.domain')}`)
+    const unknown = await request(app)
+      .get('/rest/user/security-question?email=fritz@unknown-us.er')
+
+    assert.equal(unknown.status, known.status)
+    assert.deepEqual(Object.keys(unknown.body), Object.keys(known.body))
+    assert.deepEqual(Object.keys(unknown.body.question).sort(), Object.keys(known.body.question).sort())
+  })
+
+  void it('GET security question is rate limited per email address', async () => {
+    const email = 'ratelimit@unknown-us.er'
+    for (let i = 0; i < 10; i++) {
+      const res = await request(app).get(`/rest/user/security-question?email=${email}`)
+      assert.equal(res.status, 200)
+    }
+    const res = await request(app).get(`/rest/user/security-question?email=${email}`)
+
+    assert.equal(res.status, 429)
   })
 
   void it('GET security question throws error for missing email address', async () => {

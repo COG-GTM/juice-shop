@@ -7,6 +7,7 @@ import { type Request, type Response, type NextFunction } from 'express'
 import { SecurityAnswerModel } from '../models/securityAnswer'
 import { UserModel } from '../models/user'
 import { SecurityQuestionModel } from '../models/securityQuestion'
+import * as security from '../lib/insecurity'
 
 export function securityQuestion () {
   return async ({ query }: Request, res: Response, next: NextFunction) => {
@@ -18,12 +19,14 @@ export function securityQuestion () {
           where: { email: email?.toString() }
         }]
       })
-      if (answer != null) {
-        const question = await SecurityQuestionModel.findByPk(answer.SecurityQuestionId)
-        res.json({ question })
-      } else {
-        res.json({})
+      const questions = await SecurityQuestionModel.findAll({ order: [['id', 'ASC']] })
+      let question = questions.find(q => q.id === answer?.SecurityQuestionId)
+      if (question == null && questions.length > 0) {
+        // Unregistered emails get a stable decoy question so the response does not reveal whether an account exists
+        const index = parseInt(security.hmac(String(email)).substring(0, 8), 16) % questions.length
+        question = questions[index]
       }
+      res.json({ question })
     } catch (error) {
       next(error)
     }
