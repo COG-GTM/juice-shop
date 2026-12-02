@@ -100,6 +100,8 @@ void describe('/api/Products/:id', () => {
         description: '<a href="http://kimminich.de" target="_blank">More...</a>'
       })
     assert.equal(res.status, 401)
+    assert.match(res.text, /UnauthorizedError: Access denied/)
+    assert.doesNotMatch(res.text, /node_modules|\.ts:\d+/)
   })
 
   void it('PUT update existing product is forbidden via API even when authenticated', async () => {
