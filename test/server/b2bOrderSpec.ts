@@ -69,6 +69,38 @@ describe('b2bOrder', () => {
     expect(res.status).to.have.been.calledWith(400)
   })
 
+  it('rejects more than 10 customer references', () => {
+    req.body.orderLinesData = JSON.stringify({ productId: 1, quantity: 1, customerReference: Array(11).fill('PO1') })
+
+    b2bOrder()(req, res)
+
+    expect(res.status).to.have.been.calledWith(400)
+  })
+
+  it('accepts strings of up to 100 characters', () => {
+    req.body.orderLinesData = JSON.stringify({ productId: 1, quantity: 1, customerReference: 'x'.repeat(100), couponCode: 'x'.repeat(100) })
+
+    b2bOrder()(req, res)
+
+    expect(res.status).to.have.callCount(0)
+  })
+
+  it('rejects customer references longer than 100 characters', () => {
+    req.body.orderLinesData = JSON.stringify({ productId: 1, quantity: 1, customerReference: ['x'.repeat(101)] })
+
+    b2bOrder()(req, res)
+
+    expect(res.status).to.have.been.calledWith(400)
+  })
+
+  it('rejects coupon codes longer than 100 characters', () => {
+    req.body.orderLinesData = JSON.stringify({ productId: 1, quantity: 1, couponCode: 'x'.repeat(101) })
+
+    b2bOrder()(req, res)
+
+    expect(res.status).to.have.been.calledWith(400)
+  })
+
   it('rejects broken JSON', () => {
     req.body.orderLinesData = '{ "productId: 28'
 
