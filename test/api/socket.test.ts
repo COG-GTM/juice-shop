@@ -104,90 +104,80 @@ const connect = async (auth?: Record<string, string>, extraHeaders?: Record<stri
 const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 200)) }
 
 const xssPayload = '<iframe src="javascript:alert(`xss`)">'
+const svgPayload = '../../../redirect?to=https://placecats.com/g/200/100?x=https://github.com/juice-shop/juice-shop'
 
 void describe('WebSocket challenge verification events', () => {
   beforeEach(() => {
     challenges.localXssChallenge.solved = false
     challenges.closeNotificationsChallenge.solved = false
+    challenges.svgInjectionChallenge.solved = false
   })
 
-  void it('ignores verifyLocalXssChallenge from an unauthenticated socket', async () => {
-    const socket = await connect()
-    socket.emit('verifyLocalXssChallenge', xssPayload)
+  const validToken = () => security.authorize({ data: { id: 1 } })
+  const encode = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+
+  const solvedAfterEmit = async (challenge: { solved: boolean }, event: string, data: unknown, token?: unknown, auth?: Record<string, string>, extraHeaders?: Record<string, string>) => {
+    const socket = await connect(auth, extraHeaders)
+    if (token === undefined) {
+      socket.emit(event, data)
+    } else {
+      socket.emit(event, data, token)
+    }
     await settle()
     socket.disconnect()
-    assert.equal(challenges.localXssChallenge.solved, false)
+    return challenge.solved
+  }
+
+  void it('ignores verifyLocalXssChallenge without a token', async () => {
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload), false)
   })
 
-  void it('ignores verifyCloseNotificationsChallenge from an unauthenticated socket', async () => {
-    const socket = await connect()
-    socket.emit('verifyCloseNotificationsChallenge', [{}, {}])
-    await settle()
-    socket.disconnect()
-    assert.equal(challenges.closeNotificationsChallenge.solved, false)
+  void it('ignores verifyLocalXssChallenge with a null token', async () => {
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, null), false)
   })
 
-  void it('ignores verification events carrying a forged token', async () => {
-    const socket = await connect({ token: 'eyJhbGciOiJub25lIn0.eyJkYXRhIjp7ImlkIjoxfX0.' })
-    socket.emit('verifyLocalXssChallenge', xssPayload)
-    await settle()
-    socket.disconnect()
-    assert.equal(challenges.localXssChallenge.solved, false)
+  void it('ignores verifyCloseNotificationsChallenge without a token', async () => {
+    assert.equal(await solvedAfterEmit(challenges.closeNotificationsChallenge, 'verifyCloseNotificationsChallenge', [{}, {}]), false)
   })
 
-  void it('ignores verification events carrying an HS256 token signed with the public key', async () => {
-    const encode = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  void it('ignores verifySvgInjectionChallenge without a token', async () => {
+    assert.equal(await solvedAfterEmit(challenges.svgInjectionChallenge, 'verifySvgInjectionChallenge', svgPayload), false)
+  })
+
+  void it('ignores a valid token sent only in the handshake or cookie', async () => {
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, null, { token: validToken() }), false)
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, undefined, undefined, { Cookie: `token=${validToken()}` }), false)
+  })
+
+  void it('ignores an unsigned alg:none token', async () => {
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, 'eyJhbGciOiJub25lIn0.eyJkYXRhIjp7ImlkIjoxfX0.'), false)
+  })
+
+  void it('ignores an HS256 token signed with the public key', async () => {
     const unsigned = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ data: { id: 1 } })}`
     const token = `${unsigned}.${crypto.createHmac('sha256', security.publicKey).update(unsigned).digest('base64url')}`
-    const socket = await connect({ token })
-    socket.emit('verifyLocalXssChallenge', xssPayload)
-    await settle()
-    socket.disconnect()
-    assert.equal(challenges.localXssChallenge.solved, false)
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, token), false)
   })
 
-  void it('ignores verification events carrying an expired token', async () => {
-    const socket = await connect({ token: security.authorize({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) - 60 }) })
-    socket.emit('verifyLocalXssChallenge', xssPayload)
-    await settle()
-    socket.disconnect()
-    assert.equal(challenges.localXssChallenge.solved, false)
+  void it('ignores an expired token', async () => {
+    const token = security.authorize({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) - 60 })
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, token), false)
   })
 
-  void it('ignores verification events with a malformed token cookie without crashing', async () => {
-    const socket = await connect(undefined, { Cookie: 'token=%E0%A4%A' })
-    socket.emit('verifyLocalXssChallenge', xssPayload)
-    await settle()
-    socket.disconnect()
-    assert.equal(challenges.localXssChallenge.solved, false)
-    const authenticated = await connect({ token: security.authorize({ data: { id: 1 } }) })
-    authenticated.emit('verifyLocalXssChallenge', xssPayload)
-    await settle()
-    authenticated.disconnect()
-    assert.equal(challenges.localXssChallenge.solved, true)
+  void it('ignores a malformed token without breaking later verification', async () => {
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, '%%%.@@@.!!!'), false)
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, validToken()), true)
   })
 
-  void it('accepts verifyLocalXssChallenge with a valid token passed alongside the event', async () => {
-    const socket = await connect()
-    socket.emit('verifyLocalXssChallenge', xssPayload, security.authorize({ data: { id: 1 } }))
-    await settle()
-    socket.disconnect()
-    assert.equal(challenges.localXssChallenge.solved, true)
+  void it('accepts verifyLocalXssChallenge with a valid token', async () => {
+    assert.equal(await solvedAfterEmit(challenges.localXssChallenge, 'verifyLocalXssChallenge', xssPayload, validToken()), true)
   })
 
-  void it('accepts verifyLocalXssChallenge from a socket authenticated via handshake auth', async () => {
-    const socket = await connect({ token: security.authorize({ data: { id: 1 } }) })
-    socket.emit('verifyLocalXssChallenge', xssPayload)
-    await settle()
-    socket.disconnect()
-    assert.equal(challenges.localXssChallenge.solved, true)
+  void it('accepts verifySvgInjectionChallenge with a valid token', async () => {
+    assert.equal(await solvedAfterEmit(challenges.svgInjectionChallenge, 'verifySvgInjectionChallenge', svgPayload, validToken()), true)
   })
 
-  void it('accepts verifyCloseNotificationsChallenge from a socket authenticated via token cookie', async () => {
-    const socket = await connect(undefined, { Cookie: `token=${security.authorize({ data: { id: 1 } })}` })
-    socket.emit('verifyCloseNotificationsChallenge', [{}, {}])
-    await settle()
-    socket.disconnect()
-    assert.equal(challenges.closeNotificationsChallenge.solved, true)
+  void it('accepts verifyCloseNotificationsChallenge with a valid token', async () => {
+    assert.equal(await solvedAfterEmit(challenges.closeNotificationsChallenge, 'verifyCloseNotificationsChallenge', [{}, {}], validToken()), true)
   })
 })

@@ -17,11 +17,6 @@ const globalWithSocketIO = global as typeof globalThis & {
   io: SocketIOClientStatic & Server
 }
 
-const tokenFromCookieHeader = (cookieHeader?: string) => {
-  const cookie = cookieHeader?.split(';').map((c) => c.trim()).find((c) => c.startsWith('token='))
-  return cookie ? decodeURIComponent(cookie.substring('token='.length)) : undefined
-}
-
 const verifiedClaims = (token: string) => {
   const [header, payload, signature] = token.split('.')
   if (!header || !payload || !signature) return undefined
@@ -32,12 +27,9 @@ const verifiedClaims = (token: string) => {
   return claims
 }
 
-const isAuthenticated = (socket: any, eventToken?: unknown) => {
+const isAuthenticated = (token: unknown) => {
+  if (typeof token !== 'string' || token === '') return false
   try {
-    const token = typeof eventToken === 'string' && eventToken !== ''
-      ? eventToken
-      : socket.handshake?.auth?.token ?? tokenFromCookieHeader(socket.handshake?.headers?.cookie)
-    if (typeof token !== 'string' || token === '') return false
     return !!verifiedClaims(token)?.data
   } catch {
     return false
@@ -67,18 +59,18 @@ const registerWebsocketEvents = (server: any) => {
     })
 
     socket.on('verifyLocalXssChallenge', (data: any, token?: unknown) => {
-      if (!isAuthenticated(socket, token)) return
+      if (!isAuthenticated(token)) return
       challengeUtils.solveIf(challenges.localXssChallenge, () => { return utils.contains(data, '<iframe src="javascript:alert(`xss`)">') })
       challengeUtils.solveIf(challenges.xssBonusChallenge, () => { return utils.contains(data, config.get('challenges.xssBonusPayload')) })
     })
 
     socket.on('verifySvgInjectionChallenge', (data: any, token?: unknown) => {
-      if (!isAuthenticated(socket, token)) return
+      if (!isAuthenticated(token)) return
       challengeUtils.solveIf(challenges.svgInjectionChallenge, () => { return data?.match(/.*\.\.\/\.\.\/\.\.[\w/-]*?\/redirect\?to=https?:\/\/placecats.com\/(g\/)?[\d]+\/[\d]+.*/) && security.isRedirectAllowed(data) })
     })
 
     socket.on('verifyCloseNotificationsChallenge', (data: any, token?: unknown) => {
-      if (!isAuthenticated(socket, token)) return
+      if (!isAuthenticated(token)) return
       challengeUtils.solveIf(challenges.closeNotificationsChallenge, () => { return Array.isArray(data) && data.length > 1 })
     })
   })
