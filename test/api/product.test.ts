@@ -6,6 +6,8 @@
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
+import fs from 'node:fs'
+import i18n from 'i18n'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
@@ -106,6 +108,26 @@ void describe('/api/Products/:id', () => {
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.equal(res.body.data.description, '<a href="http://kimminich.de" target="_blank">More...</a>')
+  })
+
+  void it('GET product with edited description does not add it to the i18n catalog or locale files', async () => {
+    const original = (await request(app).get('/api/Products/1')).body.data.description
+    const description = 'Untranslated description ' + Date.now()
+    await request(app).put('/api/Products/1').set(jsonHeader).send({ description })
+    try {
+      const res = await request(app)
+        .get('/api/Products/1')
+        .set('Cookie', 'language=de_DE')
+      assert.equal(res.status, 200)
+      assert.equal(res.body.data.description, description)
+      for (const locale of ['en', 'de_DE']) {
+        assert.equal(Object.prototype.hasOwnProperty.call(i18n.getCatalog(locale) ?? {}, description), false)
+        const file = `i18n/${locale}.json`
+        assert.equal(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(description), false)
+      }
+    } finally {
+      await request(app).put('/api/Products/1').set(jsonHeader).send({ description: original })
+    }
   })
 
   void it('DELETE existing product is forbidden via public API', async () => {
