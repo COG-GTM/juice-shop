@@ -14,8 +14,8 @@ export function logout () {
     if (bearerToken) {
       security.authenticatedUsers.remove(req.cookies?.token)
       security.authenticatedUsers.remove(req.body?.token)
+      res.clearCookie('token')
     }
-    res.clearCookie('token')
     res.json({ status: 'success' })
   }
 }

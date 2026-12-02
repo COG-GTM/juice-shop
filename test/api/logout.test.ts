@@ -83,6 +83,7 @@ void describe('/rest/user/logout', () => {
       .post('/rest/user/logout')
       .set('Cookie', 'token=' + token)
     assert.equal(res.status, 200)
+    assert.equal(res.headers['set-cookie'], undefined)
 
     const cards = await request(app)
       .get('/api/Cards')
