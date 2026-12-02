@@ -202,6 +202,32 @@ describe('insecurity', () => {
     })
   })
 
+  describe('updateAuthenticatedUsers', () => {
+    it('does not reinstall a logged-out token as cookie', () => {
+      const token = security.authorize({ data: { id: 10 } })
+      security.authenticatedUsers.put(token, { data: { id: 10 } as unknown as UserModel })
+      security.authenticatedUsers.remove(token)
+      const res = { cookie: sinon.spy() }
+      const next = sinon.spy()
+
+      security.updateAuthenticatedUsers()({ cookies: { token }, headers: {} } as unknown as Request, res as unknown as Response, next)
+
+      expect(res.cookie).to.have.callCount(0)
+      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+      expect(next).to.have.callCount(1)
+    })
+
+    it('registers an active token that is not yet known', () => {
+      const token = security.authorize({ data: { id: 11 } })
+      const res = { cookie: sinon.spy() }
+
+      security.updateAuthenticatedUsers()({ cookies: { token }, headers: {} } as unknown as Request, res as unknown as Response, sinon.spy())
+
+      expect(res.cookie).to.have.been.calledWith('token', token)
+      expect(security.authenticatedUsers.get(token)?.data.id).to.equal(11)
+    })
+  })
+
   describe('isAccounting', () => {
     const accountingRequest = (token: string) => ({ headers: { authorization: `Bearer ${token}` } } as unknown as Request)
     let clock: sinon.SinonFakeTimers | undefined
