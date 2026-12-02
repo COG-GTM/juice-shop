@@ -41,10 +41,10 @@ describe('metrics', () => {
   })
 
   describe('observeFileUploadMetricsMiddleware', () => {
-    async function fileTypeLabels (metricName: string) {
+    async function fileTypeCounts (metricName: string) {
       const metric = Prometheus.register.getSingleMetric(metricName)
       const { values } = await metric!.get()
-      return new Set(values.map(v => v.labels.file_type))
+      return new Map(values.map(v => [v.labels.file_type as string, v.value]))
     }
 
     async function upload (mimetype: string, status: number) {
@@ -59,19 +59,21 @@ describe('metrics', () => {
     }
 
     it('labels successful and failed uploads with bounded file types', async () => {
+      const successBefore = await fileTypeCounts('file_uploads_count')
+      const errorBefore = await fileTypeCounts('file_upload_errors')
       for (let i = 0; i < 50; i++) {
         await upload(`x/success${i}`, 204)
         await upload(`x/error${i}`, 500)
       }
       await upload('application/pdf', 204)
 
-      const successLabels = await fileTypeLabels('file_uploads_count')
-      const errorLabels = await fileTypeLabels('file_upload_errors')
-      expect([...successLabels].every(label => label === 'other' || label === fileTypeLabel(label))).to.equal(true)
-      expect([...errorLabels].every(label => label === 'other' || label === fileTypeLabel(label))).to.equal(true)
-      expect(successLabels).to.include('application/pdf')
-      expect(successLabels).to.include('other')
-      expect(errorLabels).to.include('other')
+      const successAfter = await fileTypeCounts('file_uploads_count')
+      const errorAfter = await fileTypeCounts('file_upload_errors')
+      expect([...successAfter.keys()].every(label => label === 'other' || label === fileTypeLabel(label))).to.equal(true)
+      expect([...errorAfter.keys()].every(label => label === 'other' || label === fileTypeLabel(label))).to.equal(true)
+      expect((successAfter.get('other') ?? 0) - (successBefore.get('other') ?? 0)).to.equal(50)
+      expect((errorAfter.get('other') ?? 0) - (errorBefore.get('other') ?? 0)).to.equal(50)
+      expect((successAfter.get('application/pdf') ?? 0) - (successBefore.get('application/pdf') ?? 0)).to.equal(1)
     })
   })
 })
