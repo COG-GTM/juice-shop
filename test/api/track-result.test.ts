@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
+import * as db from '../../data/mongodb'
 
 let app: Express
 
@@ -18,30 +19,30 @@ before(async () => {
 
 void describe('/rest/track-order/:id', () => {
   void it('GET tracking results for the order id', async () => {
+    const [order]: any[] = await db.ordersCollection.find({})
     const res = await request(app)
-      .get('/rest/track-order/5267-f9cd5882f54c75a3')
+      .get(`/rest/track-order/${order.orderId}`)
     assert.equal(res.status, 200)
+    assert.equal(res.body.data.length, 1)
+    assert.equal(res.body.data[0].orderId, order.orderId)
+    assert.equal(res.body.data[0].totalPrice, order.totalPrice)
+    assert.ok(Array.isArray(res.body.data[0].products))
   })
 
-  void it('GET all orders by injecting into orderId', async () => {
+  void it('GET does not return all orders when injecting into orderId', async () => {
     const res = await request(app)
       .get('/rest/track-order/%27%20%7C%7C%20true%20%7C%7C%20%27')
     assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.ok(Array.isArray(res.body.data))
-    for (const item of res.body.data) {
-      assert.equal(typeof item.orderId, 'string')
-      assert.equal(typeof item.email, 'string')
-      assert.equal(typeof item.totalPrice, 'number')
-      assert.ok(Array.isArray(item.products))
-      for (const product of item.products) {
-        assert.equal(typeof product.quantity, 'number')
-        assert.equal(typeof product.name, 'string')
-        assert.equal(typeof product.price, 'number')
-        assert.equal(typeof product.total, 'number')
-      }
-      assert.equal(typeof item.eta, 'string')
-      assert.equal(typeof item._id, 'string')
-    }
+    assert.equal(res.body.data.length, 1)
+    assert.deepEqual(res.body.data[0], { orderId: 'true' })
+  })
+
+  void it('GET strips HTML from the echoed orderId', async () => {
+    const res = await request(app)
+      .get('/rest/track-order/' + encodeURIComponent('<iframe src="javascript:alert(`xss`)">'))
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.length, 1)
+    assert.match(res.body.data[0].orderId, /^[\w-]*$/)
   })
 })
