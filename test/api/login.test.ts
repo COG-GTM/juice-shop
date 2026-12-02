@@ -7,6 +7,7 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
+import type { Sequelize } from 'sequelize'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import * as security from '../../lib/insecurity'
@@ -14,10 +15,12 @@ import * as security from '../../lib/insecurity'
 const unionSelectLoginAs = (email: string) => `' UNION SELECT id, username, email, '${security.hash('a')}', role, deluxeToken, lastLoginIp, profileImage, totpSecret, isActive, createdAt, updatedAt, NULL FROM Users WHERE email = '${email}'--`
 
 let app: Express
+let sequelize: Sequelize
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  sequelize = result.sequelize
 }, { timeout: 60000 })
 
 void describe('/rest/user/login', () => {
@@ -245,6 +248,37 @@ void describe('/rest/user/login', () => {
       })
 
     assert.equal(res.status, 401)
+  })
+
+  void it('POST login with legacy MD5 password hash upgrades it to salted scrypt', async () => {
+    await request(app)
+      .post('/api/Users')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'legacy@kasper.le', password: 'legacyPassw0rd' })
+      .expect(201)
+    await sequelize.query('UPDATE Users SET password = :legacyHash WHERE email = :email', {
+      replacements: { legacyHash: security.hash('legacyPassw0rd'), email: 'legacy@kasper.le' }
+    })
+
+    await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'legacy@kasper.le', password: 'legacyPassw0rd' })
+      .expect(200)
+
+    const [rows] = await sequelize.query('SELECT password FROM Users WHERE email = :email', { replacements: { email: 'legacy@kasper.le' } }) as [Array<{ password: string }>, unknown]
+    assert.match(rows[0].password, /^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/)
+
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'legacy@kasper.le', password: 'legacyPassw0rd' })
+      .expect(200)
+
+    await request(app)
+      .get('/rest/user/change-password?current=legacyPassw0rd&new=legacyPassw0rd2&repeat=legacyPassw0rd2')
+      .set('Authorization', `Bearer ${res.body.authentication.token}`)
+      .expect(200)
   })
 })
 

@@ -5,6 +5,7 @@
 
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
+import crypto from 'node:crypto'
 import chai from 'chai'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
@@ -203,6 +204,20 @@ describe('insecurity', () => {
       expect(security.hmac('admin123')).not.to.equal(security.hmac('password'))
     })
 
+    it('uses the key configured in SECURITY_ANSWER_HMAC_KEY', () => {
+      const previousKey = process.env.SECURITY_ANSWER_HMAC_KEY
+      process.env.SECURITY_ANSWER_HMAC_KEY = 'test-key'
+      try {
+        expect(security.hmac('admin123')).to.equal(crypto.createHmac('sha256', 'test-key').update('admin123').digest('hex'))
+      } finally {
+        if (previousKey === undefined) {
+          delete process.env.SECURITY_ANSWER_HMAC_KEY
+        } else {
+          process.env.SECURITY_ANSWER_HMAC_KEY = previousKey
+        }
+      }
+    })
+
     it('does not use the formerly hard-coded key', () => {
       expect(security.hmac('admin123')).not.to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
     })
@@ -219,24 +234,24 @@ describe('insecurity', () => {
   })
 
   describe('verifyPassword', () => {
-    it('accepts the correct password for a scrypt hash', () => {
-      expect(security.verifyPassword('admin123', security.hashPassword('admin123'))).to.equal(true)
+    it('accepts the correct password for a scrypt hash', async () => {
+      expect(await security.verifyPassword('admin123', security.hashPassword('admin123'))).to.equal(true)
     })
 
-    it('rejects a wrong password for a scrypt hash', () => {
-      expect(security.verifyPassword('admin1234', security.hashPassword('admin123'))).to.equal(false)
+    it('rejects a wrong password for a scrypt hash', async () => {
+      expect(await security.verifyPassword('admin1234', security.hashPassword('admin123'))).to.equal(false)
     })
 
-    it('accepts the correct password for a legacy MD5 hash', () => {
-      expect(security.verifyPassword('admin123', '0192023a7bbd73250516f069df18b500')).to.equal(true)
+    it('accepts the correct password for a legacy MD5 hash', async () => {
+      expect(await security.verifyPassword('admin123', '0192023a7bbd73250516f069df18b500')).to.equal(true)
       expect(security.isLegacyPasswordHash('0192023a7bbd73250516f069df18b500')).to.equal(true)
     })
 
-    it('rejects missing or malformed input', () => {
-      expect(security.verifyPassword(undefined, security.hashPassword('admin123'))).to.equal(false)
-      expect(security.verifyPassword('admin123', undefined)).to.equal(false)
-      expect(security.verifyPassword('admin123', 'scrypt$')).to.equal(false)
-      expect(security.verifyPassword('admin123', '12345')).to.equal(false)
+    it('rejects missing or malformed input', async () => {
+      expect(await security.verifyPassword(undefined, security.hashPassword('admin123'))).to.equal(false)
+      expect(await security.verifyPassword('admin123', undefined)).to.equal(false)
+      expect(await security.verifyPassword('admin123', 'scrypt$')).to.equal(false)
+      expect(await security.verifyPassword('admin123', '12345')).to.equal(false)
     })
   })
 })

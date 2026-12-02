@@ -4,6 +4,7 @@
  */
 import { type Request, type Response, type NextFunction } from 'express'
 import config from 'config'
+import { QueryTypes } from 'sequelize'
 
 import * as challengeUtils from '../lib/challengeUtils'
 import { challenges, users } from '../data/datacache'
@@ -58,14 +59,17 @@ export function login () {
   // vuln-code-snippet end loginAdminChallenge loginBenderChallenge loginJimChallenge
 
   async function verifyPasswordAndUpgradeHash (user: UserModel | null, password?: string) {
-    if (!user || !security.verifyPassword(password, user.password)) {
+    if (!(await security.verifyPassword(password, user?.password)) || !user) {
       return null
     }
     if (security.isLegacyPasswordHash(user.password)) {
-      const storedUser = await UserModel.findByPk(user.id)
-      if (storedUser?.password === user.password) {
-        await storedUser.update({ password })
-        user.password = storedUser.password
+      const upgradedHash = security.hashPassword(password as string)
+      const [, affectedRows] = await models.sequelize.query('UPDATE Users SET password = :upgradedHash WHERE id = :id AND password = :legacyHash', {
+        replacements: { upgradedHash, id: user.id, legacyHash: user.password },
+        type: QueryTypes.UPDATE
+      })
+      if (affectedRows === 1) {
+        user.setDataValue('password', upgradedHash)
       }
     }
     return user
