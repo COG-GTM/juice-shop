@@ -13,6 +13,13 @@ export function getWishlist () {
       where: { UserId: req.body.UserId },
       include: [{ model: ProductModel, as: 'Product' }]
     })
+    for (const item of items) {
+      const product = (item as WishlistModel & { Product?: ProductModel }).Product
+      if (product != null) {
+        product.name = req.__(product.name)
+        product.description = req.__(product.description)
+      }
+    }
     res.status(200).json({ status: 'success', data: items })
   }
 }

@@ -58,6 +58,15 @@ void describe('/api/wishlist', () => {
     assert.equal(res.body.data[0].Product.id, res.body.data[0].ProductId)
   })
 
+  void it('GET wishlist translates product name and description to the request locale', async () => {
+    const res = await request(app).get('/api/wishlist').set(benderAuthHeader).set('Cookie', 'language=de_DE')
+    assert.equal(res.status, 200)
+    const product = await request(app).get(`/api/Products/${res.body.data[0].ProductId}`).set('Cookie', 'language=de_DE')
+    assert.equal(res.body.data[0].Product.name, product.body.data.name)
+    assert.equal(res.body.data[0].Product.description, product.body.data.description)
+    assert.equal(res.body.data[0].Product.name, 'Apfelsaft (1000ml)')
+  })
+
   void it('GET empty wishlist does not leak other users items', async () => {
     const res = await request(app).get('/api/wishlist').set(authHeader)
     assert.equal(res.status, 200)
