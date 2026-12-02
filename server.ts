@@ -57,6 +57,7 @@ import * as security from './lib/insecurity'
 import validateConfig from './lib/startup/validateConfig'
 import cleanupFtpFolder from './lib/startup/cleanupFtpFolder'
 import customizeEasterEgg from './lib/startup/customizeEasterEgg' // vuln-code-snippet hide-line
+import { knownPhrasesOnly } from './lib/knownPhrasesOnly'
 import customizeApplication from './lib/startup/customizeApplication'
 import validatePreconditions, { preconditionsReady } from './lib/startup/validatePreconditions'
 import registerWebsocketEvents from './lib/startup/registerWebsocketEvents'
@@ -300,9 +301,12 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     directory: path.resolve('i18n'),
     cookie: 'language',
     defaultLocale: 'en',
-    autoReload: true
+    autoReload: true,
+    updateFiles: false,
+    syncFiles: false
   })
   app.use(i18n.init)
+  app.use(knownPhrasesOnly())
 
   app.use(bodyParser.urlencoded({ extended: true }))
   /* File Upload */
