@@ -314,6 +314,24 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.ok(forwarded[forwarded.length - 1].content.startsWith('60:'))
   })
 
+  void it('POST forwards at most 50 recent messages to the LLM', { timeout: 15000 }, async () => {
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    const messages = Array.from({ length: 61 }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: `${i}` }))
+    const res = await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json' })
+      .send({ messages })
+
+    assert.equal(res.status, 200)
+    const forwarded = parsedBody.messages.filter((m: { role: string }) => m.role !== 'system')
+    assert.deepEqual(forwarded.map((m: { content: string }) => m.content), messages.slice(-50).map(m => m.content))
+  })
+
   void it('POST keeps answering long conversations with oversized older messages', { timeout: 15000 }, async () => {
     let parsedBody: any
     onLlmRequest = (_req, body, res) => {
