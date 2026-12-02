@@ -37,6 +37,28 @@ describe('wallet', () => {
     expect(increment).to.have.callCount(0)
   })
 
+  it('should credit the wallet when the card expires this month', async () => {
+    const now = new Date()
+    sinon.stub(CardModel, 'findOne').resolves({ id: 1, UserId: 1, expYear: now.getFullYear(), expMonth: now.getMonth() + 1 } as unknown as CardModel)
+
+    await addWalletBalance()(req, res, () => {})
+
+    expect(res.status).to.have.been.calledWith(200)
+    expect(increment).to.have.been.calledWith({ balance: 50 })
+  })
+
+  it('should not credit the wallet when the card expired last month', async () => {
+    const lastMonth = new Date()
+    lastMonth.setDate(1)
+    lastMonth.setMonth(lastMonth.getMonth() - 1)
+    sinon.stub(CardModel, 'findOne').resolves({ id: 1, UserId: 1, expYear: lastMonth.getFullYear(), expMonth: lastMonth.getMonth() + 1 } as unknown as CardModel)
+
+    await addWalletBalance()(req, res, () => {})
+
+    expect(res.status).to.have.been.calledWith(402)
+    expect(increment).to.have.callCount(0)
+  })
+
   it('should credit the validated amount when the card is valid', async () => {
     sinon.stub(CardModel, 'findOne').resolves({ id: 1, UserId: 1, expYear: 2099, expMonth: 12 } as unknown as CardModel)
 
