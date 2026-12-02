@@ -15,6 +15,7 @@ import { challenges } from '../data/datacache'
 import * as utils from '../lib/utils'
 
 const entities = new Entities()
+const validRangeHeader = /^bytes=(\d+-\d*|-\d+)(\s*,\s*(\d+-\d*|-\d+))*$/
 
 export const getVideo = () => {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -22,7 +23,7 @@ export const getVideo = () => {
     const headers: Record<string, string> = { 'Content-Type': 'video/mp4' }
     if (req.headers.range) {
       const fileSize = fs.statSync(videoFile).size
-      if (typeof req.range(fileSize) === 'number') {
+      if (!validRangeHeader.test(req.headers.range) || typeof req.range(fileSize) === 'number') {
         res.status(416).set('Content-Range', `bytes */${fileSize}`).end()
         return
       }

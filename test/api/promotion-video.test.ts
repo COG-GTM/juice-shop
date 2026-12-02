@@ -70,4 +70,12 @@ void describe('/video', () => {
       .set('Range', 'bytes=abc-def')
     assert.equal(res.status, 416)
   })
+
+  void it('GET promotion video with non-numeric range end is rejected', async () => {
+    const res = await request(app)
+      .get('/video')
+      .set('Range', 'bytes=0-invalid')
+    assert.equal(res.status, 416)
+  })
+
 })
