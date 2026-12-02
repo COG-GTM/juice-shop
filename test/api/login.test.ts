@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
+import { isIP } from 'node:net'
 import { createTestApp } from './helpers/setup'
 
 let app: Express
@@ -323,6 +324,7 @@ void describe('/rest/saveLoginIp', () => {
 
     assert.equal(res.status, 200)
     assert.notEqual(res.body.lastLoginIp, '9.9.9.9')
+    assert.notEqual(isIP(res.body.lastLoginIp), 0)
   })
 
   void it('GET last login IP will be saved as remote IP when True-Client-IP is not present', { skip: 'FIXME Started to fail regularly on CI under Linux' }, async () => {
