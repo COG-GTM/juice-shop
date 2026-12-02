@@ -64,7 +64,7 @@ export function quantityCheckBeforeBasketItemAddition () {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { productIds, quantities } = parseBasketItemBody(req)
-      await quantityCheck(req, res, next, productIds[productIds.length - 1], quantities[quantities.length - 1])
+      await quantityCheck(req, res, next, productIds[productIds.length - 1], quantities[quantities.length - 1] ?? NaN)
     } catch (error) {
       next(error)
     }

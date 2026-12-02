@@ -92,6 +92,14 @@ void describe('/api/BasketItems', () => {
     assert.equal(res.body.error, 'You can order only up to 5 items of this product.')
   })
 
+  void it('POST new basket item with non-numeric quantity is rejected', async () => {
+    const res = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send('{"BasketId":2,"ProductId":1,"quantity":{}}')
+    assert.equal(res.status, 400)
+  })
+
   void it('POST new basket item with nested ProductId of product without stock record is rejected', async () => {
     const productId = await createProductWithoutStock()
     const res = await request(app)
