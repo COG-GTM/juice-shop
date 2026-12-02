@@ -116,6 +116,7 @@ void describe('/rest/user/reset-password', () => {
       })
 
     assert.equal(res.status, 200)
+    assert.deepEqual(res.body, {})
   })
 
   void it('POST password reset for Bender with correct answer to his security question', async () => {
