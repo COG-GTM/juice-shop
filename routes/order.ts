@@ -114,6 +114,14 @@ export function placeOrder () {
           try {
             await serializeCheckout(async () => {
               await sequelize.transaction(async (transaction) => {
+                const currentBasket = await BasketModel.findOne({ where: { id }, transaction })
+                const currentItems = await BasketItemModel.findAll({ where: { BasketId: id }, transaction })
+                const isUnchanged = currentBasket?.coupon === basket.coupon &&
+                  currentItems.length === basketItems.length &&
+                  basketItems.every(({ ProductId, quantity }) => currentItems.some(item => item.ProductId === ProductId && item.quantity === quantity))
+                if (!isUnchanged) {
+                  throw new Error('Basket was modified during checkout.')
+                }
                 if (req.body.UserId) {
                   if (req.body.orderDetails && req.body.orderDetails.paymentId === 'wallet') {
                     const [affectedRows] = await WalletModel.update(
@@ -133,10 +141,7 @@ export function placeOrder () {
                   }
                 }
                 await basket.update({ coupon: null }, { transaction })
-                const removedItems = await BasketItemModel.destroy({ where: { BasketId: id }, transaction })
-                if (removedItems !== basketItems.length) {
-                  throw new Error('Basket was modified during checkout.')
-                }
+                await BasketItemModel.destroy({ where: { BasketId: id }, transaction })
               })
             })
           } catch (error: unknown) {
