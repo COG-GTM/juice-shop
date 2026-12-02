@@ -67,7 +67,9 @@ export const sendNotification = function (challenge: { difficulty?: number, key:
     const existingIndex = notifications.findIndex(({ key }) => key === challenge.key)
     const wasPreviouslyShown = existingIndex > -1
     if (wasPreviouslyShown) {
-      notifications[existingIndex] = notification
+      if (notifications[existingIndex].isRestore && !isRestore) {
+        notifications[existingIndex] = notification
+      }
     } else {
       notifications.push(notification)
       const maxPendingNotifications = Math.max(Object.keys(challenges).length, 1)

@@ -49,6 +49,14 @@ describe('challengeUtils', () => {
       expect(notifications[0].key).to.equal('scoreBoardChallenge')
     })
 
+    it('keeps a pending solve notification when it is repeated as a restore', () => {
+      const challenge = { key: 'scoreBoardChallenge', name: 'Score Board', description: 'Find the score board.', solved: true }
+      challengeUtils.sendNotification(challenge, false)
+      challengeUtils.sendNotification(challenge, true)
+      expect(notifications.length).to.equal(1)
+      expect(notifications[0].isRestore).to.equal(false)
+    })
+
     it('never holds more pending notifications than there are challenges', () => {
       for (let i = 0; i < 10; i++) {
         challengeUtils.sendNotification({ key: `challenge${i}`, name: `Challenge ${i}`, description: '', solved: true } as any, true)
