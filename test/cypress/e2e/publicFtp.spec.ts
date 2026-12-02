@@ -9,6 +9,18 @@ describe('/ftp', () => {
     }
   })
 
+  describe('challenge "errorHandling"', () => {
+    it('should leak information through error message accessing an invalid quarantine file name', () => {
+      cy.visit('/ftp/quarantine/a%2Fb', { failOnStatusCode: false })
+
+      cy.get('#stacktrace').then((elements) => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+        expect(!!elements.length).to.be.true
+      })
+      cy.expectChallengeSolved({ challenge: 'Error Handling' })
+    })
+  })
+
   it('should serve the public legal information file', () => {
     cy.request('/ftp/legal.md').its('status').should('eq', 200)
   })
