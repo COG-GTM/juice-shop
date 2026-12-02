@@ -106,6 +106,22 @@ describe('AdministrationComponent', () => {
         expect(component.feedbackDataSource.data[1].comment.toString()).toContain('Feedback2')
     })
 
+    it('should render user emails and feedback comments without executable markup', () => {
+        userService.find.mockReturnValue(of([{ email: '<iframe src="javascript:alert(`xss`)">' }]))
+        feedbackService.find.mockReturnValue(of([{ comment: 'This is <b>the</b> store<iframe src="javascript:alert(`xss`)"></iframe><script>alert(1)</script>' }]))
+        component.findAllUsers()
+        component.findAllFeedbacks()
+        fixture.detectChanges()
+
+        const element: HTMLElement = fixture.nativeElement
+        expect(element.querySelector('iframe')).toBeNull()
+        expect(element.querySelector('script')).toBeNull()
+        const emailCells = element.querySelectorAll('mat-cell.mat-column-email span')
+        expect(emailCells.length).toBe(2)
+        emailCells.forEach(cell => { expect(cell.textContent).toBe('<iframe src="javascript:alert(`xss`)">') })
+        expect(element.querySelector('mat-cell b')?.textContent).toBe('the')
+    })
+
     it('should give an error if FeedbackService fails to find all feedbacks', () => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
         feedbackService.find.mockReturnValue(throwError('Error'))
