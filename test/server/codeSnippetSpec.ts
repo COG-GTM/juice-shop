@@ -1,6 +1,10 @@
+import fs from 'node:fs'
 import chai from 'chai'
+import sinon from 'sinon'
 import sinonChai from 'sinon-chai'
-import { getVerdict } from '../../routes/vulnCodeSnippet'
+import { checkVulnLines, getVerdict } from '../../routes/vulnCodeSnippet'
+import * as accuracy from '../../lib/accuracy'
+import { loadCodingChallengeInfo } from '../../lib/codingChallengeInfo'
 const expect = chai.expect
 chai.use(sinonChai)
 
@@ -40,5 +44,39 @@ describe('vulnCodeSnippet', () => {
 
   it('should assert empty edge case as correct', () => {
     expect(getVerdict([], [], [])).to.equal(true)
+  })
+
+  describe('checkVulnLines', () => {
+    let res: any
+
+    beforeEach(() => {
+      res = { __: sinon.stub().returnsArg(0), status: sinon.stub().returnsThis(), json: sinon.spy() }
+    })
+
+    afterEach(() => {
+      sinon.restore()
+    })
+
+    it('should not reveal the vulnerable lines when the challenge has no hints', async () => {
+      const key = 'loginAdminChallenge'
+      const readFileSync = fs.readFileSync
+      sinon.stub(fs, 'readFileSync').callsFake(((path: string, options: any) => path.endsWith('.info.yml') ? 'fixes: []\n' : readFileSync(path, options)) as any)
+      accuracy.storeFindItVerdict(key, false)
+      accuracy.storeFindItVerdict(key, false)
+
+      await checkVulnLines()({ body: { key, selectedLines: [] } } as any, res, sinon.spy())
+
+      expect(res.json).to.have.been.calledWith({ verdict: false, hint: undefined })
+    })
+
+    it('should reveal the vulnerable lines once all configured hints were shown', async () => {
+      const key = 'loginJimChallenge'
+      const hints = loadCodingChallengeInfo(key)?.hints ?? []
+      for (let i = 0; i <= hints.length; i++) accuracy.storeFindItVerdict(key, false)
+
+      await checkVulnLines()({ body: { key, selectedLines: [] } } as any, res, sinon.spy())
+
+      expect(res.json).to.have.been.calledWith(sinon.match({ verdict: false, hint: sinon.match(/responsible for this vulnerability/) }))
+    })
   })
 })
