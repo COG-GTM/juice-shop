@@ -76,6 +76,28 @@ void describe('/rest/user/data-export', () => {
     assert.equal(second.status, 401)
   })
 
+  void it('Wrong CAPTCHA answer consumes the CAPTCHA', async () => {
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+
+    await request(app)
+      .get('/rest/image-captcha')
+      .set(authHeader)
+    const answer = await latestCaptchaAnswer()
+
+    const wrong = await request(app)
+      .post('/rest/user/data-export')
+      .set(authHeader)
+      .send({ answer: answer + 'X', format: 1 })
+    assert.equal(wrong.status, 401)
+
+    const retry = await request(app)
+      .post('/rest/user/data-export')
+      .set(authHeader)
+      .send({ answer, format: 1 })
+    assert.equal(retry.status, 401)
+  })
+
   void it('Expired CAPTCHA is rejected', async () => {
     const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
