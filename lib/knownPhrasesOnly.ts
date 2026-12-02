@@ -3,12 +3,14 @@
  * SPDX-License-Identifier: MIT
  */
 
+import i18n from 'i18n'
 import { type Request, type Response, type NextFunction } from 'express'
 
 type Translate = (phrase: unknown, ...args: unknown[]) => unknown
 
 interface Translatable {
   __: Translate
+  locale?: unknown
   getCatalog: (locale?: string) => Record<string, unknown> | undefined
 }
 
@@ -21,8 +23,9 @@ const interpolate = (phrase: string, replacements: unknown) => {
     Object.prototype.hasOwnProperty.call(replacements, key) ? escapeHtml(String((replacements as Record<string, unknown>)[key])) : match)
 }
 
-const isKnown = (target: Translatable, phrase: string, locale?: string) => {
-  const catalog = locale === undefined ? target.getCatalog() : target.getCatalog(locale)
+const isKnown = (target: Translatable, phrase: string, locale: unknown = target.locale) => {
+  if (typeof locale !== 'string' || !i18n.getLocales().includes(locale)) return false
+  const catalog = target.getCatalog(locale)
   return typeof catalog === 'object' && catalog !== null && Object.prototype.hasOwnProperty.call(catalog, phrase)
 }
 
@@ -35,7 +38,7 @@ const guard = (target: Translatable) => {
     }
     if (typeof phrase === 'object' && phrase !== null) {
       const { phrase: text, locale } = phrase as { phrase?: unknown, locale?: unknown }
-      if (typeof text === 'string' && typeof locale === 'string' && !isKnown(target, text, locale)) {
+      if (typeof text === 'string' && !isKnown(target, text, locale)) {
         return interpolate(text, args[0])
       }
       return translate(phrase, ...args)
