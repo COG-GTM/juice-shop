@@ -110,6 +110,33 @@ void describe('/profile/image/url', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
+  void it('POST overly long profile image URL is rejected quickly for anonymous user', async () => {
+    const start = Date.now()
+    const res = await request(app)
+      .post('/profile/image/url')
+      .type('form')
+      .send({ imageUrl: 'a'.repeat(90000) })
+
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('Error: Blocked illegal activity'))
+    assert.ok(Date.now() - start < 1000)
+  })
+
+  void it('POST overly long profile image URL is rejected for logged-in user', async () => {
+    const { token } = await login(app, {
+      email: `jim@${config.get<string>('application.domain')}`,
+      password: 'ncc-1701'
+    })
+
+    const res = await request(app)
+      .post('/profile/image/url')
+      .set('Cookie', `token=${token}`)
+      .type('form')
+      .send({ imageUrl: 'a'.repeat(2001) })
+
+    assert.equal(res.status, 400)
+  })
+
   void it('POST valid image with tampered content length', { skip: 'Fails on CI/CD pipeline' }, async () => {
     const file = path.resolve(__dirname, '../files/validProfileImage.jpg')
 
