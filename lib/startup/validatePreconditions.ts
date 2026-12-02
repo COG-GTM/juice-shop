@@ -103,7 +103,7 @@ const validatePreconditions = async ({ exitOnFailure = true } = {}) => {
   }
 
   if (!process.env.CTF_KEY) {
-    logger.warn(`Environment variable ${colors.bold('CTF_KEY')} is not present: CTF flags are signed with a random key that changes on every restart (${colors.yellow('WARNING')})`)
+    logger.warn(`Environment variable ${colors.bold('CTF_KEY')} is not present: CTF flags are signed with a random key that changes on every restart; set it to keep flags stable and verifiable by a CTF scoreboard (${colors.yellow('WARNING')})`)
   }
 
   resolvePreconditionsReady()
