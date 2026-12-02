@@ -38,8 +38,10 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
             next(err)
             return
           }
-          fs.createReadStream(tempFile)
+          const tempFileStream = fs.createReadStream(tempFile)
             .on('close', cleanUp)
+            .on('error', function (err: unknown) { next(err) })
+          tempFileStream
             .pipe(unzipper.Parse())
             .on('entry', function (entry: any) {
               const fileName = entry.path
