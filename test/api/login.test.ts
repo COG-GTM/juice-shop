@@ -43,6 +43,56 @@ void describe('/rest/user/login', () => {
     assert.equal(typeof res.body.authentication.bid, 'number')
   })
 
+  void it('POST login sets token only as HttpOnly SameSite=Strict cookie', async () => {
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'kalli@kasper.le',
+        password: 'kallliiii'
+      })
+
+    assert.equal(res.status, 200)
+    const cookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((c: string) => c.startsWith('token='))
+    assert.ok(cookie)
+    assert.match(cookie, /; HttpOnly/i)
+    assert.match(cookie, /; SameSite=Strict/i)
+    assert.match(cookie, /; Path=\//i)
+  })
+
+  void it('POST logout revokes the session token and clears the cookie', async () => {
+    const login = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'kalli@kasper.le',
+        password: 'kallliiii'
+      })
+    const token = login.body.authentication.token
+
+    await request(app)
+      .get('/rest/basket/' + login.body.authentication.bid)
+      .set('Cookie', `token=${token}`)
+      .expect(200)
+
+    const logout = await request(app)
+      .post('/rest/user/logout')
+      .set('Cookie', `token=${token}`)
+    assert.equal(logout.status, 204)
+    const cleared = ([] as string[]).concat(logout.headers['set-cookie'] ?? []).find((c: string) => c.startsWith('token='))
+    assert.ok(cleared)
+    assert.match(cleared, /Expires=Thu, 01 Jan 1970/)
+
+    await request(app)
+      .get('/rest/basket/' + login.body.authentication.bid)
+      .set('Cookie', `token=${token}`)
+      .expect(401)
+    await request(app)
+      .get('/rest/basket/' + login.body.authentication.bid)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(401)
+  })
+
   void it('POST login non-existing user', async () => {
     const res = await request(app)
       .post('/rest/user/login')

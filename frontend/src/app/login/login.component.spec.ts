@@ -126,10 +126,11 @@ describe('LoginComponent', () => {
         expect(location.path()).toBe('/search')
     })
 
-    it('stores the returned authentication token in localStorage', () => {
+    it('does not store the returned authentication token in localStorage', () => {
         userService.login.mockReturnValue(of({ token: 'token' }))
         component.login()
-        expect(localStorage.getItem('token')).toBe('token')
+        expect(localStorage.getItem('token')).toBeNull()
+        expect(localStorage.getItem('session')).not.toBeNull()
     })
 
     it('puts the returned basket id into browser session storage', () => {
@@ -141,7 +142,7 @@ describe('LoginComponent', () => {
     it('removes authentication token and basket id on failed login attempt', () => {
         userService.login.mockReturnValue(throwError({ error: 'Error' }))
         component.login()
-        expect(localStorage.getItem('token')).toBeNull()
+        expect(localStorage.getItem('session')).toBeNull()
         expect(sessionStorage.getItem('bid')).toBeNull()
     })
 

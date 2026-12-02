@@ -35,6 +35,7 @@ interface IAuthenticatedUsers {
   idMap: Record<string, string>
   put: (token: string, user: ResponseWithUser) => void
   get: (token?: string) => ResponseWithUser | undefined
+  revoke: (token: string) => void
   tokenOf: (user: UserModel) => string | undefined
   from: (req: Request) => ResponseWithUser | undefined
   updateFrom: (req: Request, user: ResponseWithUser) => any
@@ -51,10 +52,27 @@ export const cutOffPoisonNullByte = (str: string) => {
   return str
 }
 
-export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
+const revokedTokens = new Set<string>()
+
+export const isRevoked = (token?: string) => token ? revokedTokens.has(utils.unquote(token)) : false
+
+export const isAuthorized = () => {
+  const jwtMiddleware = expressJwt(({ secret: publicKey }) as any)
+  return (req: Request, res: Response, next: NextFunction) => {
+    const token = utils.jwtFrom(req)
+    if (isRevoked(token)) {
+      res.status(401).json({ status: 'error', message: 'Session has been terminated' })
+      return
+    }
+    if (!req.headers.authorization && token) {
+      req.headers.authorization = `Bearer ${token}`
+    }
+    jwtMiddleware(req, res, next)
+  }
+}
 export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
 export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
-export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
+export const verify = (token: string) => token && !isRevoked(token) ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
 export const decode = (token: string) => { return jws.decode(token)?.payload }
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
@@ -73,11 +91,21 @@ export const authenticatedUsers: IAuthenticatedUsers = {
   tokenMap: {},
   idMap: {},
   put: function (token: string, user: ResponseWithUser) {
+    if (isRevoked(token)) return
     this.tokenMap[token] = user
     this.idMap[user.data.id] = token
   },
   get: function (token?: string) {
-    return token ? this.tokenMap[utils.unquote(token)] : undefined
+    return token && !isRevoked(token) ? this.tokenMap[utils.unquote(token)] : undefined
+  },
+  revoke: function (token: string) {
+    const unquotedToken = utils.unquote(token)
+    const user = this.tokenMap[unquotedToken]
+    if (user?.data?.id !== undefined && this.idMap[user.data.id] === unquotedToken) {
+      delete this.idMap[user.data.id]
+    }
+    delete this.tokenMap[unquotedToken]
+    revokedTokens.add(unquotedToken)
   },
   tokenOf: function (user: UserModel) {
     return user ? this.idMap[user.id] : undefined
@@ -90,6 +118,21 @@ export const authenticatedUsers: IAuthenticatedUsers = {
     const token = utils.jwtFrom(req)
     this.put(token, user)
   }
+}
+
+const authCookieOptions = (req?: Request) => ({
+  httpOnly: true,
+  secure: req?.secure ?? false,
+  sameSite: 'strict' as const,
+  path: '/'
+})
+
+export const setAuthCookie = (res: Response, token: string) => {
+  res.cookie('token', token, { ...authCookieOptions(res.req), maxAge: 6 * 60 * 60 * 1000 })
+}
+
+export const clearAuthCookie = (res: Response) => {
+  res.clearCookie('token', authCookieOptions(res.req))
 }
 
 export const userEmailFrom = ({ headers }: any) => {
@@ -187,12 +230,12 @@ export const appendUserId = () => {
 
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
   const token = req.cookies.token || utils.jwtFrom(req)
-  if (token) {
+  if (token && !isRevoked(token)) {
     jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
       if (err === null) {
         if (authenticatedUsers.get(token) === undefined) {
           authenticatedUsers.put(token, decoded)
-          res.cookie('token', token)
+          setAuthCookie(res, token)
         }
       }
     })

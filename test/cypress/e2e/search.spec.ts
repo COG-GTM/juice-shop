@@ -116,10 +116,7 @@ describe('/rest/products/search', () => {
                       method: 'POST',
                       cache: 'no-cache',
                       headers: {
-                        'Content-type': 'application/json',
-                        Authorization: `Bearer ${localStorage.getItem(
-                          'token'
-                        )}`
+                        'Content-type': 'application/json'
                       },
                       body: JSON.stringify({
                         BasketId: `${sessionStorage.getItem('bid')}`,

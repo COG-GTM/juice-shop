@@ -109,6 +109,22 @@ describe('insecurity', () => {
       expect(security.authenticatedUsers.from({ headers: {} } as unknown as Request)).to.equal(undefined)
       expect(security.authenticatedUsers.from({} as unknown as Request)).to.equal(undefined)
     })
+
+    it('returns user by associated token from cookie', () => {
+      security.authenticatedUsers.put('22222', { data: { id: 2 } as unknown as UserModel })
+
+      expect(security.authenticatedUsers.from({ headers: {}, cookies: { token: '22222' } } as unknown as Request)).to.deep.equal({ data: { id: 2 } })
+    })
+
+    it('forgets and refuses revoked tokens', () => {
+      security.authenticatedUsers.put('33333', { data: { id: 3 } as unknown as UserModel })
+      security.authenticatedUsers.revoke('33333')
+
+      expect(security.authenticatedUsers.get('33333')).to.equal(undefined)
+      expect(security.isRevoked('33333')).to.equal(true)
+      security.authenticatedUsers.put('33333', { data: { id: 3 } as unknown as UserModel })
+      expect(security.authenticatedUsers.get('33333')).to.equal(undefined)
+    })
   })
 
   describe('sanitizeHtml', () => {

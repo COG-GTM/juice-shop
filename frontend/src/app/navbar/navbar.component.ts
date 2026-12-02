@@ -56,6 +56,9 @@ import { MatTooltip } from '@angular/material/tooltip'
 import { MatButtonModule } from '@angular/material/button'
 
 import { MatToolbar, MatToolbarRow } from '@angular/material/toolbar'
+import * as authSession from '../Services/auth-session'
+import { of } from 'rxjs'
+import { catchError, switchMap } from 'rxjs/operators'
 
 library.add(faLanguage, faSearch, faSignInAlt, faSignOutAlt, faComment, faBomb, faTrophy, faInfoCircle, faShoppingCart, faUserSecret, faRecycle, faMapMarker, faUserCircle, faGithub, faComments, faThermometerEmpty, faThermometerQuarter, faThermometerHalf, faThermometerThreeQuarters, faThermometerFull)
 
@@ -147,7 +150,7 @@ export class NavbarComponent implements OnInit {
       error: (err) => { console.log(err) }
     })
 
-    if (localStorage.getItem('token')) {
+    if (authSession.isLoggedIn()) {
       this.getUserDetails()
     } else {
       this.userEmail = ''
@@ -232,13 +235,15 @@ export class NavbarComponent implements OnInit {
   }
 
   isLoggedIn () {
-    return localStorage.getItem('token')
+    return authSession.isLoggedIn()
   }
 
   logout () {
-    this.userService.saveLastLoginIp().subscribe({ next: () => { this.noop() }, error: (err) => { console.log(err) } })
-    localStorage.removeItem('token')
-    this.cookieService.remove('token')
+    this.userService.saveLastLoginIp().pipe(
+      catchError((err) => { console.log(err); return of(null) }),
+      switchMap(() => this.userService.logout())
+    ).subscribe({ next: () => { this.noop() }, error: (err) => { console.log(err) } })
+    authSession.endSession()
     sessionStorage.removeItem('bid')
     sessionStorage.removeItem('itemTotal')
     sessionStorage.removeItem('guestBasket')
