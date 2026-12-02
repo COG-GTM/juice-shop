@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { describe, it, before } from 'node:test'
+import { describe, it, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 import * as security from '../../lib/insecurity'
+import * as db from '../../data/mongodb'
 
 let app: Express
 let authHeader: { Authorization: string, 'content-type': string }
@@ -159,6 +160,46 @@ void describe('/rest/basket/:id/checkout', () => {
     const res = await request(app).post('/rest/basket/2/checkout').set(authHeader)
     assert.equal(res.status, 200)
     assert.ok(res.body.orderConfirmation !== undefined)
+  })
+})
+
+void describe('/rest/basket/:id/checkout with campaign couponData', () => {
+  const wmnsdy2019ValidOn = new Date('Mar 08, 2019 00:00:00 GMT+0100').getTime()
+  let bid: number
+
+  before(async () => {
+    const authentication = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+    bid = authentication.bid
+  })
+
+  async function checkoutWithCouponData (couponData: string) {
+    const itemRes = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send({ BasketId: bid, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+
+    const res = await request(app)
+      .post(`/rest/basket/${bid}/checkout`)
+      .set(authHeader)
+      .send({ couponData })
+    assert.equal(res.status, 200)
+    return await db.ordersCollection.findOne({ orderId: res.body.orderConfirmation })
+  }
+
+  void it('POST placing an order with an expired campaign coupon and its original client date grants no discount', async () => {
+    const order = await checkoutWithCouponData(Buffer.from(`WMNSDY2019-${wmnsdy2019ValidOn}`).toString('base64'))
+    assert.equal(order.promotionalAmount, '0')
+  })
+
+  void it('POST placing an order during the campaign day grants the campaign discount regardless of client date', async () => {
+    mock.timers.enable({ apis: ['Date'], now: wmnsdy2019ValidOn + 60 * 60 * 1000 })
+    try {
+      const order = await checkoutWithCouponData(Buffer.from('WMNSDY2019-0').toString('base64'))
+      assert.ok(parseFloat(order.promotionalAmount) > 0)
+    } finally {
+      mock.timers.reset()
+    }
   })
 })
 
