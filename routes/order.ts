@@ -38,12 +38,8 @@ export function placeOrder () {
         if (basket != null) {
           const UserId = req.body.UserId
           const paymentId = req.body.orderDetails?.paymentId
-          if (!UserId) {
-            next(new Error('Checkout requires an authenticated user.'))
-            return
-          }
-          if (paymentId !== 'wallet' && await findOwnedCard(paymentId, UserId) == null) {
-            next(new Error('Invalid payment method.'))
+          if (!UserId || (paymentId !== 'wallet' && await findOwnedCard(paymentId, UserId) == null)) {
+            res.status(402).json({ status: 'error', error: { message: 'Invalid payment method.' } })
             return
           }
           const customer = security.authenticatedUsers.from(req)

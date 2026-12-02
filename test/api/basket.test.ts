@@ -140,8 +140,8 @@ void describe('/rest/basket/:id/checkout', () => {
   void it('POST placing an order without payment details fails and does not credit the wallet', async () => {
     const before = await request(app).get('/rest/wallet/balance').set(authHeader)
     const res = await request(app).post('/rest/basket/1/checkout').set(authHeader)
-    assert.equal(res.status, 500)
-    assert.ok(res.text.includes('Invalid payment method.'))
+    assert.equal(res.status, 402)
+    assert.equal(res.body.error.message, 'Invalid payment method.')
     const after = await request(app).get('/rest/wallet/balance').set(authHeader)
     assert.equal(after.body.data, before.body.data)
   })
@@ -149,16 +149,19 @@ void describe('/rest/basket/:id/checkout', () => {
   void it('POST placing an order with a made-up payment method fails and does not credit the wallet', async () => {
     const before = await request(app).get('/rest/wallet/balance').set(authHeader)
     const res = await request(app).post('/rest/basket/1/checkout').set(authHeader).send({ orderDetails: { paymentId: 'free' } })
-    assert.equal(res.status, 500)
-    assert.ok(res.text.includes('Invalid payment method.'))
+    assert.equal(res.status, 402)
+    assert.equal(res.body.error.message, 'Invalid payment method.')
     const after = await request(app).get('/rest/wallet/balance').set(authHeader)
     assert.equal(after.body.data, before.body.data)
   })
 
   void it('POST placing an order with a card of another user fails', async () => {
+    const before = await request(app).get('/rest/wallet/balance').set(bender)
     const res = await request(app).post('/rest/basket/1/checkout').set(bender).send({ orderDetails: { paymentId: jimCardId } })
-    assert.equal(res.status, 500)
-    assert.ok(res.text.includes('Invalid payment method.'))
+    assert.equal(res.status, 402)
+    assert.equal(res.body.error.message, 'Invalid payment method.')
+    const after = await request(app).get('/rest/wallet/balance').set(bender)
+    assert.equal(after.body.data, before.body.data)
   })
 
   void it('POST placing an order for an existing basket returns orderId', async () => {
