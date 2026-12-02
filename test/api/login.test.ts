@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
+import { isIP } from 'node:net'
 import { createTestApp } from './helpers/setup'
 
 let app: Express
@@ -256,6 +257,102 @@ void describe('/rest/saveLoginIp', () => {
 
     assert.equal(res.status, 200)
     assert.equal(res.body.lastLoginIp, '1.2.3.4')
+  })
+
+  void it('GET last login IP will not be saved from a True-Client-IP header that is not an IP address', async () => {
+    const loginRes = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'bjoern.kimminich@gmail.com',
+        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+      })
+
+    assert.equal(loginRes.status, 200)
+
+    const res = await request(app)
+      .get('/rest/saveLoginIp')
+      .set({
+        Authorization: 'Bearer ' + loginRes.body.authentication.token,
+        'true-client-ip': '<img src=x onerror=alert(1)>'
+      })
+
+    assert.equal(res.status, 200)
+    assert.notEqual(res.body.lastLoginIp, '<img src=x onerror=alert(1)>')
+    assert.ok(!res.body.lastLoginIp.includes('<'))
+  })
+
+  void it('GET last login IP keeps IPv4-mapped IPv6 True-Client-IP header value a valid IP', async () => {
+    const loginRes = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'bjoern.kimminich@gmail.com',
+        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+      })
+
+    assert.equal(loginRes.status, 200)
+
+    const res = await request(app)
+      .get('/rest/saveLoginIp')
+      .set({
+        Authorization: 'Bearer ' + loginRes.body.authentication.token,
+        'true-client-ip': '::ffff:c000:280'
+      })
+
+    assert.equal(res.status, 200)
+    assert.equal(res.body.lastLoginIp, '::ffff:c000:280')
+  })
+
+  void it('GET last login IP ignores a valid True-Client-IP header from an untrusted peer', async () => {
+    const loginRes = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'bjoern.kimminich@gmail.com',
+        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+      })
+
+    assert.equal(loginRes.status, 200)
+
+    app.set('trust proxy', false)
+    try {
+      const res = await request(app)
+        .get('/rest/saveLoginIp')
+        .set({
+          Authorization: 'Bearer ' + loginRes.body.authentication.token,
+          'true-client-ip': '5.6.7.8'
+        })
+
+      assert.equal(res.status, 200)
+      assert.notEqual(res.body.lastLoginIp, '5.6.7.8')
+      assert.notEqual(isIP(res.body.lastLoginIp), 0)
+    } finally {
+      app.enable('trust proxy')
+    }
+  })
+
+  void it('GET last login IP ignores X-Forwarded-For when True-Client-IP is not present', async () => {
+    const loginRes = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'bjoern.kimminich@gmail.com',
+        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+      })
+
+    assert.equal(loginRes.status, 200)
+
+    const res = await request(app)
+      .get('/rest/saveLoginIp')
+      .set({
+        Authorization: 'Bearer ' + loginRes.body.authentication.token,
+        'x-forwarded-for': '9.9.9.9'
+      })
+
+    assert.equal(res.status, 200)
+    assert.notEqual(res.body.lastLoginIp, '9.9.9.9')
+    assert.notEqual(isIP(res.body.lastLoginIp), 0)
   })
 
   void it('GET last login IP will be saved as remote IP when True-Client-IP is not present', { skip: 'FIXME Started to fail regularly on CI under Linux' }, async () => {
