@@ -7,11 +7,21 @@ import { type Request, type Response } from 'express'
 import { RecycleModel } from '../models/recycle'
 
 import * as utils from '../lib/utils'
+import * as security from '../lib/insecurity'
 
 export const getRecycleItem = () => (req: Request, res: Response) => {
+  const user = security.authenticatedUsers.from(req)
+  if (!user?.data?.id) {
+    return res.status(401).json({ status: 'error', message: 'Unauthorized' })
+  }
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ status: 'error', message: 'Invalid recycle id' })
+  }
   RecycleModel.findAll({
     where: {
-      id: JSON.parse(req.params.id)
+      id,
+      UserId: user.data.id
     }
   }).then((Recycle) => {
     return res.send(utils.queryResultToJson(Recycle))
