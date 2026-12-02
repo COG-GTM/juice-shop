@@ -1,0 +1,79 @@
+/*
+ * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
+ * SPDX-License-Identifier: MIT
+ */
+
+import chai from 'chai'
+import sinon from 'sinon'
+import sinonChai from 'sinon-chai'
+import fs from 'node:fs'
+import { loadCodingChallengeInfo, parseCodingChallengeInfo } from '../../lib/codingChallengeInfo'
+
+const expect = chai.expect
+chai.use(sinonChai)
+
+describe('codingChallengeInfo', () => {
+  describe('parseCodingChallengeInfo', () => {
+    it('should parse well-formed challenge info', () => {
+      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints:\n  - "Hint"\n')).to.deep.equal({
+        fixes: [{ id: 1, explanation: 'Expl' }],
+        hints: ['Hint']
+      })
+    })
+
+    it('should reject JavaScript function tags', () => {
+      const payload = 'fixes: !!js/function "function () { global.pwned = true }"\nhints: []\n'
+      expect(() => parseCodingChallengeInfo(payload)).to.throw(/unknown tag/)
+      expect((global as any).pwned).to.equal(undefined)
+    })
+
+    it('should reject JavaScript regexp and undefined tags', () => {
+      expect(() => parseCodingChallengeInfo('hints: [!!js/regexp /x/]\n')).to.throw(/unknown tag/)
+      expect(() => parseCodingChallengeInfo('hints: [!!js/undefined ""]\n')).to.throw(/unknown tag/)
+    })
+
+    it('should return null when the document is not a mapping', () => {
+      expect(parseCodingChallengeInfo('- a\n- b\n')).to.equal(null)
+      expect(parseCodingChallengeInfo('just a string')).to.equal(null)
+    })
+
+    it('should return null when fixes or hints are not arrays', () => {
+      expect(parseCodingChallengeInfo('fixes:\n  find: 1\nhints: []\n')).to.equal(null)
+      expect(parseCodingChallengeInfo('fixes: []\nhints: "Hint"\n')).to.equal(null)
+    })
+
+    it('should return null when entries have the wrong shape', () => {
+      expect(parseCodingChallengeInfo('fixes:\n  - id: "1"\n    explanation: "Expl"\n')).to.equal(null)
+      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n')).to.equal(null)
+      expect(parseCodingChallengeInfo('hints:\n  - id: 1\n')).to.equal(null)
+    })
+
+    it('should default missing fixes and hints to empty arrays', () => {
+      expect(parseCodingChallengeInfo('other: 1\n')).to.deep.equal({ fixes: [], hints: [] })
+    })
+  })
+
+  describe('loadCodingChallengeInfo', () => {
+    afterEach(() => {
+      sinon.restore()
+    })
+
+    it('should return null and not touch the file system for keys with path characters', () => {
+      const existsSync = sinon.spy(fs, 'existsSync')
+      expect(loadCodingChallengeInfo('../../config/default')).to.equal(null)
+      expect(existsSync).to.have.callCount(0)
+    })
+
+    it('should return null when the info file contains a JavaScript function tag', () => {
+      sinon.stub(fs, 'existsSync').returns(true)
+      sinon.stub(fs, 'readFileSync').returns('fixes:\n  find: !!js/function "function () { return 1 }"\n')
+      expect(loadCodingChallengeInfo('loginAdminChallenge')).to.equal(null)
+    })
+
+    it('should load the shipped info file of a coding challenge', () => {
+      const info = loadCodingChallengeInfo('loginAdminChallenge')
+      expect(info?.fixes.length).to.be.greaterThan(0)
+      expect(info?.hints.length).to.be.greaterThan(0)
+    })
+  })
+})
