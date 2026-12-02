@@ -3,6 +3,10 @@
  * SPDX-License-Identifier: MIT
  */
 
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import i18n from 'i18n'
 import sinon from 'sinon'
 import chai from 'chai'
 import sinonChai from 'sinon-chai'
@@ -44,8 +48,73 @@ describe('knownPhrasesOnly', () => {
     expect(res.__('You can order up to {{quantity}} items', { quantity: '5' })).to.equal('You can order up to 5 items')
   })
 
+  it('HTML-escapes replacements like i18n does', () => {
+    expect(res.__('Hello {{name}}', { name: '<b>' })).to.equal('Hello &lt;b&gt;')
+  })
+
   it('returns unknown phrases unchanged when no catalog exists for the locale', () => {
     req.getCatalog = () => undefined
     expect(req.__('Apple Juice')).to.equal('Apple Juice')
+  })
+
+  it('returns non-string phrases unchanged without passing them to i18n', () => {
+    expect(req.__(42)).to.equal(42)
+    expect(req.__(null)).to.equal(null)
+    expect(req.__(undefined)).to.equal(undefined)
+    expect(translate).to.have.callCount(0)
+  })
+
+  it('returns unknown object-form phrases unchanged without passing them to i18n', () => {
+    expect(req.__({ phrase: 'attacker-controlled', locale: 'en' })).to.equal('attacker-controlled')
+    expect(translate).to.have.callCount(0)
+  })
+})
+
+describe('knownPhrasesOnly with i18n', () => {
+  let directory: string
+  const files: Record<string, string> = {
+    'en.json': JSON.stringify({ 'Apple Juice': 'Apple Juice' }),
+    'de_DE.json': JSON.stringify({ 'Apple Juice': 'Apfelsaft' })
+  }
+
+  const request = (locale: string) => {
+    const req: any = { headers: {}, url: '/' }
+    const res: any = { locals: {} }
+    req.res = res
+    i18n.init(req, res)
+    i18n.setLocale([req, res], locale)
+    knownPhrasesOnly()(req, res, () => {})
+    return { req, res }
+  }
+
+  before(() => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'i18n-'))
+    for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(directory, name), content)
+    i18n.configure({ locales: ['en', 'de_DE'], directory, defaultLocale: 'en', updateFiles: false, syncFiles: false })
+  })
+
+  after(() => {
+    fs.rmSync(directory, { recursive: true, force: true })
+  })
+
+  it('translates known phrases for the requested locale', () => {
+    expect(request('de_DE').req.__('Apple Juice')).to.equal('Apfelsaft')
+    expect(request('en').res.__('Apple Juice')).to.equal('Apple Juice')
+  })
+
+  it('keeps unknown and non-string phrases out of the catalogs and locale files', () => {
+    const { req, res } = request('de_DE')
+    expect(req.__('attacker-controlled description')).to.equal('attacker-controlled description')
+    expect(res.__('attacker-controlled description')).to.equal('attacker-controlled description')
+    expect(req.__(1337)).to.equal(1337)
+    expect(res.__('Line {{vulnLine}} is responsible for this vulnerability or security flaw. Select it and submit to proceed.', { vulnLine: '5' }))
+      .to.equal('Line 5 is responsible for this vulnerability or security flaw. Select it and submit to proceed.')
+
+    for (const locale of ['en', 'de_DE']) {
+      expect(Object.keys(i18n.getCatalog(locale))).to.deep.equal(['Apple Juice'])
+    }
+    for (const [name, content] of Object.entries(files)) {
+      expect(fs.readFileSync(path.join(directory, name), 'utf8')).to.equal(content)
+    }
   })
 })
