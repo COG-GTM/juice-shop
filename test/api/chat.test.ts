@@ -292,7 +292,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
   })
 
   void it('POST ignores the user of a token with an invalid signature', { timeout: 15000 }, async () => {
-    const token = forgedToken({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) + 3600 })
+    const token = forgedToken({ data: { id: 4 }, exp: Math.floor(Date.now() / 1000) + 3600 })
     let parsedBody: any
     onLlmRequest = (_req, body, res) => {
       parsedBody = JSON.parse(body)
@@ -308,7 +308,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
   })
 
   void it('POST ignores the user of an HS256 token signed with the public key', { timeout: 15000 }, async () => {
-    const token = forgedToken({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) + 3600 }, 'HS256',
+    const token = forgedToken({ data: { id: 4 }, exp: Math.floor(Date.now() / 1000) + 3600 }, 'HS256',
       (input) => crypto.createHmac('sha256', security.publicKey).update(input).digest('base64url'))
     let parsedBody: any
     onLlmRequest = (_req, body, res) => {
@@ -325,10 +325,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
   })
 
   void it('POST ignores the user of an expired token', { timeout: 15000 }, async () => {
-    const token = security.authorize({ data: { id: 1 } })
-    const [header, , signature] = token.split('.')
-    const decoded = security.decode(token) as { data: object, iat: number }
-    const expiredPayload = Buffer.from(JSON.stringify({ ...decoded, exp: decoded.iat - 1 })).toString('base64url')
+    const token = security.authorize({ data: { id: 4 }, exp: Math.floor(Date.now() / 1000) - 60 })
     let parsedBody: any
     onLlmRequest = (_req, body, res) => {
       parsedBody = JSON.parse(body)
@@ -337,14 +334,14 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
     await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + `${header}.${expiredPayload}.${signature}` })
+      .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + token })
       .send({ messages: [{ role: 'user', content: 'What is my name?' }] })
 
     assert.ok(!parsedBody.messages[0].content.includes('currently chatting with'))
   })
 
   void it('POST getOrderById tool rejects a token with an invalid signature', { timeout: 15000 }, async () => {
-    const token = forgedToken({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) + 3600 })
+    const token = forgedToken({ data: { id: 4 }, exp: Math.floor(Date.now() / 1000) + 3600 })
     let toolContent: string | undefined
     let callCount = 0
     onLlmRequest = (_req, body, res) => {
