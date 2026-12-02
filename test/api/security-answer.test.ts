@@ -67,7 +67,7 @@ void describe('/api/SecurityAnswers/:id', () => {
       .post('/api/SecurityAnswers')
       .set(authHeader)
       .send({
-        UserId: userRes.body.id,
+        UserId: userRes.body.data.id,
         SecurityQuestionId: 1,
         answer: 'Horst'
       })
@@ -77,6 +77,20 @@ void describe('/api/SecurityAnswers/:id', () => {
     assert.equal(typeof res.body.data.id, 'number')
     assert.equal(typeof res.body.data.createdAt, 'string')
     assert.equal(typeof res.body.data.updatedAt, 'string')
+
+    const wrongReset = await request(app)
+      .post('/rest/user/reset-password')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'new.user@te.st', answer: 'horst', new: '54321', repeat: '54321' })
+
+    assert.equal(wrongReset.status, 401)
+
+    const reset = await request(app)
+      .post('/rest/user/reset-password')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'new.user@te.st', answer: 'Horst', new: '54321', repeat: '54321' })
+
+    assert.equal(reset.status, 200)
   })
 
   void it('PUT update existing security answer is forbidden via public API even when authenticated', async () => {
