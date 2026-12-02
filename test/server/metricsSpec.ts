@@ -71,5 +71,15 @@ describe('metrics', () => {
       expect(next).to.have.callCount(1)
       expect(res.status).to.have.callCount(0)
     })
+
+    it('should accept the auth scheme case-insensitively with extra whitespace', () => {
+      process.env.METRICS_SCRAPE_TOKEN = 'expected-token'
+      req.headers.authorization = 'bearer   expected-token'
+
+      requireScrapeToken()(req, res, next)
+
+      expect(next).to.have.callCount(1)
+      expect(res.status).to.have.callCount(0)
+    })
   })
 })

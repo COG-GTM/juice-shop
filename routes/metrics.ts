@@ -73,8 +73,8 @@ export function requireScrapeToken () {
       res.status(404).end()
       return
     }
-    const authorization = req.headers.authorization ?? ''
-    const providedToken = authorization.startsWith('Bearer ') ? authorization.slice(7) : ''
+    const match = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.authorization ?? '')
+    const providedToken = match?.[1] ?? ''
     if (!crypto.timingSafeEqual(sha256(providedToken), sha256(expectedToken))) {
       res.set('WWW-Authenticate', 'Bearer').status(401).end()
       return
