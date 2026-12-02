@@ -28,8 +28,9 @@ void describe('/api/Recycles', () => {
   void it('POST new recycle', async () => {
     const res = await request(app)
       .post('/api/Recycles')
-      .set(authHeader)
+      .set(ownerHeader)
       .send({
+        UserId: 3,
         quantity: 200,
         AddressId: '1',
         isPickup: true,
@@ -40,6 +41,20 @@ void describe('/api/Recycles', () => {
     assert.equal(typeof res.body.data.id, 'number')
     assert.equal(typeof res.body.data.createdAt, 'string')
     assert.equal(typeof res.body.data.updatedAt, 'string')
+    assert.equal(res.body.data.UserId, 1)
+  })
+
+  void it('POST new recycle without a known session is denied', async () => {
+    const res = await request(app)
+      .post('/api/Recycles')
+      .set(authHeader)
+      .send({
+        quantity: 200,
+        AddressId: '1',
+        isPickup: true,
+        date: '2017-05-31'
+      })
+    assert.equal(res.status, 401)
   })
 
   void it('Will prevent GET all recycles from this endpoint', async () => {
@@ -55,7 +70,6 @@ void describe('/api/Recycles', () => {
       .post('/api/Recycles')
       .set(ownerHeader)
       .send({
-        UserId: 1,
         quantity: 100,
         AddressId: '1',
         isPickup: false,
@@ -90,8 +104,17 @@ void describe('/api/Recycles', () => {
   })
 
   void it('GET recycle of another user returns no data', async () => {
+    const created = await request(app)
+      .post('/api/Recycles')
+      .set(ownerHeader)
+      .send({
+        quantity: 50,
+        AddressId: '1',
+        isPickup: false,
+        date: '2017-06-02'
+      })
     const res = await request(app)
-      .get('/api/Recycles/1')
+      .get(`/api/Recycles/${created.body.data.id}`)
       .set(otherHeader)
     assert.equal(res.status, 200)
     assert.deepEqual(res.body.data, [])
