@@ -98,6 +98,17 @@ describe('/#/basket', () => {
         cy.get('.mat-mdc-radio-button').first().click()
         cy.get('.nextButton').click()
         cy.get('#checkoutButton').click()
+        cy.url().should('include', '/order-completion/').then((url) => {
+          const orderId = url.split('/order-completion/')[1]
+          cy.window().then((win) => {
+            cy.request({
+              url: '/rest/order-history',
+              headers: { Authorization: `Bearer ${win.localStorage.getItem('token')}` }
+            }).its('body.data').then((orders: Array<{ orderId: string, promotionalAmount: string }>) => {
+              expect(orders.find((order) => order.orderId === orderId)?.promotionalAmount).to.equal('0')
+            })
+          })
+        })
         cy.request('/api/Challenges/?name=Expired Coupon').its('body.data.0.solved').should('equal', false)
       })
     })
