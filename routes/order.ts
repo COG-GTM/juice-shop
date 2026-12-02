@@ -126,7 +126,10 @@ export function placeOrder () {
                   await WalletModel.increment({ balance: totalPoints }, { where: { UserId: req.body.UserId }, transaction })
                 }
                 for (const { ProductId, quantity } of basketItems) {
-                  await QuantityModel.decrement({ quantity }, { where: { ProductId }, transaction })
+                  const quantityRow = await QuantityModel.findOne({ where: { ProductId }, transaction })
+                  if (quantityRow) {
+                    await QuantityModel.update({ quantity: quantityRow.quantity - quantity }, { where: { ProductId }, transaction })
+                  }
                 }
                 await basket.update({ coupon: null }, { transaction })
                 await BasketItemModel.destroy({ where: { BasketId: id }, transaction })
