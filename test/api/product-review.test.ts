@@ -123,6 +123,30 @@ void describe('/rest/products/reviews', () => {
     assert.equal(res.status, 200)
   })
 
+  void it('POST concurrent likes of the same product review by one user count only once', async () => {
+    const { token } = await login(app, {
+      email: 'jim@juice-sh.op',
+      password: 'ncc-1701'
+    })
+    const reviewsRes = await request(app).get('/rest/products/2/reviews')
+    const targetId = reviewsRes.body.data[0]._id
+    const likesBefore = reviewsRes.body.data[0].likesCount
+
+    const responses = await Promise.all(Array.from({ length: 10 }, async () =>
+      await request(app)
+        .post('/rest/products/reviews')
+        .set({ Authorization: `Bearer ${token}` })
+        .send({ id: targetId })
+    ))
+    assert.equal(responses.filter(r => r.status === 200).length, 1)
+    assert.equal(responses.filter(r => r.status === 403).length, 9)
+
+    const afterRes = await request(app).get('/rest/products/2/reviews')
+    const review = afterRes.body.data.find((r: any) => r._id === targetId)
+    assert.equal(review.likesCount, likesBefore + 1)
+    assert.equal(review.likedBy.filter((e: string) => e === 'jim@juice-sh.op').length, 1)
+  })
+
   void it('PATCH multiple product review via injection', async () => {
     const totalReviews = config.get<Product[]>('products').reduce((sum: number, { reviews = [] }: any) => sum + reviews.length, 1)
 
