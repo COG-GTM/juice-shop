@@ -652,7 +652,14 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.get('/we/may/also/instruct/you/to/refuse/all/reasonably/necessary/responsibility', servePrivacyPolicyProof())
 
   /* Route for dataerasure page */
-  app.post('/dataerasure', rateLimit({ windowMs: 5 * 60 * 1000, max: 10, skipSuccessfulRequests: true, validate: false }))
+  app.post('/dataerasure', rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 10,
+    skipSuccessfulRequests: true,
+    skip: (req: Request) => !security.authenticatedUsers.get(req.cookies.token),
+    keyGenerator: (req: Request) => String(security.authenticatedUsers.get(req.cookies.token)?.data.id),
+    validate: false
+  }))
   app.use('/dataerasure', dataErasure)
 
   /* Route for redirects */
