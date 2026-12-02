@@ -85,9 +85,11 @@ void describe('/rest/user/data-export', () => {
     const { token } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: 'K1f.....................' })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
-    await request(app)
+    const checkoutRes = await request(app)
       .post('/rest/basket/4/checkout')
       .set(authHeader)
+      .send({ orderDetails: { paymentId: 'wallet' } })
+    assert.equal(checkoutRes.status, 200)
 
     const res = await request(app)
       .post('/rest/user/data-export')
@@ -167,9 +169,11 @@ void describe('/rest/user/data-export', () => {
     const { token } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: 'K1f.....................' })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
-    await request(app)
+    const checkoutRes = await request(app)
       .post('/rest/basket/4/checkout')
       .set(authHeader)
+      .send({ orderDetails: { paymentId: 'wallet' } })
+    assert.equal(checkoutRes.status, 200)
 
     const captchaRes = await request(app)
       .get('/rest/image-captcha')

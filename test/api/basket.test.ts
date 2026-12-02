@@ -13,6 +13,8 @@ import * as security from '../../lib/insecurity'
 
 let app: Express
 let authHeader: { Authorization: string, 'content-type': string }
+let jimCardId: number
+let bender: { Authorization: string, 'content-type': string }
 
 const validCoupon = security.generateCoupon(15)
 const outdatedCoupon = security.generateCoupon(20, new Date(2001, 0, 1))
@@ -29,6 +31,17 @@ before(
     })
     authHeader = {
       Authorization: 'Bearer ' + token,
+      'content-type': 'application/json'
+    }
+    const cardsRes = await request(app).get('/api/Cards').set(authHeader)
+    jimCardId = cardsRes.body.data[0].id
+
+    const benderLogin = await login(app, {
+      email: 'bender@juice-sh.op',
+      password: 'OhG0dPlease1nsertLiquor!'
+    })
+    bender = {
+      Authorization: 'Bearer ' + benderLogin.token,
       'content-type': 'application/json'
     }
   },
@@ -124,8 +137,35 @@ void describe('/rest/basket/:id/checkout', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('POST placing an order for an existing basket returns orderId', async () => {
+  void it('POST placing an order without payment details fails and does not credit the wallet', async () => {
+    const before = await request(app).get('/rest/wallet/balance').set(authHeader)
     const res = await request(app).post('/rest/basket/1/checkout').set(authHeader)
+    assert.equal(res.status, 402)
+    assert.equal(res.body.error.message, 'Invalid payment method.')
+    const after = await request(app).get('/rest/wallet/balance').set(authHeader)
+    assert.equal(after.body.data, before.body.data)
+  })
+
+  void it('POST placing an order with a made-up payment method fails and does not credit the wallet', async () => {
+    const before = await request(app).get('/rest/wallet/balance').set(authHeader)
+    const res = await request(app).post('/rest/basket/1/checkout').set(authHeader).send({ orderDetails: { paymentId: 'free' } })
+    assert.equal(res.status, 402)
+    assert.equal(res.body.error.message, 'Invalid payment method.')
+    const after = await request(app).get('/rest/wallet/balance').set(authHeader)
+    assert.equal(after.body.data, before.body.data)
+  })
+
+  void it('POST placing an order with a card of another user fails', async () => {
+    const before = await request(app).get('/rest/wallet/balance').set(bender)
+    const res = await request(app).post('/rest/basket/1/checkout').set(bender).send({ orderDetails: { paymentId: jimCardId } })
+    assert.equal(res.status, 402)
+    assert.equal(res.body.error.message, 'Invalid payment method.')
+    const after = await request(app).get('/rest/wallet/balance').set(bender)
+    assert.equal(after.body.data, before.body.data)
+  })
+
+  void it('POST placing an order for an existing basket returns orderId', async () => {
+    const res = await request(app).post('/rest/basket/1/checkout').set(authHeader).send({ orderDetails: { paymentId: jimCardId } })
     assert.equal(res.status, 200)
     assert.ok(res.body.orderConfirmation !== undefined)
   })
@@ -143,7 +183,7 @@ void describe('/rest/basket/:id/checkout', () => {
       .send({ BasketId: 2, ProductId: 10, quantity: -100 })
     assert.equal(itemRes.status, 200)
 
-    const res = await request(app).post('/rest/basket/3/checkout').set(authHeader)
+    const res = await request(app).post('/rest/basket/3/checkout').set(authHeader).send({ orderDetails: { paymentId: jimCardId } })
     assert.equal(res.status, 200)
     assert.ok(res.body.orderConfirmation !== undefined)
   })
@@ -156,7 +196,7 @@ void describe('/rest/basket/:id/checkout', () => {
     assert.ok(couponRes.headers['content-type']?.includes('application/json'))
     assert.equal(couponRes.body.discount, 99)
 
-    const res = await request(app).post('/rest/basket/2/checkout').set(authHeader)
+    const res = await request(app).post('/rest/basket/2/checkout').set(authHeader).send({ orderDetails: { paymentId: jimCardId } })
     assert.equal(res.status, 200)
     assert.ok(res.body.orderConfirmation !== undefined)
   })

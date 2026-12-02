@@ -34,6 +34,13 @@ describe('/#/basket', () => {
       })
 
       it('should be possible to place an order with a negative total amount', () => {
+        cy.window().then(async () => {
+          const response = await fetch(`${Cypress.config('baseUrl')}/api/Cards`, {
+            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+          })
+          const cards = await response.json()
+          sessionStorage.setItem('paymentId', cards.data[0].id)
+        })
         cy.visit('/#/order-summary')
         cy.get('#checkoutButton').click()
         cy.expectChallengeSolved({ challenge: 'Payback Time' })
@@ -145,6 +152,13 @@ describe('/#/basket', () => {
       })
 
       it('should be possible to place an order with a forged coupon', () => {
+        cy.window().then(async () => {
+          const response = await fetch(`${Cypress.config('baseUrl')}/api/Cards`, {
+            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+          })
+          const cards = await response.json()
+          sessionStorage.setItem('paymentId', cards.data[0].id)
+        })
         cy.visit('/#/order-summary')
         cy.get('#checkoutButton').click()
         cy.expectChallengeSolved({ challenge: 'Forged Coupon' })
