@@ -111,6 +111,17 @@ void describe('/dataerasure', () => {
     assert.ok(res.text.includes('File access not allowed'))
   })
 
+  void it('POST erasure request with a confidential file as layout in render settings is not rendered', async () => {
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+
+    const res = await request(app)
+      .post('/dataerasure/')
+      .set({ Cookie: 'token=' + token })
+      .send({ settings: { views: 'views', 'view options': { layout: '../data/confidential/acquisitions.md' } } })
+
+    assert.ok(!res.text.includes('Planned Acquisitions'))
+  })
+
   void it('POST erasure request with existing file path as layout parameter returns content truncated', async () => {
     const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 
