@@ -5,8 +5,8 @@ describe('/dataerasure', () => {
 
   describe('challenge "lfr"', () => {
     it('should be possible to perform local file read attack using the browser', () => {
-      cy.window().then(async () => {
-        const params = 'email=admin%40juice-sh.op&securityAnswer=%40xI98PxDO%2B06!&layout=../package.json'
+      cy.task<string>('GetFromConfig', 'application.domain').then(async (appDomain: string) => {
+        const params = `email=${encodeURIComponent(`admin@${appDomain}`)}&securityAnswer=${encodeURIComponent('@xI98PxDO+06!')}&layout=../package.json`
 
         const response = await fetch(`${Cypress.config('baseUrl')}/dataerasure`, {
           method: 'POST',
