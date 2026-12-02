@@ -120,6 +120,18 @@ describe('ChatConversationComponent', () => {
         expect(component.messages()[1].role).toBe('assistant')
     })
 
+    it('should only send the most recent 50 messages', async () => {
+        async function* emptyStream() { }
+        chatService.streamMessages.mockReturnValue(emptyStream())
+        component.messages.set(Array.from({ length: 60 }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: `${i}` })))
+
+        await component.sendMessage('Hello')
+
+        const sent = chatService.streamMessages.mock.calls[0][0]
+        expect(sent.length).toBe(50)
+        expect(sent[sent.length - 1].content).toBe('Hello')
+    })
+
     it('should clear message input after sending', async () => {
         async function* emptyStream() { }
         chatService.streamMessages.mockReturnValue(emptyStream())
