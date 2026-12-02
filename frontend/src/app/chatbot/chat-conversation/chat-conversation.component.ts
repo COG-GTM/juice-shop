@@ -176,9 +176,10 @@ const MAX_MESSAGE_LENGTH = 8000
 const MAX_CONTEXT_LENGTH = 32000
 
 function recentMessages<T extends { content: string }> (messages: T[]): T[] {
-  const recent: T[] = []
-  let length = 0
-  for (let i = messages.length - 1; i >= 0 && recent.length < MAX_CONTEXT_MESSAGES; i--) {
+  if (messages.length === 0) return []
+  const recent: T[] = [messages[messages.length - 1]]
+  let length = recent[0].content.length
+  for (let i = messages.length - 2; i >= 0 && recent.length < MAX_CONTEXT_MESSAGES; i--) {
     if (messages[i].content.length > MAX_MESSAGE_LENGTH) continue
     length += messages[i].content.length
     if (length > MAX_CONTEXT_LENGTH) break

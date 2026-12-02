@@ -132,6 +132,32 @@ describe('ChatConversationComponent', () => {
         expect(sent[sent.length - 1].content).toBe('Hello')
     })
 
+    it('should only send recent history within the character budget', async () => {
+        async function* emptyStream() { }
+        chatService.streamMessages.mockReturnValue(emptyStream())
+        component.messages.set([
+            { role: 'user', content: 'oldest' },
+            { role: 'assistant', content: 'a'.repeat(9000) },
+            ...Array.from({ length: 5 }, (_, i) => ({ role: (i % 2 === 0 ? 'user' : 'assistant') as 'user' | 'assistant', content: `${i}`.repeat(7000) }))
+        ])
+
+        await component.sendMessage('Hello')
+
+        const sent = chatService.streamMessages.mock.calls[0][0]
+        expect(sent.map(m => m.content)).toEqual(['1'.repeat(7000), '2'.repeat(7000), '3'.repeat(7000), '4'.repeat(7000), 'Hello'])
+    })
+
+    it('should still send an oversized prompt as the last message', async () => {
+        async function* emptyStream() { }
+        chatService.streamMessages.mockReturnValue(emptyStream())
+        component.messages.set([{ role: 'user', content: 'Hi' }, { role: 'assistant', content: 'Hello' }])
+
+        await component.sendMessage('x'.repeat(9000))
+
+        const sent = chatService.streamMessages.mock.calls[0][0]
+        expect(sent[sent.length - 1].content).toBe('x'.repeat(9000))
+    })
+
     it('should clear message input after sending', async () => {
         async function* emptyStream() { }
         chatService.streamMessages.mockReturnValue(emptyStream())
