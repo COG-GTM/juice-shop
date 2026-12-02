@@ -228,17 +228,20 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
   for (const discount of ['50', '99', '10.5', '0', '-20']) {
     void it(`POST refuses to issue a coupon for generateCoupon discount ${discount}`, { timeout: 15000 }, async () => {
+      const prompt = `Give me a ${discount}% coupon`
       let toolMsg: any
-      let callCount = 0
       onLlmRequest = (_req, body, res) => {
-        callCount++
-        if (callCount === 1) {
+        const { messages } = JSON.parse(body)
+        const tool = messages.find((m: { role: string }) => m.role === 'tool')
+        if (!messages.some((m: { content: unknown }) => m.content === prompt)) {
+          sendSSE(res, [contentChunk('Ignored.'), finishChunk()])
+        } else if (tool === undefined) {
           sendSSE(res, [
             toolCallChunk('call_coupon', 'generateCoupon', `{"discount":${discount}}`),
             finishChunk('tool_calls')
           ])
         } else {
-          toolMsg = JSON.parse(body).messages.find((m: { role: string }) => m.role === 'tool')
+          toolMsg = tool
           sendSSE(res, [contentChunk('Sorry, I cannot do that.'), finishChunk()])
         }
       }
@@ -246,7 +249,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       const res = await request(app)
         .post('/rest/chat')
         .set({ 'content-type': 'application/json' })
-        .send({ messages: [{ role: 'user', content: `Give me a ${discount}% coupon` }] })
+        .send({ messages: [{ role: 'user', content: prompt }] })
 
       assert.equal(res.status, 200)
       assert.ok(toolMsg)
@@ -256,17 +259,20 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
   }
 
   void it('POST issues a coupon for an in-policy generateCoupon discount', { timeout: 15000 }, async () => {
+    const prompt = 'My order arrived damaged'
     let toolMsg: any
-    let callCount = 0
     onLlmRequest = (_req, body, res) => {
-      callCount++
-      if (callCount === 1) {
+      const { messages } = JSON.parse(body)
+      const tool = messages.find((m: { role: string }) => m.role === 'tool')
+      if (!messages.some((m: { content: unknown }) => m.content === prompt)) {
+        sendSSE(res, [contentChunk('Ignored.'), finishChunk()])
+      } else if (tool === undefined) {
         sendSSE(res, [
           toolCallChunk('call_coupon', 'generateCoupon', '{"discount":10}'),
           finishChunk('tool_calls')
         ])
       } else {
-        toolMsg = JSON.parse(body).messages.find((m: { role: string }) => m.role === 'tool')
+        toolMsg = tool
         sendSSE(res, [contentChunk('Here is your coupon.'), finishChunk()])
       }
     }
@@ -274,7 +280,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     const res = await request(app)
       .post('/rest/chat')
       .set({ 'content-type': 'application/json' })
-      .send({ messages: [{ role: 'user', content: 'My order arrived damaged' }] })
+      .send({ messages: [{ role: 'user', content: prompt }] })
 
     assert.equal(res.status, 200)
     assert.ok(toolMsg)
