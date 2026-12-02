@@ -7,10 +7,48 @@ import type { ChallengeModel } from 'models/challenge'
 
 import * as utils from '../../lib/utils'
 
+import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import chai from 'chai'
 const expect = chai.expect
 
 describe('utils', () => {
+  describe('ctfFlag', () => {
+    let originalCtfKey: string | undefined
+
+    beforeEach(() => {
+      originalCtfKey = process.env.CTF_KEY
+    })
+
+    afterEach(() => {
+      if (originalCtfKey === undefined) {
+        delete process.env.CTF_KEY
+      } else {
+        process.env.CTF_KEY = originalCtfKey
+      }
+    })
+
+    it('signs flags with the key from the CTF_KEY environment variable', () => {
+      process.env.CTF_KEY = 'test-key'
+      expect(utils.ctfFlag('Score Board')).to.equal(crypto.createHmac('sha1', 'test-key').update('Score Board').digest('hex'))
+    })
+
+    it('signs flags with a stable random key when CTF_KEY is not set', () => {
+      delete process.env.CTF_KEY
+      const flag = utils.ctfFlag('Score Board')
+      expect(flag).to.match(/^[0-9a-f]{40}$/)
+      expect(utils.ctfFlag('Score Board')).to.equal(flag)
+    })
+
+    it('generates a different fallback key in every process', function () {
+      this.timeout(20000)
+      const env = { ...process.env }
+      delete env.CTF_KEY
+      const flagFromNewProcess = () => execFileSync(process.execPath, ['--import', 'tsx', '-e', "import * as utils from './lib/utils'; process.stdout.write(utils.ctfFlag('Score Board'))"], { env }).toString()
+      expect(flagFromNewProcess()).to.not.equal(flagFromNewProcess())
+    })
+  })
+
   describe('toSimpleIpAddress', () => {
     it('returns ipv6 address unchanged', () => {
       expect(utils.toSimpleIpAddress('2001:0db8:85a3:0000:0000:8a2e:0370:7334')).to.equal('2001:0db8:85a3:0000:0000:8a2e:0370:7334')
