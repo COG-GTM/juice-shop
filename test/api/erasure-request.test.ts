@@ -120,7 +120,7 @@ void describe('/dataerasure', () => {
       .send({ settings: { views: 'views', 'view options': { layout: '../data/confidential/acquisitions.md' } } })
 
     assert.equal(res.status, 200)
-    assert.ok(res.text.includes('<html'))
+    assert.ok(res.text.includes('erasure request will be processed shortly'))
     assert.ok(!res.text.includes('Planned Acquisitions'))
   })
 
