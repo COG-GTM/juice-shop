@@ -9,9 +9,19 @@ import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { BasketItemModel } from '../../models/basketitem'
 
 let app: Express
 let authHeader: { Authorization: string, 'content-type': string }
+
+async function createProductWithoutStock (): Promise<number> {
+  const res = await request(app)
+    .post('/api/Products')
+    .set(authHeader)
+    .send({ name: 'Stockless Juice', description: 'No stock record.', price: 1.99, image: 'undefined.jpg' })
+  assert.equal(res.status, 201)
+  return res.body.data.id
+}
 
 before(
   async () => {
@@ -71,6 +81,32 @@ void describe('/api/BasketItems', () => {
       .send({ BasketId: 2, ProductId: 1, quantity: 6 })
     assert.equal(res.status, 400)
     assert.equal(res.body.error, 'You can order only up to 5 items of this product.')
+  })
+
+  void it('POST new basket item with nested quantity above allowed limit is forbidden', async () => {
+    const res = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send('{"BasketId":2,"ProductId":1,"quantity":1,"x":{"quantity":6}}')
+    assert.equal(res.status, 400)
+    assert.equal(res.body.error, 'You can order only up to 5 items of this product.')
+  })
+
+  void it('POST new basket item with non-numeric quantity is rejected', async () => {
+    const res = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send('{"BasketId":2,"ProductId":1,"quantity":{}}')
+    assert.equal(res.status, 400)
+  })
+
+  void it('POST new basket item with nested ProductId of product without stock record is rejected', async () => {
+    const productId = await createProductWithoutStock()
+    const res = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send(`{"BasketId":2,"ProductId":1,"quantity":1,"x":{"ProductId":${productId}}}`)
+    assert.equal(res.status, 500)
   })
 })
 
@@ -196,6 +232,20 @@ void describe('/api/BasketItems/:id', () => {
       .send({ quantity: 6 })
     assert.equal(res.status, 400)
     assert.equal(res.body.error, 'You can order only up to 5 items of this product.')
+  })
+
+  void it('PUT update basket item of product without stock record fails without crashing the server', async () => {
+    const productId = await createProductWithoutStock()
+    const item = await BasketItemModel.create({ BasketId: 2, ProductId: productId, quantity: 1 })
+
+    const res = await request(app)
+      .put('/api/BasketItems/' + item.id)
+      .set(authHeader)
+      .send({ quantity: 2 })
+    assert.equal(res.status, 500)
+
+    const healthRes = await request(app).get('/api/BasketItems/' + item.id).set(authHeader)
+    assert.equal(healthRes.status, 200)
   })
 
   void it('DELETE newly created basket item', async () => {

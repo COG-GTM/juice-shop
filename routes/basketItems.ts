@@ -16,22 +16,27 @@ interface RequestWithRawBody extends Request {
   rawBody: string
 }
 
+function parseBasketItemBody (req: Request) {
+  const result = utils.parseJsonCustom((req as RequestWithRawBody).rawBody)
+  const productIds = []
+  const basketIds = []
+  const quantities = []
+
+  for (let i = 0; i < result.length; i++) {
+    if (result[i].key === 'ProductId') {
+      productIds.push(result[i].value)
+    } else if (result[i].key === 'BasketId') {
+      basketIds.push(result[i].value)
+    } else if (result[i].key === 'quantity') {
+      quantities.push(result[i].value)
+    }
+  }
+  return { productIds, basketIds, quantities }
+}
+
 export function addBasketItem () {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const result = utils.parseJsonCustom((req as RequestWithRawBody).rawBody)
-    const productIds = []
-    const basketIds = []
-    const quantities = []
-
-    for (let i = 0; i < result.length; i++) {
-      if (result[i].key === 'ProductId') {
-        productIds.push(result[i].value)
-      } else if (result[i].key === 'BasketId') {
-        basketIds.push(result[i].value)
-      } else if (result[i].key === 'quantity') {
-        quantities.push(result[i].value)
-      }
-    }
+    const { productIds, basketIds, quantities } = parseBasketItemBody(req)
 
     const user = security.authenticatedUsers.from(req)
     if (user && basketIds[0] && basketIds[0] !== 'undefined' && Number(user.bid) != Number(basketIds[0])) { // eslint-disable-line eqeqeq
@@ -56,10 +61,13 @@ export function addBasketItem () {
 }
 
 export function quantityCheckBeforeBasketItemAddition () {
-  return (req: Request, res: Response, next: NextFunction) => {
-    void quantityCheck(req, res, next, req.body.ProductId, req.body.quantity).catch((error: Error) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { productIds, quantities } = parseBasketItemBody(req)
+      await quantityCheck(req, res, next, productIds[productIds.length - 1], quantities[quantities.length - 1] ?? NaN)
+    } catch (error) {
       next(error)
-    })
+    }
   }
 }
 export function quantityCheckBeforeBasketItemUpdate () {
@@ -72,7 +80,7 @@ export function quantityCheckBeforeBasketItemUpdate () {
         if (item == null) {
           throw new Error('No such item found!')
         }
-        void quantityCheck(req, res, next, item.ProductId, req.body.quantity)
+        await quantityCheck(req, res, next, item.ProductId, req.body.quantity)
       } else {
         next()
       }
