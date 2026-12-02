@@ -8,7 +8,7 @@ import type { ChallengeModel } from 'models/challenge'
 import * as utils from '../../lib/utils'
 
 import crypto from 'node:crypto'
-import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import chai from 'chai'
 const expect = chai.expect
 
@@ -40,8 +40,12 @@ describe('utils', () => {
       expect(utils.ctfFlag('Score Board')).to.equal(flag)
     })
 
-    it('does not ship a default key file', () => {
-      expect(fs.existsSync('ctf.key')).to.equal(false)
+    it('generates a different fallback key in every process', function () {
+      this.timeout(20000)
+      const env = { ...process.env }
+      delete env.CTF_KEY
+      const flagFromNewProcess = () => execFileSync(process.execPath, ['--import', 'tsx', '-e', "import * as utils from './lib/utils'; process.stdout.write(utils.ctfFlag('Score Board'))"], { env }).toString()
+      expect(flagFromNewProcess()).to.not.equal(flagFromNewProcess())
     })
   })
 
