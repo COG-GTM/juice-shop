@@ -54,8 +54,8 @@ void describe('/api/wishlist', () => {
     const res = await request(app).get('/api/wishlist').set(benderAuthHeader)
     assert.equal(res.status, 200)
     assert.equal(res.body.data.length, 1)
-    assert.equal(res.body.data[0].ProductId, 1)
-    assert.equal(res.body.data[0].Product.id, 1)
+    assert.notEqual(res.body.data[0].Product, null)
+    assert.equal(res.body.data[0].Product.id, res.body.data[0].ProductId)
   })
 
   void it('GET empty wishlist does not leak other users items', async () => {

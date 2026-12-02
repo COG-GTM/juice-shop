@@ -551,8 +551,10 @@ async function createBasketItems () {
 }
 
 async function createWishlists () {
+  const product = await ProductModel.findOne({ order: [['id', 'ASC']] })
+  if (product == null) return
   const wishlists = [
-    { UserId: 3, ProductId: 1 }
+    { UserId: 3, ProductId: product.id }
   ]
 
   return await Promise.all(
