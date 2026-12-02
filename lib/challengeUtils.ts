@@ -64,8 +64,19 @@ export const sendNotification = function (challenge: { difficulty?: number, key:
       isRestore,
       codingChallenge: config.get('challenges.codingChallengesEnabled') !== 'never' && hasCodingChallenge
     }
-    const wasPreviouslyShown = notifications.some(({ key }) => key === challenge.key)
-    notifications.push(notification)
+    const existingIndex = notifications.findIndex(({ key }) => key === challenge.key)
+    const wasPreviouslyShown = existingIndex > -1
+    if (wasPreviouslyShown) {
+      if (notifications[existingIndex].isRestore && !isRestore) {
+        notifications[existingIndex] = notification
+      }
+    } else {
+      notifications.push(notification)
+      const maxPendingNotifications = Math.max(Object.keys(challenges).length, 1)
+      if (notifications.length > maxPendingNotifications) {
+        notifications.splice(0, notifications.length - maxPendingNotifications)
+      }
+    }
 
     if (globalWithSocketIO.io && (isRestore || !wasPreviouslyShown)) {
       globalWithSocketIO.io.emit('challenge solved', notification)
