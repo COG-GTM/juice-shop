@@ -172,7 +172,9 @@ export function placeOrder () {
           fileWriter.on('error', (error: Error) => {
             doc.unpipe(fileWriter)
             logger.warn(`Could not write order confirmation ${pdfFile}: ${error.message}`)
-            res.json({ orderConfirmation: orderId })
+            if (!res.headersSent) {
+              res.json({ orderConfirmation: orderId })
+            }
           })
 
           doc.font('Times-Roman').fontSize(40).text(config.get<string>('application.name'), { align: 'center' })
