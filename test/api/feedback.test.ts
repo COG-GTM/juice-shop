@@ -368,21 +368,28 @@ void describe('/api/Feedbacks CAPTCHA', () => {
   })
 
   void it('POST feedback with a list of CAPTCHA ids does not consume any of them', async () => {
-    const captchaRes = await request(app)
+    const first = await request(app)
       .get('/rest/captcha')
-    assert.equal(captchaRes.status, 200)
+    const second = await request(app)
+      .get('/rest/captcha')
+    assert.equal(first.status, 200)
+    assert.equal(second.status, 200)
 
-    const bulkRes = await request(app)
-      .post('/api/Feedbacks')
-      .set(jsonHeader)
-      .send({ comment: 'Bulk', rating: 5, captchaId: [1, captchaRes.body.captchaId], captcha: 'wrong' })
-    assert.equal(bulkRes.status, 401)
+    for (const captchaId of [[first.body.captchaId], [first.body.captchaId, second.body.captchaId]]) {
+      const bulkRes = await request(app)
+        .post('/api/Feedbacks')
+        .set(jsonHeader)
+        .send({ comment: 'Bulk', rating: 5, captchaId, captcha: 'wrong' })
+      assert.equal(bulkRes.status, 401)
+    }
 
-    const res = await request(app)
-      .post('/api/Feedbacks')
-      .set(jsonHeader)
-      .send({ comment: 'Bulk', rating: 5, captchaId: captchaRes.body.captchaId, captcha: captchaRes.body.answer })
-    assert.equal(res.status, 201)
+    for (const captchaRes of [first, second]) {
+      const res = await request(app)
+        .post('/api/Feedbacks')
+        .set(jsonHeader)
+        .send({ comment: 'Bulk', rating: 5, captchaId: captchaRes.body.captchaId, captcha: captchaRes.body.answer })
+      assert.equal(res.status, 201)
+    }
   })
 
   void it('POST feedback with an expired CAPTCHA is rejected', async () => {

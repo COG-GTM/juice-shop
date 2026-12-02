@@ -39,7 +39,8 @@ export function captchas () {
 
 export const verifyCaptcha = () => async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const captchaId = Number(req.body.captchaId)
+    const rawId: unknown = req.body.captchaId
+    const captchaId = typeof rawId === 'number' || typeof rawId === 'string' ? Number(rawId) : NaN
     const captcha = Number.isSafeInteger(captchaId) ? await CaptchaModel.findOne({ where: { captchaId } }) : null
     const valid = captcha != null &&
       await CaptchaModel.destroy({ where: { captchaId: captcha.captchaId } }) > 0 &&
