@@ -90,6 +90,17 @@ describe('DataExportComponent', () => {
         expect(component.captchaControl.valid).toBe(true)
     })
 
+    it('should always request a captcha on init', () => {
+        expect(imageCaptchaService.getCaptcha).toHaveBeenCalled()
+    })
+
+    it('should request a new captcha after a failed data export', () => {
+        dataSubjectService.dataExport.mockReturnValue(throwError({ error: 'Error' }))
+        imageCaptchaService.getCaptcha.mockClear()
+        component.save()
+        expect(imageCaptchaService.getCaptcha).toHaveBeenCalled()
+    })
+
     it('should store the captcha on getting new captcha', () => {
         imageCaptchaService.getCaptcha.mockReturnValue(of({ image: '<svg>captcha</svg>' }))
         component.getNewCaptcha()
