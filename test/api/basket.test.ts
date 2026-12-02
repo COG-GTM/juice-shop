@@ -193,8 +193,28 @@ void describe('/rest/basket/:id/checkout', () => {
       assert.equal(walletAfter?.balance, walletBefore?.balance)
       assert.deepEqual(stockAfter, stockBefore)
       assert.ok(await BasketItemModel.count({ where: { BasketId: 2 } }) > 0)
+      assert.equal((await BasketModel.findByPk(2))?.coupon, null)
     } finally {
       await BasketModel.update({ coupon: null }, { where: { id: 2 } })
+    }
+  })
+
+  void it('POST placing a wallet order with insufficient balance leaves stock unchanged', async () => {
+    const walletBefore = await WalletModel.findOne({ where: { UserId: 2 } })
+    const stockBefore = (await QuantityModel.findAll({ order: [['ProductId', 'ASC']] })).map(row => row.quantity)
+    await WalletModel.update({ balance: 0 }, { where: { UserId: 2 } })
+    try {
+      const res = await request(app)
+        .post('/rest/basket/2/checkout')
+        .set(authHeader)
+        .send({ UserId: 2, orderDetails: { paymentId: 'wallet' } })
+      assert.equal(res.status, 500)
+
+      const stockAfter = (await QuantityModel.findAll({ order: [['ProductId', 'ASC']] })).map(row => row.quantity)
+      assert.deepEqual(stockAfter, stockBefore)
+      assert.ok(await BasketItemModel.count({ where: { BasketId: 2 } }) > 0)
+    } finally {
+      await WalletModel.update({ balance: walletBefore?.balance }, { where: { UserId: 2 } })
     }
   })
 

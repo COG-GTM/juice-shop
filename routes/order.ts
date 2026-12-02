@@ -46,15 +46,6 @@ export function placeOrder () {
           const { default: PDFDocument } = await import('pdfkit')
           const doc = new PDFDocument()
           const date = new Date().toJSON().slice(0, 10)
-          const fileWriter = doc.pipe(fs.createWriteStream(path.join('ftp/', pdfFile)))
-
-          fileWriter.on('finish', () => {
-            void (async () => {
-              void basket.update({ coupon: null })
-              await BasketItemModel.destroy({ where: { BasketId: id } })
-              res.json({ orderConfirmation: orderId })
-            })()
-          })
 
           doc.font('Times-Roman').fontSize(40).text(config.get<string>('application.name'), { align: 'center' })
           doc.moveTo(70, 115).lineTo(540, 115).stroke()
@@ -136,11 +127,18 @@ export function placeOrder () {
 
           challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 })
           if (!(totalPrice >= 0)) {
-            fileWriter.removeAllListeners('finish')
-            fileWriter.on('finish', () => { fs.unlink(path.join('ftp/', pdfFile), () => {}) })
-            doc.end()
+            await basket.update({ coupon: null })
             res.status(400).json({ error: res.__('Order total must not be negative.') })
             return
+          }
+
+          const payFromWallet = req.body.UserId && req.body.orderDetails?.paymentId === 'wallet'
+          if (payFromWallet) {
+            const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
+            if ((wallet == null) || Math.round(wallet.balance * 100) / 100 < totalPrice) {
+              next(new Error('Insufficient wallet balance.'))
+              return
+            }
           }
 
           try {
@@ -156,22 +154,25 @@ export function placeOrder () {
           }
 
           if (req.body.UserId) {
-            if (req.body.orderDetails && req.body.orderDetails.paymentId === 'wallet') {
-              const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
-              if ((wallet != null) && wallet.balance >= totalPrice) {
-                await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
-              } else {
-                next(new Error('Insufficient wallet balance.'))
-                return
-              }
-            }
             try {
+              if (payFromWallet) {
+                await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
+              }
               await WalletModel.increment({ balance: totalPoints }, { where: { UserId: req.body.UserId } })
             } catch (error: unknown) {
               next(error)
               return
             }
           }
+
+          const fileWriter = doc.pipe(fs.createWriteStream(path.join('ftp/', pdfFile)))
+          fileWriter.on('finish', () => {
+            void (async () => {
+              void basket.update({ coupon: null })
+              await BasketItemModel.destroy({ where: { BasketId: id } })
+              res.json({ orderConfirmation: orderId })
+            })()
+          })
 
           db.ordersCollection.insert({
             promotionalAmount: discountAmount,
