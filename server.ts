@@ -516,6 +516,20 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     } // vuln-code-snippet neutral-line registerAdminChallenge
     // vuln-code-snippet end registerAdminChallenge
 
+    // prevent hidden attributes from being used as search, filter or sort criteria
+    const hiddenAttributes: string[] = exclude
+    if (hiddenAttributes.length > 0) {
+      const visibleAttributes = Object.keys(resource.model.getAttributes()).filter(attribute => !hiddenAttributes.includes(attribute))
+      resource.search.attributes = visibleAttributes
+      resource.sort.attributes = visibleAttributes
+      resource.list.fetch.before((req: Request, res: Response, context: { error: any, continue: any }) => {
+        if (Object.keys(req.query).some(key => hiddenAttributes.includes(key))) {
+          return context.error(400, 'Filtering not allowed on given attributes')
+        }
+        return context.continue
+      })
+    }
+
     // translate challenge descriptions on-the-fly
     if (name === 'Challenge') {
       resource.list.fetch.after((req: Request, res: Response, context: { instance: string | any[], continue: any }) => {
