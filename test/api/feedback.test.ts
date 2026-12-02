@@ -330,6 +330,25 @@ void describe('/api/Feedbacks CAPTCHA', () => {
     assert.equal(replayRes.status, 401)
   })
 
+  void it('POST feedback with the same CAPTCHA concurrently is accepted only once', async () => {
+    const captchaRes = await request(app)
+      .get('/rest/captcha')
+    assert.equal(captchaRes.status, 200)
+
+    const feedback = {
+      comment: 'Race me',
+      rating: 5,
+      captchaId: captchaRes.body.captchaId,
+      captcha: captchaRes.body.answer
+    }
+    const responses = await Promise.all(Array.from({ length: 5 }, async () => await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send(feedback)))
+    assert.equal(responses.filter(res => res.status === 201).length, 1)
+    assert.equal(responses.filter(res => res.status === 401).length, 4)
+  })
+
   void it('POST feedback with a CAPTCHA consumed by a wrong answer is rejected', async () => {
     const captchaRes = await request(app)
       .get('/rest/captcha')
