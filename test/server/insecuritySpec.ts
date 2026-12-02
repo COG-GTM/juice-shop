@@ -111,6 +111,18 @@ describe('insecurity', () => {
     })
   })
 
+  describe('denyAll', () => {
+    it('sets status 401 before passing an UnauthorizedError to the error handler', () => {
+      const res: any = { statusCode: 200, status (code: number) { this.statusCode = code; return this } }
+      let statusAtNext = 0
+      let error: any
+      security.denyAll()({} as any, res, (err?: any) => { statusAtNext = res.statusCode; error = err })
+      expect(statusAtNext).to.equal(401)
+      expect(error.name).to.equal('UnauthorizedError')
+      expect(error.stack).to.equal(undefined)
+    })
+  })
+
   describe('sanitizeHtml', () => {
     it('handles empty inputs by returning their string representation', () => {
       expect(security.sanitizeHtml('')).to.equal('')
