@@ -41,7 +41,22 @@ interface IAuthenticatedUsers {
 }
 
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
-export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
+
+const SECURITY_ANSWER_KEY_LENGTH = 64
+
+export const hashSecurityAnswer = (answer: string) => {
+  const salt = crypto.randomBytes(16).toString('hex')
+  const derivedKey = crypto.scryptSync(answer, salt, SECURITY_ANSWER_KEY_LENGTH).toString('hex')
+  return `scrypt$${salt}$${derivedKey}`
+}
+
+export const verifySecurityAnswer = (answer: string, storedHash?: string | null) => {
+  const [algorithm, salt, derivedKey] = (storedHash ?? '').split('$')
+  if (algorithm !== 'scrypt' || !salt || !derivedKey) return false
+  const expected = Buffer.from(derivedKey, 'hex')
+  const actual = crypto.scryptSync(answer, salt, expected.length)
+  return expected.length === SECURITY_ANSWER_KEY_LENGTH && crypto.timingSafeEqual(actual, expected)
+}
 
 export const cutOffPoisonNullByte = (str: string) => {
   const nullByte = '%00'
