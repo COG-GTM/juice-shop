@@ -5,7 +5,7 @@
 
 import chai from 'chai'
 import * as challengeUtils from '../../lib/challengeUtils'
-import { challenges } from '../../data/datacache'
+import { challenges, notifications } from '../../data/datacache'
 import { type Challenge } from 'data/types'
 
 const expect = chai.expect
@@ -32,6 +32,28 @@ describe('challengeUtils', () => {
 
     it('returns existing challenge', () => {
       expect(challengeUtils.findChallengeById(42)).to.deep.equal({ id: 42, name: 'scoreBoardChallenge' })
+    })
+  })
+
+  describe('sendNotification', () => {
+    beforeEach(() => {
+      notifications.length = 0
+    })
+
+    it('keeps only one pending notification per challenge', () => {
+      const challenge = { key: 'scoreBoardChallenge', name: 'Score Board', description: 'Find the score board.', solved: true }
+      for (let i = 0; i < 1000; i++) {
+        challengeUtils.sendNotification(challenge, true)
+      }
+      expect(notifications.length).to.equal(1)
+      expect(notifications[0].key).to.equal('scoreBoardChallenge')
+    })
+
+    it('never holds more pending notifications than there are challenges', () => {
+      for (let i = 0; i < 10; i++) {
+        challengeUtils.sendNotification({ key: `challenge${i}`, name: `Challenge ${i}`, description: '', solved: true } as any, true)
+      }
+      expect(notifications.length).to.be.at.most(Object.keys(challenges).length)
     })
   })
 })

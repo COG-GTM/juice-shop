@@ -26,7 +26,7 @@ export function restoreProgress () {
       res.end()
     } else if (ids.length > 0) {
       for (const challenge of Object.values(challenges)) {
-        if (ids.includes(challenge.id)) {
+        if (ids.includes(challenge.id) && challengeUtils.notSolved(challenge)) {
           challengeUtils.solve(challenge, true)
         }
       }
