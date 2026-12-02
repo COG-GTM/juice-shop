@@ -6,10 +6,13 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
+import sinonChai from 'sinon-chai'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
-import type { Request } from 'express'
+import type { Request, Response } from 'express'
 const expect = chai.expect
+chai.use(sinonChai)
 
 describe('insecurity', () => {
   describe('cutOffPoisonNullByte', () => {
@@ -83,31 +86,123 @@ describe('insecurity', () => {
   })
 
   describe('authenticatedUsers', () => {
-    it('returns user by associated token', () => {
-      security.authenticatedUsers.put('11111', { data: { id: 1 } as unknown as UserModel })
+    let token: string
+    let clock: sinon.SinonFakeTimers | undefined
 
-      expect(security.authenticatedUsers.get('11111')).to.deep.equal({ data: { id: 1 } })
+    beforeEach(() => {
+      token = security.authorize({ data: { id: 1 } })
+    })
+
+    afterEach(() => {
+      clock?.restore()
+      clock = undefined
+    })
+
+    it('returns user by associated token', () => {
+      security.authenticatedUsers.put(token, { data: { id: 1 } as unknown as UserModel })
+
+      expect(security.authenticatedUsers.get(token)).to.deep.equal({ data: { id: 1 } })
     })
 
     it('returns undefined if no token is passed in', () => {
       expect(security.authenticatedUsers.get(undefined)).to.equal(undefined)
     })
 
-    it('returns token by associated user', () => {
+    it('returns undefined for built-in object property names', () => {
+      expect(security.authenticatedUsers.get('__proto__')).to.equal(undefined)
+      expect(security.authenticatedUsers.get('constructor')).to.equal(undefined)
+      expect(security.authenticatedUsers.get('toString')).to.equal(undefined)
+    })
+
+    it('does not store tokens without a valid signature', () => {
+      const [header, payload] = token.split('.')
+      const unsignedHeader = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'none' })).toString('base64url')
+      security.authenticatedUsers.put(`${unsignedHeader}.${payload}.`, { data: { id: 1 } as unknown as UserModel })
+      security.authenticatedUsers.put(`${header}.${payload}.invalid`, { data: { id: 1 } as unknown as UserModel })
       security.authenticatedUsers.put('11111', { data: { id: 1 } as unknown as UserModel })
 
-      expect(security.authenticatedUsers.tokenOf({ id: 1 } as unknown as UserModel)).to.equal('11111')
+      expect(security.authenticatedUsers.get(`${unsignedHeader}.${payload}.`)).to.equal(undefined)
+      expect(security.authenticatedUsers.get(`${header}.${payload}.invalid`)).to.equal(undefined)
+      expect(security.authenticatedUsers.get('11111')).to.equal(undefined)
+    })
+
+    it('issues tokens that expire after six hours', () => {
+      const payload = security.decode(token)
+
+      expect(payload.exp - payload.iat).to.equal(6 * 60 * 60)
+    })
+
+    it('drops sessions once their token has expired', () => {
+      security.authenticatedUsers.put(token, { data: { id: 1 } as unknown as UserModel })
+      clock = sinon.useFakeTimers({ now: Date.now() + 6 * 60 * 60 * 1000 + 1000, toFake: ['Date'] })
+
+      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+      expect(security.authenticatedUsers.tokenMap.has(token)).to.equal(false)
+      expect(security.authenticatedUsers.tokenOf({ id: 1 } as unknown as UserModel)).to.equal(undefined)
+    })
+
+    it('prunes expired sessions when new sessions are stored', () => {
+      security.authenticatedUsers.put(token, { data: { id: 1 } as unknown as UserModel })
+      clock = sinon.useFakeTimers({ now: Date.now() + 6 * 60 * 60 * 1000 + 1000, toFake: ['Date'] })
+      const newToken = security.authorize({ data: { id: 2 } })
+      security.authenticatedUsers.put(newToken, { data: { id: 2 } as unknown as UserModel })
+
+      expect(security.authenticatedUsers.tokenMap.has(token)).to.equal(false)
+      expect(security.authenticatedUsers.tokenMap.has(newToken)).to.equal(true)
+    })
+
+    it('terminates sessions that were removed and refuses to store them again', () => {
+      token = security.authorize({ data: { id: 4 } })
+      security.authenticatedUsers.put(token, { data: { id: 4 } as unknown as UserModel })
+      security.authenticatedUsers.remove(token)
+
+      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+      expect(security.authenticatedUsers.isRevoked(token)).to.equal(true)
+
+      security.authenticatedUsers.put(token, { data: { id: 4 } as unknown as UserModel })
+      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+    })
+
+    it('returns token by associated user', () => {
+      security.authenticatedUsers.put(token, { data: { id: 1 } as unknown as UserModel })
+
+      expect(security.authenticatedUsers.tokenOf({ id: 1 } as unknown as UserModel)).to.equal(token)
     })
 
     it('returns user by associated token from request', () => {
-      security.authenticatedUsers.put('11111', { data: { id: 1 } as unknown as UserModel })
+      security.authenticatedUsers.put(token, { data: { id: 1 } as unknown as UserModel })
 
-      expect(security.authenticatedUsers.from({ headers: { authorization: 'Bearer 11111' } } as unknown as Request)).to.deep.equal({ data: { id: 1 } })
+      expect(security.authenticatedUsers.from({ headers: { authorization: `Bearer ${token}` } } as unknown as Request)).to.deep.equal({ data: { id: 1 } })
     })
 
     it('returns undefined if no token is present in request', () => {
       expect(security.authenticatedUsers.from({ headers: {} } as unknown as Request)).to.equal(undefined)
       expect(security.authenticatedUsers.from({} as unknown as Request)).to.equal(undefined)
+    })
+  })
+
+  describe('appendUserId', () => {
+    it('rejects requests whose token has no active session', () => {
+      const req = { headers: { authorization: 'Bearer __proto__' }, body: {} } as unknown as Request
+      const res = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+      const next = sinon.spy()
+
+      security.appendUserId()(req, res as unknown as Response, next)
+
+      expect(res.status).to.have.been.calledWith(401)
+      expect(next).to.have.callCount(0)
+    })
+
+    it('appends the user ID of an active session', () => {
+      const token = security.authorize({ data: { id: 3 } })
+      security.authenticatedUsers.put(token, { data: { id: 3 } as unknown as UserModel })
+      const req = { headers: { authorization: `Bearer ${token}` }, body: {} } as unknown as Request
+      const next = sinon.spy()
+
+      security.appendUserId()(req, {} as unknown as Response, next)
+
+      expect(req.body.UserId).to.equal(3)
+      expect(next).to.have.callCount(1)
     })
   })
 

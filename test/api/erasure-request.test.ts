@@ -49,6 +49,20 @@ void describe('/dataerasure', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
+  void it('GET erasure form is blocked for built-in object property names as token', async () => {
+    for (const token of ['__proto__', 'constructor', 'toString']) {
+      const res = await request(app)
+        .get('/dataerasure/')
+        .set({ Cookie: 'token=' + token })
+
+      assert.equal(res.status, 500)
+      assert.ok(res.text.includes('Error: Blocked illegal activity'))
+    }
+
+    const res = await request(app).get('/rest/admin/application-version')
+    assert.equal(res.status, 200)
+  })
+
   void it('POST erasure request does not actually delete the user', async () => {
     const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 

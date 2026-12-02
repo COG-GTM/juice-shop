@@ -5,7 +5,7 @@
 
 import { environment } from '../../environments/environment'
 import { Injectable, inject } from '@angular/core'
-import { HttpClient } from '@angular/common/http'
+import { HttpClient, HttpHeaders } from '@angular/common/http'
 import { catchError, map } from 'rxjs/operators'
 import { Subject } from 'rxjs'
 
@@ -66,6 +66,11 @@ export class UserService {
 
   oauthLogin (accessToken: string) {
     return this.http.get('https://www.googleapis.com/oauth2/v1/userinfo?alt=json&access_token=' + accessToken)
+  }
+
+  logout (token: string | null) {
+    const headers = token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : undefined
+    return this.http.post(this.hostServer + '/rest/user/logout', {}, { headers }).pipe(map((response: any) => response), catchError((err) => { throw err }))
   }
 
   saveLastLoginIp () {
