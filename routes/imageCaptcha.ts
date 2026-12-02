@@ -26,6 +26,7 @@ export function imageCaptchas () {
         answer: captcha.text,
         UserId: user.data.id
       }
+      await ImageCaptchaModel.destroy({ where: { UserId: user.data.id } })
       const imageCaptchaInstance = ImageCaptchaModel.build(imageCaptcha)
       await imageCaptchaInstance.save()
       res.json({ image: imageCaptcha.image })
@@ -53,7 +54,6 @@ export const verifyImageCaptcha = () => async (req: Request, res: Response, next
       order: [['createdAt', 'DESC']]
     })
     const consumed = captcha ? await ImageCaptchaModel.destroy({ where: { id: captcha.id } }) : 0
-    await ImageCaptchaModel.destroy({ where: { UserId } })
     if (captcha && consumed > 0 && typeof req.body.answer === 'string' && req.body.answer === captcha.answer) {
       next()
     } else {
