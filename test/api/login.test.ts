@@ -304,6 +304,34 @@ void describe('/rest/saveLoginIp', () => {
     assert.equal(res.body.lastLoginIp, '::ffff:c000:280')
   })
 
+  void it('GET last login IP ignores a valid True-Client-IP header from an untrusted peer', async () => {
+    const loginRes = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'bjoern.kimminich@gmail.com',
+        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+      })
+
+    assert.equal(loginRes.status, 200)
+
+    app.set('trust proxy', false)
+    try {
+      const res = await request(app)
+        .get('/rest/saveLoginIp')
+        .set({
+          Authorization: 'Bearer ' + loginRes.body.authentication.token,
+          'true-client-ip': '5.6.7.8'
+        })
+
+      assert.equal(res.status, 200)
+      assert.notEqual(res.body.lastLoginIp, '5.6.7.8')
+      assert.notEqual(isIP(res.body.lastLoginIp), 0)
+    } finally {
+      app.enable('trust proxy')
+    }
+  })
+
   void it('GET last login IP ignores X-Forwarded-For when True-Client-IP is not present', async () => {
     const loginRes = await request(app)
       .post('/rest/user/login')
