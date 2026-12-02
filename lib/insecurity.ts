@@ -57,6 +57,8 @@ export const cutOffPoisonNullByte = (str: string) => {
 }
 
 const sessionLifetimeInMinutes = 6 * 60
+const pruneIntervalInMs = 60 * 1000
+let lastPrunedAt = 0
 
 export const isAuthorized = () => {
   const checkJwt = expressJwt(({ secret: publicKey }) as any)
@@ -130,7 +132,11 @@ export const authenticatedUsers: IAuthenticatedUsers = {
   revokedTokens: new Map<string, number>(),
   sessionExpiries: new Map<string, number>(),
   put: function (token: string, user: ResponseWithUser) {
-    this.prune()
+    const now = Date.now()
+    if (now < lastPrunedAt || now - lastPrunedAt >= pruneIntervalInMs) {
+      lastPrunedAt = now
+      this.prune()
+    }
     if (this.isRevoked(token)) {
       return
     }
