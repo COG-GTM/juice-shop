@@ -16,6 +16,7 @@ import { ContactComponent } from './contact.component'
 import { MatInputModule } from '@angular/material/input'
 import { ReactiveFormsModule } from '@angular/forms'
 import { FeedbackService } from '../Services/feedback.service'
+import { FormSubmitService } from '../Services/form-submit.service'
 import { MatSliderModule } from '@angular/material/slider'
 import { of, throwError } from 'rxjs'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
@@ -135,6 +136,13 @@ describe('ContactComponent', () => {
         component.getNewCaptcha()
         expect(component.captcha).toBe('captcha')
         expect(component.captchaId).toBe(2)
+    })
+
+    it('should attach the enter key handler only once', () => {
+        const formSubmitService = TestBed.inject(FormSubmitService)
+        vi.spyOn(formSubmitService, 'attachEnterKeyHandler')
+        component.ngOnInit()
+        expect(formSubmitService.attachEnterKeyHandler).not.toHaveBeenCalled()
     })
 
     it('should hold the user id of the currently logged in user', () => {

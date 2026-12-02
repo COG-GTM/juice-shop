@@ -48,6 +48,7 @@ export class ContactComponent implements OnInit {
   public captchaId: any
   public confirmation: any
   public error: any
+  private enterKeyHandlerAttached = false
 
   ngOnInit (): void {
     this.userService.whoAmI(['id', 'email']).subscribe({
@@ -65,7 +66,10 @@ export class ContactComponent implements OnInit {
     })
     this.getNewCaptcha()
 
-    this.formSubmitService.attachEnterKeyHandler('feedback-form', 'submitButton', () => { this.save() })
+    if (!this.enterKeyHandlerAttached) {
+      this.formSubmitService.attachEnterKeyHandler('feedback-form', 'submitButton', () => { this.save() })
+      this.enterKeyHandlerAttached = true
+    }
   }
 
   getNewCaptcha () {
