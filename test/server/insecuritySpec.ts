@@ -163,6 +163,22 @@ describe('insecurity', () => {
       expect(security.authenticatedUsers.get(token)).to.equal(undefined)
     })
 
+    it('keeps sessions revoked when the signature is re-encoded with different unused bits', () => {
+      const token = security.authorize({ data: { id: 12 } })
+      const [header, payload, signature] = token.split('.')
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+      const last = alphabet[alphabet.indexOf(signature.slice(-1)) ^ 1]
+      const reEncoded = `${header}.${payload}.${signature.slice(0, -1)}${last}`
+      security.authenticatedUsers.put(token, { data: { id: 12 } as unknown as UserModel })
+      security.authenticatedUsers.remove(token)
+
+      expect(reEncoded).to.not.equal(token)
+      expect(security.verify(reEncoded)).to.equal(true)
+      expect(security.authenticatedUsers.isRevoked(reEncoded)).to.equal(true)
+      security.authenticatedUsers.put(reEncoded, { data: { id: 12 } as unknown as UserModel })
+      expect(security.authenticatedUsers.get(reEncoded)).to.equal(undefined)
+    })
+
     it('issues distinct tokens for identical claims so a fresh login is not revoked by an earlier logout', () => {
       const first = security.authorize({ data: { id: 5 } })
       const second = security.authorize({ data: { id: 5 } })

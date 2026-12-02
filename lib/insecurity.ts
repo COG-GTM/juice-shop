@@ -99,7 +99,16 @@ const sessionExpiryOf = (token: string): number | undefined => {
 
 const isUnexpired = (expiry?: number) => expiry !== undefined && Date.now() / 1000 < expiry
 
-const isActiveSession = (token: string) => isUnexpired(sessionExpiryOf(token))
+const isActiveSession = (token: string) => isUnexpired(authenticatedUsers.sessionExpiries.get(token) ?? sessionExpiryOf(token))
+
+const revocationKey = (token: string) => {
+  const parts = utils.unquote(token).split('.')
+  if (parts.length !== 3) {
+    return parts.join('.')
+  }
+  const signature = Buffer.from(parts[2].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('base64url')
+  return `${parts[0]}.${parts[1]}.${signature}`
+}
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
 export const sanitizeLegacy = (input = '') => input.replace(/<(?:\w+)\W+?[\w]/gi, '')
@@ -166,11 +175,11 @@ export const authenticatedUsers: IAuthenticatedUsers = {
     const expiry = this.sessionExpiries.get(token) ?? sessionExpiryOf(token)
     discardSession(this, token)
     if (isUnexpired(expiry)) {
-      this.revokedTokens.set(token, expiry as number)
+      this.revokedTokens.set(revocationKey(token), expiry as number)
     }
   },
   isRevoked: function (token?: string) {
-    return typeof token === 'string' && this.revokedTokens.has(utils.unquote(token))
+    return typeof token === 'string' && this.revokedTokens.has(revocationKey(token))
   },
   prune: function () {
     const now = Date.now() / 1000
