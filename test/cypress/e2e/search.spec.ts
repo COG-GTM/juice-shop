@@ -2,6 +2,7 @@ import { type Product } from '../../../data/types'
 
 describe('/#/search', () => {
   beforeEach(() => {
+    cy.login({ email: 'admin', password: 'admin123' })
     cy.visit('/#/search')
   })
   describe('challenge "localXss"', () => {
