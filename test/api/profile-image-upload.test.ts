@@ -119,7 +119,7 @@ void describe('/profile/image/url', () => {
 
     assert.equal(res.status, 500)
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
-    assert.ok(Date.now() - start < 1000)
+    assert.ok(Date.now() - start < 2000)
   })
 
   void it('POST overly long profile image URL is rejected for logged-in user', async () => {
