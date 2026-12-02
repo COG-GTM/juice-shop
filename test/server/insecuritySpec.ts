@@ -203,4 +203,22 @@ describe('insecurity', () => {
       expect(security.hmac('')).to.equal('f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')
     })
   })
+
+  describe('authorize', () => {
+    it('signs only non-sensitive user claims into the token', () => {
+      const token = security.authorize({
+        status: 'success',
+        data: { id: 1, email: 'a@b.c', username: 'u', role: 'deluxe', deluxeToken: 'dt', lastLoginIp: '1.2.3.4', profileImage: 'p.png', password: 'hash', totpSecret: 'secret' }
+      })
+      const payload = security.decode(token)
+      expect(payload.status).to.equal('success')
+      expect(payload.data).to.deep.equal({ id: 1, email: 'a@b.c', username: 'u', role: 'deluxe', deluxeToken: 'dt', lastLoginIp: '1.2.3.4', profileImage: 'p.png' })
+    })
+
+    it('leaves payloads without user data untouched', () => {
+      const payload = security.decode(security.authorize({ userId: 1, type: 'password_valid_needs_second_factor_token' }))
+      expect(payload.userId).to.equal(1)
+      expect(payload.type).to.equal('password_valid_needs_second_factor_token')
+    })
+  })
 })
