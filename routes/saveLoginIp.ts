@@ -10,6 +10,11 @@ import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
 
+function normalizeIp (ip: string) {
+  const simple = utils.toSimpleIpAddress(ip)
+  return isIP(simple) !== 0 ? simple : ip
+}
+
 function clientIp (req: Request) {
   const remoteAddress = req.socket.remoteAddress ?? ''
   const trustProxy = req.app.get('trust proxy fn')
@@ -19,10 +24,10 @@ function clientIp (req: Request) {
   }
   headerIp = headerIp?.trim()
   if (headerIp && isIP(headerIp) !== 0 && typeof trustProxy === 'function' && trustProxy(remoteAddress, 0) === true) {
-    return utils.toSimpleIpAddress(headerIp)
+    return normalizeIp(headerIp)
   }
   const ip = req.ip ?? ''
-  return utils.toSimpleIpAddress(isIP(ip) !== 0 ? ip : remoteAddress)
+  return normalizeIp(isIP(ip) !== 0 ? ip : remoteAddress)
 }
 
 export function saveLoginIp () {

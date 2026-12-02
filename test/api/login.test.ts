@@ -281,6 +281,28 @@ void describe('/rest/saveLoginIp', () => {
     assert.ok(!res.body.lastLoginIp.includes('<'))
   })
 
+  void it('GET last login IP keeps IPv4-mapped IPv6 True-Client-IP header value a valid IP', async () => {
+    const loginRes = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'bjoern.kimminich@gmail.com',
+        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+      })
+
+    assert.equal(loginRes.status, 200)
+
+    const res = await request(app)
+      .get('/rest/saveLoginIp')
+      .set({
+        Authorization: 'Bearer ' + loginRes.body.authentication.token,
+        'true-client-ip': '::ffff:c000:280'
+      })
+
+    assert.equal(res.status, 200)
+    assert.equal(res.body.lastLoginIp, '::ffff:c000:280')
+  })
+
   void it('GET last login IP will be saved as remote IP when True-Client-IP is not present', { skip: 'FIXME Started to fail regularly on CI under Linux' }, async () => {
     const loginRes = await request(app)
       .post('/rest/user/login')
