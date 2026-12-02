@@ -52,6 +52,16 @@ describe('SecurityQuestionService', () => {
         httpMock.verify()
     })
 
+    it('should URL-encode plus signs in the email address', () => {
+        const service = TestBed.inject(SecurityQuestionService)
+        const httpMock = TestBed.inject(HttpTestingController)
+
+        service.findBy('x+y@y.z').subscribe()
+        const req = httpMock.expectOne('http://localhost:3000/rest/user/security-question?email=x%2By@y.z')
+        req.flush({ question: 'apiResponse' })
+        httpMock.verify()
+    })
+
     it('should handle error when getting security question by user email', () => {
         const service = TestBed.inject(SecurityQuestionService)
         const httpMock = TestBed.inject(HttpTestingController)
