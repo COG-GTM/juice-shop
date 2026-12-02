@@ -135,7 +135,7 @@ export function placeOrder () {
           const payFromWallet = req.body.UserId && req.body.orderDetails?.paymentId === 'wallet'
           if (payFromWallet) {
             const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
-            if ((wallet == null) || Math.round(wallet.balance * 100) / 100 < totalPrice) {
+            if ((wallet == null) || wallet.balance < totalPrice) {
               next(new Error('Insufficient wallet balance.'))
               return
             }
@@ -150,6 +150,9 @@ export function placeOrder () {
               }
             }
           } catch (error: unknown) {
+            if (payFromWallet) {
+              await WalletModel.increment({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
+            }
             next(error)
             return
           }
