@@ -52,6 +52,14 @@ describe('b2bOrder', () => {
     expect(res.status).to.have.been.calledWith(400)
   })
 
+  it('rejects more than 100 order lines', () => {
+    req.body.orderLinesData = JSON.stringify(Array(101).fill({ productId: 1, quantity: 1 }))
+
+    b2bOrder()(req, res)
+
+    expect(res.status).to.have.been.calledWith(400)
+  })
+
   it('rejects broken JSON', () => {
     req.body.orderLinesData = '{ "productId: 28'
 
