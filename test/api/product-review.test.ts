@@ -48,15 +48,29 @@ void describe('/rest/products/:id/reviews', () => {
     assert.equal(res.status, 400)
   })
 
-  void it('PUT single product review can be created', async () => {
+  void it('PUT single product review can be created and is then listed', async () => {
+    const message = `Lorem Ipsum ${Date.now()}`
     const res = await request(app)
       .put('/rest/products/1/reviews')
       .send({
-        message: 'Lorem Ipsum',
+        message,
         author: 'Anonymous'
       })
     assert.equal(res.status, 201)
     assert.ok(res.headers['content-type']?.includes('application/json'))
+
+    const listed = await request(app)
+      .get('/rest/products/1/reviews')
+    const created = listed.body.data.find((review: { message: string }) => review.message === message)
+    assert.ok(created)
+    assert.equal(created.product, 1)
+  })
+
+  void it('PUT product review rejects a non-numeric product id', async () => {
+    const res = await request(app)
+      .put('/rest/products/kaboom/reviews')
+      .send({ message: 'Lorem Ipsum', author: 'Anonymous' })
+    assert.equal(res.status, 400)
   })
 })
 
