@@ -1,5 +1,6 @@
 import { defineConfig } from 'cypress'
-import * as security from './lib/insecurity'
+// @ts-expect-error FIXME no typescript definitions for z85 :(
+import z85 from 'z85'
 import config from 'config'
 import type { Memory as MemoryConfig, Product as ProductConfig } from './lib/config.types'
 import * as utils from './lib/utils'
@@ -19,8 +20,8 @@ export default defineConfig({
     supportFile: 'test/cypress/support/e2e.ts',
     setupNodeEvents (on: any) {
       on('task', {
-        GenerateCoupon (discount: number) {
-          return security.generateCoupon(discount)
+        ForgeUnsignedCoupon (discount: number) {
+          return z85.encode(utils.toMMMYY(new Date()) + '-' + discount)
         },
         GetBlueprint () {
           for (const product of config.get<ProductConfig[]>('products')) {

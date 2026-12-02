@@ -96,28 +96,47 @@ export const userEmailFrom = ({ headers }: any) => {
   return headers ? headers['x-user-email'] : undefined
 }
 
+export const MAX_COUPON_DISCOUNT = 75
+const COUPON_PAYLOAD_LENGTH = 8
+const COUPON_SIGNATURE_LENGTH = 12
+const couponSecret = process.env.COUPON_SECRET || crypto.randomBytes(32).toString('hex')
+
+const signCoupon = (payload: Buffer) => crypto.createHmac('sha256', couponSecret).update(payload).digest().subarray(0, COUPON_SIGNATURE_LENGTH)
+
 export const generateCoupon = (discount: number, date = new Date()) => {
-  const coupon = utils.toMMMYY(date) + '-' + discount
-  return z85.encode(coupon)
+  const cappedDiscount = Math.max(0, Math.min(MAX_COUPON_DISCOUNT, Math.floor(discount)))
+  const payload = Buffer.from(utils.toMMMYY(date) + '-' + String(cappedDiscount).padStart(2, '0'))
+  return z85.encode(Buffer.concat([payload, signCoupon(payload)]))
 }
 
 export const discountFromCoupon = (coupon?: string) => {
   if (!coupon) {
     return undefined
   }
-  const decoded = z85.decode(coupon)
-  if (decoded && (hasValidFormat(decoded.toString()) != null)) {
-    const parts = decoded.toString().split('-')
-    const validity = parts[0]
-    if (utils.toMMMYY(new Date()) === validity) {
-      const discount = parts[1]
-      return parseInt(discount)
-    }
+  let decoded: Buffer | null
+  try {
+    decoded = z85.decode(coupon)
+  } catch {
+    return undefined
   }
+  if (!decoded || decoded.length !== COUPON_PAYLOAD_LENGTH + COUPON_SIGNATURE_LENGTH) {
+    return undefined
+  }
+  const payload = decoded.subarray(0, COUPON_PAYLOAD_LENGTH)
+  const signature = decoded.subarray(COUPON_PAYLOAD_LENGTH)
+  if (!crypto.timingSafeEqual(signature, signCoupon(payload)) || !hasValidFormat(payload.toString())) {
+    return undefined
+  }
+  const [validity, discount] = payload.toString().split('-')
+  if (utils.toMMMYY(new Date()) !== validity) {
+    return undefined
+  }
+  const value = parseInt(discount)
+  return value > 0 && value <= MAX_COUPON_DISCOUNT ? value : undefined
 }
 
 function hasValidFormat (coupon: string) {
-  return coupon.match(/(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[0-9]{2}-[0-9]{2}/)
+  return /^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[0-9]{2}-[0-9]{2}$/.test(coupon)
 }
 
 // vuln-code-snippet start redirectCryptoCurrencyChallenge redirectChallenge
