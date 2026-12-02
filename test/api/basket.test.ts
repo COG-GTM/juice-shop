@@ -209,6 +209,7 @@ void describe('/rest/basket/:id/checkout', () => {
         .set(authHeader)
         .send({ UserId: 2, orderDetails: { paymentId: 'wallet' } })
       assert.equal(res.status, 500)
+      assert.ok(res.text.includes('Insufficient wallet balance.'))
 
       const stockAfter = (await QuantityModel.findAll({ order: [['ProductId', 'ASC']] })).map(row => row.quantity)
       assert.deepEqual(stockAfter, stockBefore)
