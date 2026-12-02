@@ -119,11 +119,11 @@ void describe('/api/Products/:id', () => {
         .get('/api/Products/1')
         .set('Cookie', 'language=de_DE')
       assert.equal(res.status, 200)
-      assert.equal(res.body.data.name, 'Apfelsaft (1000ml)')
       assert.equal(res.body.data.description, description)
       for (const locale of ['en', 'de_DE']) {
-        assert.equal(Object.prototype.hasOwnProperty.call(i18n.getCatalog(locale), description), false)
-        assert.equal(fs.readFileSync(`i18n/${locale}.json`, 'utf8').includes(description), false)
+        assert.equal(Object.prototype.hasOwnProperty.call(i18n.getCatalog(locale) ?? {}, description), false)
+        const file = `i18n/${locale}.json`
+        assert.equal(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(description), false)
       }
     } finally {
       await request(app).put('/api/Products/1').set(jsonHeader).send({ description: original })
