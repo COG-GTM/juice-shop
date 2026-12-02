@@ -183,6 +183,16 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
     assert.equal(res.status, 404)
   })
 
+  void it('PUT apply valid coupon containing a percent character', async () => {
+    const discount = Array.from({ length: security.MAX_COUPON_DISCOUNT }, (_, i) => i + 1).find(d => security.generateCoupon(d).includes('%'))
+    assert.ok(discount)
+    const res = await request(app)
+      .put('/rest/basket/1/coupon/' + encodeURIComponent(security.generateCoupon(discount)))
+      .set(authHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.discount, discount)
+  })
+
   void it('PUT apply valid coupon to non-existing basket throws error', async () => {
     const res = await request(app)
       .put('/rest/basket/4711/coupon/' + encodeURIComponent(validCoupon))
