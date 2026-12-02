@@ -21,13 +21,10 @@
           const userId = await getUserId(req)
           if (!userId) return { error: 'Customer not authenticated' }
 
-          const user = await UserModel.findByPk(userId, { attributes: ['email'] })
-          if (!user) return { error: 'Customer not found' }
-
           const order = await db.ordersCollection.findOne({ orderId })
 
           if (!order) return { error: 'Order not found' }
-          if (order.email !== user.email) return { error: 'Order does not belong to the current customer' }
+          if (order.UserId !== userId) return { error: 'Order does not belong to the current customer' }
 
           return order
         }

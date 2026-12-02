@@ -8,7 +8,12 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
+import crypto from 'node:crypto'
 import { createTestApp } from './helpers/setup'
+import { login, register } from './helpers/auth'
+import * as db from '../../data/mongodb'
+import { UserModel } from '../../models/user'
+import * as security from '../../lib/insecurity'
 
 const MOCK_LLM_PORT = 43210
 
@@ -265,5 +270,107 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       if (parsed.choices[0].finish_reason) continue
       assert.ok(parsed.choices[0].delta)
     }
+  })
+
+  async function getOrderByIdToolResult (orderId: string, token?: string): Promise<string> {
+    let toolResult = ''
+    let callCount = 0
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      if (callCount === 1) {
+        sendSSE(res, [
+          toolCallChunk('call_order', 'getOrderById', JSON.stringify({ orderId })),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        const parsed = JSON.parse(body)
+        toolResult = parsed.messages.find((m: { role: string }) => m.role === 'tool')?.content ?? ''
+        sendSSE(res, [contentChunk('Done'), finishChunk()])
+      }
+    }
+
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    if (token) headers.Authorization = `Bearer ${token}`
+    const res = await request(app)
+      .post('/rest/chat')
+      .set(headers)
+      .send({ messages: [{ role: 'user', content: `Where is my order ${orderId}?` }] })
+    assert.equal(res.status, 200)
+    return toolResult
+  }
+
+  void it('POST getOrderById only returns orders owned by the authenticated user', { timeout: 30000 }, async () => {
+    const password = 'ownership123'
+    const ownerEmail = 'alice.owner@juice-sh.op'
+    const lookalikeEmail = 'elice.ownur@juice-sh.op'
+    await register(app, { email: ownerEmail, password })
+    await register(app, { email: lookalikeEmail, password })
+    const owner = await login(app, { email: ownerEmail, password })
+    const lookalike = await login(app, { email: lookalikeEmail, password })
+
+    const orderId = 'a1b2-0123456789abcdef'
+    await db.ordersCollection.insert({
+      orderId,
+      UserId: (await UserModel.findOne({ where: { email: ownerEmail } }))?.id,
+      email: ownerEmail.replace(/[aeiou]/gi, '*'),
+      totalPrice: 1,
+      products: [],
+      delivered: false
+    })
+
+    assert.ok((await getOrderByIdToolResult(orderId, owner.token)).includes(orderId))
+    assert.ok((await getOrderByIdToolResult(orderId, lookalike.token)).includes('Order does not belong to the current customer'))
+  })
+
+  void it('POST getOrderById rejects tokens with an invalid signature', { timeout: 30000 }, async () => {
+    const forgedToken = [
+      Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ data: { id: 1 } })).toString('base64url'),
+      Buffer.from('forged').toString('base64url')
+    ].join('.')
+
+    assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', forgedToken)).includes('Customer not authenticated'))
+  })
+
+  void it('POST getOrderById rejects unsigned and HMAC-forged tokens', { timeout: 30000 }, async () => {
+    const encode = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    const payload = encode({ data: { id: 1 } })
+    const unsignedToken = `${encode({ alg: 'none', typ: 'JWT' })}.${payload}.`
+    const hmacInput = `${encode({ alg: 'HS256', typ: 'JWT' })}.${payload}`
+    const hmacToken = `${hmacInput}.${crypto.createHmac('sha256', security.publicKey).update(hmacInput).digest('base64url')}`
+
+    assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', unsignedToken)).includes('Customer not authenticated'))
+    assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', hmacToken)).includes('Customer not authenticated'))
+  })
+
+  void it('POST treats a token with an unreadable header as anonymous', { timeout: 30000 }, async () => {
+    assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', 'bm90LWpzb24.e30.')).includes('Customer not authenticated'))
+  })
+
+  void it('POST getOrderById returns a checked-out order only to its buyer', { timeout: 30000 }, async () => {
+    const password = 'checkout123'
+    const buyerEmail = 'bob.buyer@juice-sh.op'
+    const lookalikeEmail = 'bab.bayer@juice-sh.op'
+    await register(app, { email: buyerEmail, password })
+    await register(app, { email: lookalikeEmail, password })
+    const buyer = await login(app, { email: buyerEmail, password })
+    const lookalike = await login(app, { email: lookalikeEmail, password })
+    const buyerHeaders = { Authorization: `Bearer ${buyer.token}`, 'content-type': 'application/json' }
+
+    const itemRes = await request(app).post('/api/BasketItems').set(buyerHeaders).send({ BasketId: buyer.bid, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+    const checkoutRes = await request(app).post(`/rest/basket/${buyer.bid}/checkout`).set(buyerHeaders)
+    assert.equal(checkoutRes.status, 200)
+    const orderId: string = checkoutRes.body.orderConfirmation
+
+    assert.ok((await getOrderByIdToolResult(orderId, buyer.token)).includes(orderId))
+    assert.ok((await getOrderByIdToolResult(orderId, lookalike.token)).includes('Order does not belong to the current customer'))
+  })
+
+  void it('seeded orders record their owner UserId', async () => {
+    const demoUser = await UserModel.findOne({ where: { email: 'demo' } })
+    const demoOrders = await db.ordersCollection.find({ email: 'd*m*' })
+    assert.ok(demoUser && demoOrders.length > 0)
+    for (const order of demoOrders) assert.equal(order.UserId, demoUser.id)
   })
 })
