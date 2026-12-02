@@ -33,7 +33,6 @@ export class OAuthComponent implements OnInit {
     const expectedState = sessionStorage.getItem('oauthState')
     sessionStorage.removeItem('oauthState')
     if (!expectedState || !params.access_token || params.state !== expectedState) {
-      console.log('OAuth callback rejected: missing or mismatching state parameter')
       this.ngZone.run(async () => await this.router.navigate(['/login']))
       return
     }
