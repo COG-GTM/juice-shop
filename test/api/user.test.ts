@@ -43,6 +43,39 @@ void describe('/api/Users', () => {
     }
   })
 
+  void it('GET all users rejects filtering by password', async () => {
+    const res = await request(app).get('/api/Users?password=' + security.hash('admin123')).set(authHeader)
+    assert.equal(res.status, 400)
+  })
+
+  void it('GET all users rejects filtering by totpSecret', async () => {
+    const res = await request(app).get('/api/Users?totpSecret=IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH').set(authHeader)
+    assert.equal(res.status, 400)
+  })
+
+  void it('GET all users does not search in password hashes', async () => {
+    const res = await request(app).get('/api/Users?q=' + security.hash('admin123').substring(0, 8)).set(authHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.length, 0)
+  })
+
+  void it('GET all users does not search in totp secrets', async () => {
+    const res = await request(app).get('/api/Users?q=IFTXE3SPOEYVURT2').set(authHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.length, 0)
+  })
+
+  void it('GET all users still searches in visible attributes', async () => {
+    const res = await request(app).get('/api/Users?q=admin@').set(authHeader)
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.length > 0)
+  })
+
+  void it('GET all users rejects sorting by password', async () => {
+    const res = await request(app).get('/api/Users?sort=password').set(authHeader)
+    assert.equal(res.status, 400)
+  })
+
   void it('POST new user', async () => {
     const res = await request(app)
       .post('/api/Users')
