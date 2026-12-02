@@ -80,6 +80,15 @@ router.post('/', (req: Request<Record<string, unknown>, Record<string, unknown>,
     }
 
     try {
+      const storedAnswer = await SecurityAnswerModel.findOne({ where: { UserId: loggedInUser.data.id } })
+      const emailMatches = typeof req.body.email === 'string' && req.body.email.toLowerCase() === String(loggedInUser.data.email).toLowerCase()
+      const answerMatches = typeof req.body.securityAnswer === 'string' && storedAnswer != null && security.hmac(req.body.securityAnswer) === storedAnswer.answer
+      if (!emailMatches || !answerMatches) {
+        res.status(401)
+        next(new Error('Wrong email address or answer to security question.'))
+        return
+      }
+
       await PrivacyRequestModel.create({
         UserId: loggedInUser.data.id,
         deletionRequested: true
