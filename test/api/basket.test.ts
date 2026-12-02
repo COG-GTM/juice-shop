@@ -200,6 +200,33 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
     assert.equal(res.status, 403)
   })
 
+  void it('PUT forbidden coupon change leaves another user\'s basket coupon untouched', async () => {
+    const { token: adminToken } = await login(app, {
+      email: 'admin@juice-sh.op',
+      password: 'admin123'
+    })
+    const adminHeader = { Authorization: 'Bearer ' + adminToken, 'content-type': 'application/json' }
+    const adminRes = await request(app)
+      .put('/rest/basket/1/coupon/' + encodeURIComponent(validCoupon))
+      .set(adminHeader)
+    assert.equal(adminRes.status, 200)
+
+    const res = await request(app)
+      .put('/rest/basket/1/coupon/xxxxxxxxxx')
+      .set(authHeader)
+    assert.equal(res.status, 403)
+
+    const basketRes = await request(app).get('/rest/basket/1').set(adminHeader)
+    assert.equal(basketRes.body.data.coupon, validCoupon)
+  })
+
+  void it('PUT malformed coupon to another user\'s basket is forbidden', async () => {
+    const res = await request(app)
+      .put('/rest/basket/1/coupon/%25E0%25A4%25A')
+      .set(authHeader)
+    assert.equal(res.status, 403)
+  })
+
   void it('PUT apply valid coupon to non-existing basket is forbidden', async () => {
     const res = await request(app)
       .put('/rest/basket/4711/coupon/' + encodeURIComponent(validCoupon))
