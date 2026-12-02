@@ -149,7 +149,13 @@ void describe('/rest/deluxe-membership', () => {
       .set({ 'content-type': 'application/json' })
       .send({ email, password })
       .expect(201)
-    await WalletModel.update({ balance: 49 }, { where: { UserId: userRes.body.data.id } })
+    let wallet = null
+    for (let attempt = 0; wallet == null && attempt < 50; attempt++) {
+      wallet = await WalletModel.findOne({ where: { UserId: userRes.body.data.id } })
+      if (wallet == null) await new Promise(resolve => setTimeout(resolve, 20))
+    }
+    assert.ok(wallet, 'wallet for new user was not created')
+    await wallet.update({ balance: 49 })
 
     const { token } = await login(app, { email, password })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
@@ -159,9 +165,12 @@ void describe('/rest/deluxe-membership', () => {
       .set(authHeader)
       .send({ paymentMode: 'wallet' })))
 
-    assert.equal(responses.filter(res => res.status === 200).length, 1)
-    const wallet = await WalletModel.findOne({ where: { UserId: userRes.body.data.id } })
-    assert.equal(wallet?.balance, 0)
+    assert.deepEqual(responses.map(res => res.status).sort(), [200, 400, 400])
+    for (const res of responses.filter(res => res.status === 400)) {
+      assert.equal(res.body.error, 'Insuffienct funds in Wallet')
+    }
+    await wallet.reload()
+    assert.equal(wallet.balance, 0)
   })
 
   for (const paymentMode of ['free', null, undefined]) {
