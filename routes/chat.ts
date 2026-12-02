@@ -89,16 +89,17 @@ type ChatMessage = { role: 'user' | 'assistant', content: string }
 
 const chatMessagesSchema = z.array(z.object({
   role: z.enum(['user', 'assistant']),
-  content: z.string().max(MAX_MESSAGE_LENGTH)
+  content: z.string()
 }).strict())
   .min(1)
-  .max(MAX_MESSAGES)
   .refine(messages => messages[messages.length - 1]?.role === 'user', { message: 'Last message must be from the user' })
+  .refine(messages => (messages[messages.length - 1]?.content.length ?? 0) <= MAX_MESSAGE_LENGTH, { message: `Last message must not exceed ${MAX_MESSAGE_LENGTH} characters` })
 
 function recentContext (messages: ChatMessage[]): ChatMessage[] {
   const context: ChatMessage[] = []
   let length = 0
   for (let i = messages.length - 1; i >= 0 && context.length < MAX_CONTEXT_MESSAGES; i--) {
+    if (messages[i].content.length > MAX_MESSAGE_LENGTH) continue
     length += messages[i].content.length
     if (length > MAX_CONTEXT_LENGTH) break
     context.unshift(messages[i])
@@ -247,7 +248,8 @@ export function chat () {
       })
     } // vuln-code-snippet end chatbotGreedyInjectionChallenge chatbotPromptInjectionChallenge
 
-    const parsedMessages = chatMessagesSchema.safeParse(req.body?.messages)
+    const rawMessages = req.body?.messages
+    const parsedMessages = chatMessagesSchema.safeParse(Array.isArray(rawMessages) ? rawMessages.slice(-MAX_MESSAGES) : rawMessages)
     if (!parsedMessages.success) {
       res.status(400).json({ error: 'Invalid chat messages', details: parsedMessages.error.issues.map(issue => issue.message) })
       return
