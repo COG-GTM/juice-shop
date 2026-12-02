@@ -140,20 +140,23 @@ void describe('/file-upload', () => {
     fs.rmSync(dirEntry, { recursive: true, force: true })
     fs.rmSync(siblingDir, { recursive: true, force: true })
     fs.mkdirSync(siblingDir)
-    const file = path.resolve(__dirname, '../files/zipSlipMixed.zip')
-    const res = await request(app)
-      .post('/file-upload')
-      .attach('file', file)
-    assert.equal(res.status, 204)
-    for (let i = 0; i < 50 && !fs.existsSync(marker); i++) {
-      await new Promise(resolve => setTimeout(resolve, 100))
+    try {
+      const file = path.resolve(__dirname, '../files/zipSlipMixed.zip')
+      const res = await request(app)
+        .post('/file-upload')
+        .attach('file', file)
+      assert.equal(res.status, 204)
+      for (let i = 0; i < 50 && !fs.existsSync(marker); i++) {
+        await new Promise(resolve => setTimeout(resolve, 100))
+      }
+      await new Promise(resolve => setTimeout(resolve, 200))
+      assert.equal(fs.readFileSync(marker, 'utf8'), 'marker\n')
+      assert.equal(fs.readFileSync(legalFile, 'utf8'), original)
+      assert.equal(fs.existsSync(path.join(siblingDir, 'zipSlipSibling.txt')), false)
+      assert.equal(fs.existsSync(dirEntry), false)
+    } finally {
+      fs.rmSync(siblingDir, { recursive: true, force: true })
     }
-    await new Promise(resolve => setTimeout(resolve, 200))
-    assert.equal(fs.readFileSync(marker, 'utf8'), 'marker\n')
-    assert.equal(fs.readFileSync(legalFile, 'utf8'), original)
-    assert.equal(fs.existsSync(path.join(siblingDir, 'zipSlipSibling.txt')), false)
-    assert.equal(fs.existsSync(dirEntry), false)
-    fs.rmSync(siblingDir, { recursive: true, force: true })
   })
 
   void it('POST zip file with password protection', async () => {
