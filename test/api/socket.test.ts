@@ -11,6 +11,7 @@ import ioClient from 'socket.io-client'
 import { createTestApp } from './helpers/setup'
 import registerWebsocketEvents from '../../lib/startup/registerWebsocketEvents'
 import { challenges } from '../../data/datacache'
+import crypto from 'node:crypto'
 import * as security from '../../lib/insecurity'
 
 let app: Express
@@ -132,6 +133,46 @@ void describe('WebSocket challenge verification events', () => {
     await settle()
     socket.disconnect()
     assert.equal(challenges.localXssChallenge.solved, false)
+  })
+
+  void it('ignores verification events carrying an HS256 token signed with the public key', async () => {
+    const encode = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+    const unsigned = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ data: { id: 1 } })}`
+    const token = `${unsigned}.${crypto.createHmac('sha256', security.publicKey).update(unsigned).digest('base64url')}`
+    const socket = await connect({ token })
+    socket.emit('verifyLocalXssChallenge', xssPayload)
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.localXssChallenge.solved, false)
+  })
+
+  void it('ignores verification events carrying an expired token', async () => {
+    const socket = await connect({ token: security.authorize({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) - 60 }) })
+    socket.emit('verifyLocalXssChallenge', xssPayload)
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.localXssChallenge.solved, false)
+  })
+
+  void it('ignores verification events with a malformed token cookie without crashing', async () => {
+    const socket = await connect(undefined, { Cookie: 'token=%E0%A4%A' })
+    socket.emit('verifyLocalXssChallenge', xssPayload)
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.localXssChallenge.solved, false)
+    const authenticated = await connect({ token: security.authorize({ data: { id: 1 } }) })
+    authenticated.emit('verifyLocalXssChallenge', xssPayload)
+    await settle()
+    authenticated.disconnect()
+    assert.equal(challenges.localXssChallenge.solved, true)
+  })
+
+  void it('accepts verifyLocalXssChallenge with a valid token passed alongside the event', async () => {
+    const socket = await connect()
+    socket.emit('verifyLocalXssChallenge', xssPayload, security.authorize({ data: { id: 1 } }))
+    await settle()
+    socket.disconnect()
+    assert.equal(challenges.localXssChallenge.solved, true)
   })
 
   void it('accepts verifyLocalXssChallenge from a socket authenticated via handshake auth', async () => {
