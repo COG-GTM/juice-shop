@@ -21,6 +21,7 @@ describe('wallet', () => {
     req = { body: { UserId: 1, paymentId: 1, balance: 50 } }
     res = { status: sinon.stub().returnsThis(), json: sinon.spy() }
     increment = sinon.stub(WalletModel, 'increment').resolves()
+    sinon.useFakeTimers({ now: new Date(2026, 5, 15), toFake: ['Date'] })
   })
 
   afterEach(() => {
