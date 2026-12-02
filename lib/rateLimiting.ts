@@ -55,6 +55,7 @@ export const accountBySecondFactorToken: AccountResolver = (req) => {
   } catch {
     return undefined
   }
+  if (typeof userId === 'string' && userId.trim() !== '' && Number.isFinite(Number(userId))) return `user:${Number(userId)}`
   return typeof userId === 'number' || typeof userId === 'string' ? `user:${userId}` : undefined
 }
 

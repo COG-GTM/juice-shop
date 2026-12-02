@@ -56,6 +56,14 @@ describe('rateLimiting', () => {
       expect(accountBySecondFactorToken({ body: { tmpToken: `${header}.${payload}.` } } as unknown as Request)).to.equal('user:10')
     })
 
+    it('puts numeric string user ids into the same bucket as the number', () => {
+      const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
+      for (const userId of ['10', '010', ' 10 ', '10.0']) {
+        const payload = Buffer.from(JSON.stringify({ userId, type: 'password_valid_needs_second_factor_token' })).toString('base64url')
+        expect(accountBySecondFactorToken({ body: { tmpToken: `${header}.${payload}.` } } as unknown as Request)).to.equal('user:10')
+      }
+    })
+
     it('returns undefined for a user id that is neither a number nor a string', () => {
       const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
       const payload = Buffer.from(JSON.stringify({ userId: { toString: 1, valueOf: 1 } })).toString('base64url')
