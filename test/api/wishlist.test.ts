@@ -69,6 +69,11 @@ void describe('/api/wishlist', () => {
     assert.equal(res.status, 400)
   })
 
+  void it('POST with non-primitive ProductId is rejected without error', async () => {
+    const res = await request(app).post('/api/wishlist').set(authHeader).send({ ProductId: { toString: 1, valueOf: 1 } })
+    assert.equal(res.status, 400)
+  })
+
   void it('POST non-existing product is rejected', async () => {
     const res = await request(app).post('/api/wishlist').set(authHeader).send({ ProductId: 99999 })
     assert.equal(res.status, 404)

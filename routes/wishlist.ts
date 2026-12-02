@@ -19,7 +19,8 @@ export function getWishlist () {
 
 export function addWishlistItem () {
   return async (req: Request, res: Response) => {
-    const ProductId = Number(req.body.ProductId)
+    const rawProductId: unknown = req.body.ProductId
+    const ProductId = typeof rawProductId === 'number' || typeof rawProductId === 'string' ? Number(rawProductId) : NaN
     if (!Number.isInteger(ProductId) || ProductId <= 0) {
       res.status(400).json({ status: 'error', data: 'A valid ProductId is required.' })
       return
