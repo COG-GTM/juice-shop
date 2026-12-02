@@ -56,4 +56,17 @@ void describe('/dataerasure rate limit', () => {
       .send({ email, securityAnswer: 'wrong' })
     assert.equal(res.status, 401)
   })
+
+  void it('POST errors after a verified answer do not consume the failed attempt quota', async () => {
+    const email = 'morty@' + config.get<string>('application.domain')
+    const { token } = await login(app, { email, password: 'focusOnScienceMorty!focusOnScience' })
+
+    for (let i = 0; i < 11; i++) {
+      const res = await request(app)
+        .post('/dataerasure/')
+        .set({ Cookie: 'token=' + token })
+        .send({ email, securityAnswer: '5N0wb41L', layout: '../ftp/legal.md' })
+      assert.equal(res.status, 500)
+    }
+  })
 })
