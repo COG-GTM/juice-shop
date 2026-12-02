@@ -116,7 +116,9 @@ describe('AdministrationComponent', () => {
         const element: HTMLElement = fixture.nativeElement
         expect(element.querySelector('iframe')).toBeNull()
         expect(element.querySelector('script')).toBeNull()
-        expect(element.textContent).toContain('<iframe src="javascript:alert(`xss`)">')
+        const emailCells = element.querySelectorAll('mat-cell.mat-column-email span')
+        expect(emailCells.length).toBe(2)
+        emailCells.forEach(cell => { expect(cell.textContent).toBe('<iframe src="javascript:alert(`xss`)">') })
         expect(element.querySelector('mat-cell b')?.textContent).toBe('the')
     })
 
