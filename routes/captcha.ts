@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { randomInt } from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 import { Op } from 'sequelize'
 import { CaptchaModel } from '../models/captcha'
@@ -11,7 +12,7 @@ export const CAPTCHA_TTL_MS = 5 * 60 * 1000
 
 export function captchas () {
   return async (req: Request, res: Response) => {
-    const captchaId = req.app.locals.captchaId++
+    const captchaId = randomInt(1, 2 ** 31 - 1)
     const operators = ['*', '+', '-']
 
     const firstTerm = Math.floor((Math.random() * 10) + 1)
