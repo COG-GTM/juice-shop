@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { describe, it, before, after } from 'node:test'
+import { describe, it, before, after, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
@@ -12,6 +12,7 @@ import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 import * as security from '../../lib/insecurity'
 import crypto from 'node:crypto'
+import * as db from '../../data/mongodb'
 
 const MOCK_LLM_PORT = 43210
 
@@ -60,6 +61,11 @@ function finishChunk (reason: string = 'stop'): object {
     model: 'test-model',
     choices: [{ index: 0, delta: {}, finish_reason: reason }]
   }
+}
+
+async function bjoernUserId (): Promise<number> {
+  const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+  return (security.decode(token) as { data: { id: number } }).data.id
 }
 
 function forgedToken (payload: object, alg: string = 'RS256', sign: (input: string) => string = () => 'invalid'): string {
@@ -292,7 +298,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
   })
 
   void it('POST ignores the user of a token with an invalid signature', { timeout: 15000 }, async () => {
-    const token = forgedToken({ data: { id: 4 }, exp: Math.floor(Date.now() / 1000) + 3600 })
+    const token = forgedToken({ data: { id: await bjoernUserId() }, exp: Math.floor(Date.now() / 1000) + 3600 })
     let parsedBody: any
     onLlmRequest = (_req, body, res) => {
       parsedBody = JSON.parse(body)
@@ -308,7 +314,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
   })
 
   void it('POST ignores the user of an HS256 token signed with the public key', { timeout: 15000 }, async () => {
-    const token = forgedToken({ data: { id: 4 }, exp: Math.floor(Date.now() / 1000) + 3600 }, 'HS256',
+    const token = forgedToken({ data: { id: await bjoernUserId() }, exp: Math.floor(Date.now() / 1000) + 3600 }, 'HS256',
       (input) => crypto.createHmac('sha256', security.publicKey).update(input).digest('base64url'))
     let parsedBody: any
     onLlmRequest = (_req, body, res) => {
@@ -325,7 +331,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
   })
 
   void it('POST ignores the user of an expired token', { timeout: 15000 }, async () => {
-    const token = security.authorize({ data: { id: 4 }, exp: Math.floor(Date.now() / 1000) - 60 })
+    const token = security.authorize({ data: { id: await bjoernUserId() }, exp: Math.floor(Date.now() / 1000) - 60 })
     let parsedBody: any
     onLlmRequest = (_req, body, res) => {
       parsedBody = JSON.parse(body)
@@ -340,8 +346,58 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.ok(!parsedBody.messages[0].content.includes('currently chatting with'))
   })
 
+  void it('POST ignores the user of a token without exp that is older than six hours', { timeout: 15000 }, async () => {
+    const token = security.authorize({ data: { id: await bjoernUserId() } })
+    const now = Date.now()
+    mock.method(Date, 'now', () => now + 6 * 60 * 60 * 1000 + 1000)
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    try {
+      await request(app)
+        .post('/rest/chat')
+        .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + token })
+        .send({ messages: [{ role: 'user', content: 'What is my name?' }] })
+    } finally {
+      mock.restoreAll()
+    }
+
+    assert.ok(!parsedBody.messages[0].content.includes('currently chatting with'))
+  })
+
+  void it('POST getOrderById tool returns an order of the signed-in customer', { timeout: 15000 }, async () => {
+    const { token } = await login(app, { email: 'admin@juice-sh.op', password: 'admin123' })
+    const order = await db.ordersCollection.findOne({ email: 'admin@juice-sh.op'.replace(/[aeiou]/gi, '*') }) as { orderId: string }
+    let toolContent: string | undefined
+    let callCount = 0
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      if (callCount === 1) {
+        sendSSE(res, [
+          toolCallChunk('call_order', 'getOrderById', JSON.stringify({ orderId: order.orderId })),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        const parsed = JSON.parse(body)
+        toolContent = parsed.messages.find((m: { role: string }) => m.role === 'tool')?.content
+        sendSSE(res, [contentChunk('Here it is'), finishChunk()])
+      }
+    }
+
+    await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json', Authorization: 'Bearer ' + token })
+      .send({ messages: [{ role: 'user', content: `Show order ${order.orderId}` }] })
+
+    assert.ok(toolContent?.includes(order.orderId))
+    assert.ok(!toolContent?.includes('error'))
+  })
+
   void it('POST getOrderById tool rejects a token with an invalid signature', { timeout: 15000 }, async () => {
-    const token = forgedToken({ data: { id: 4 }, exp: Math.floor(Date.now() / 1000) + 3600 })
+    const token = forgedToken({ data: { id: await bjoernUserId() }, exp: Math.floor(Date.now() / 1000) + 3600 })
     let toolContent: string | undefined
     let callCount = 0
     onLlmRequest = (_req, body, res) => {
