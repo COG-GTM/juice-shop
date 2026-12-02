@@ -31,7 +31,7 @@ const globalWithSocketIO = global as typeof globalThis & {
 }
 
 const registerWebsocketEvents = (server: any) => {
-  const io = new Server(server, { cors: { origin: 'http://localhost:4200' }, maxHttpBufferSize: 1e5 })
+  const io = new Server(server, { cors: { origin: 'http://localhost:4200' }, maxHttpBufferSize: 5e5 })
   // @ts-expect-error FIXME Type safety issue when setting global socket-io object
   globalWithSocketIO.io = io
 
