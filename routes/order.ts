@@ -20,6 +20,7 @@ import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 import * as db from '../data/mongodb'
+import logger from '../lib/logger'
 import { sequelize } from '../models/index'
 
 interface Product {
@@ -165,7 +166,8 @@ export function placeOrder () {
           })
           fileWriter.on('error', (error: Error) => {
             doc.unpipe(fileWriter)
-            next(error)
+            logger.warn(`Could not write order confirmation ${pdfFile}: ${error.message}`)
+            res.json({ orderConfirmation: orderId })
           })
 
           doc.font('Times-Roman').fontSize(40).text(config.get<string>('application.name'), { align: 'center' })
