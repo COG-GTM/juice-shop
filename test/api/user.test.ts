@@ -6,6 +6,7 @@
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
+import config from 'config'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
@@ -69,6 +70,21 @@ void describe('/api/Users', () => {
     const res = await request(app).get('/api/Users?q=admin@').set(authHeader)
     assert.equal(res.status, 200)
     assert.ok(res.body.data.length > 0)
+  })
+
+  void it('GET all users still filters by visible attributes', async () => {
+    const res = await request(app).get('/api/Users?email=admin@' + config.get<string>('application.domain')).set(authHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.length, 1)
+    assert.equal(res.body.data[0].id, 1)
+  })
+
+  void it('GET all users still sorts by visible attributes', async () => {
+    const res = await request(app).get('/api/Users?sort=-id').set(authHeader)
+    assert.equal(res.status, 200)
+    const ids = res.body.data.map((user: { id: number }) => user.id)
+    assert.deepEqual(ids, [...ids].sort((a: number, b: number) => b - a))
+    assert.ok(ids.length > 1)
   })
 
   void it('GET all users rejects sorting by password', async () => {
