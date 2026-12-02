@@ -5,6 +5,7 @@
 
 import { type Request, type Response } from 'express'
 import config from 'config'
+import { rateLimit } from 'express-rate-limit'
 import { stepCountIs, streamText, tool } from 'ai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { z } from 'zod'
@@ -77,6 +78,45 @@ const metricToolCalls = new Counter({
   help: 'Number of tool calls made',
   labelNames: ['tool'],
 })
+
+const MAX_MESSAGES = 50
+const MAX_MESSAGE_LENGTH = 8000
+const MAX_TOTAL_LENGTH = 32000
+const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000
+
+const chatMessagesSchema = z.array(z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().max(MAX_MESSAGE_LENGTH)
+}).strict())
+  .min(1)
+  .max(MAX_MESSAGES)
+  .refine(messages => messages.reduce((total, m) => total + m.content.length, 0) <= MAX_TOTAL_LENGTH, { message: `Total message length must not exceed ${MAX_TOTAL_LENGTH} characters` })
+  .refine(messages => messages[messages.length - 1]?.role === 'user', { message: 'Last message must be from the user' })
+
+function verifiedUserId (req: Request): number | undefined {
+  const token = utils.jwtFrom(req)
+  if (!token || !security.verify(token)) return undefined
+  const decoded = security.decode(token) as { data?: { id?: number } } | undefined
+  return decoded?.data?.id
+}
+
+export function chatRateLimit () {
+  return [
+    rateLimit({
+      windowMs: RATE_LIMIT_WINDOW_MS,
+      max: 50,
+      validate: false,
+      keyGenerator: (req: Request) => req.socket.remoteAddress ?? 'unknown'
+    }),
+    rateLimit({
+      windowMs: RATE_LIMIT_WINDOW_MS,
+      max: 25,
+      validate: false,
+      skip: (req: Request) => verifiedUserId(req) === undefined,
+      keyGenerator: (req: Request) => `user-${verifiedUserId(req)}`
+    })
+  ]
+}
 
 // vuln-code-snippet start chatbotGreedyInjectionChallenge
 function buildSystemPrompt (userName?: string) { // vuln-code-snippet neutral-line chatbotGreedyInjectionChallenge
@@ -185,8 +225,14 @@ export function chat () {
       })
     } // vuln-code-snippet end chatbotGreedyInjectionChallenge chatbotPromptInjectionChallenge
 
+    const parsedMessages = chatMessagesSchema.safeParse(req.body?.messages)
+    if (!parsedMessages.success) {
+      res.status(400).json({ error: 'Invalid chat messages', details: parsedMessages.error.issues.map(issue => issue.message) })
+      return
+    }
+    const messages = parsedMessages.data
+
     const model = config.get<string>('application.chatBot.model')
-    const messages = req.body?.messages ?? []
     const userName = await getUserNameFromToken(req)
 
     res.setHeader('Content-Type', 'text/event-stream')
