@@ -129,7 +129,7 @@ void describe('/walletExploitAddress', { skip: skipReason }, () => {
   let authHeader: Record<string, string>
 
   before(async () => {
-    const token = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
+    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
     authHeader = { Authorization: `Bearer ${token}` }
   })
 
