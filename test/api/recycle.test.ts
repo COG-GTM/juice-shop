@@ -12,10 +12,16 @@ import * as security from '../../lib/insecurity'
 
 let app: Express
 const authHeader = { Authorization: 'Bearer ' + security.authorize(), 'content-type': 'application/json' }
+const ownerToken = security.authorize({ data: { id: 1 } })
+const ownerHeader = { Authorization: 'Bearer ' + ownerToken, 'content-type': 'application/json' }
+const otherToken = security.authorize({ data: { id: 3 } })
+const otherHeader = { Authorization: 'Bearer ' + otherToken, 'content-type': 'application/json' }
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  security.authenticatedUsers.put(ownerToken, { data: { id: 1 } } as any)
+  security.authenticatedUsers.put(otherToken, { data: { id: 3 } } as any)
 }, { timeout: 60000 })
 
 void describe('/api/Recycles', () => {
@@ -44,33 +50,59 @@ void describe('/api/Recycles', () => {
     assert.equal(res.body.data.err, 'Sorry, this endpoint is not supported.')
   })
 
-  void it('Will GET existing recycle from this endpoint', async () => {
-    // First create a recycle so we can GET it
-    await request(app)
+  void it('Will GET own existing recycle from this endpoint', async () => {
+    const created = await request(app)
       .post('/api/Recycles')
-      .set(authHeader)
+      .set(ownerHeader)
       .send({
+        UserId: 1,
         quantity: 100,
         AddressId: '1',
         isPickup: false,
         date: '2017-06-01'
       })
+    const id = created.body.data.id
 
     const res = await request(app)
-      .get('/api/Recycles/1')
+      .get(`/api/Recycles/${id}`)
+      .set(ownerHeader)
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
     const items = res.body.data
     assert.ok(Array.isArray(items))
+    assert.equal(items.length, 1)
     for (const item of items) {
-      assert.equal(typeof item.id, 'number')
-      assert.equal(typeof item.UserId, 'number')
+      assert.equal(item.id, id)
+      assert.equal(item.UserId, 1)
       assert.equal(typeof item.AddressId, 'number')
       assert.equal(typeof item.quantity, 'number')
       assert.equal(typeof item.isPickup, 'boolean')
       assert.ok(item.date !== undefined)
       assert.equal(typeof item.createdAt, 'string')
       assert.equal(typeof item.updatedAt, 'string')
+    }
+  })
+
+  void it('GET recycle without being logged in is denied', async () => {
+    const res = await request(app)
+      .get('/api/Recycles/1')
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET recycle of another user returns no data', async () => {
+    const res = await request(app)
+      .get('/api/Recycles/1')
+      .set(otherHeader)
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.data, [])
+  })
+
+  void it('GET recycle with a JSON list or operator as id is rejected', async () => {
+    for (const id of ['[1,2,3]', '{"$gt":0}', 'abc']) {
+      const res = await request(app)
+        .get(`/api/Recycles/${encodeURIComponent(id)}`)
+        .set(ownerHeader)
+      assert.equal(res.status, 400)
     }
   })
 
