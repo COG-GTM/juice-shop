@@ -4,6 +4,7 @@
  */
 
 import { type Request, type Response, type NextFunction } from 'express'
+import { literal, Op } from 'sequelize'
 
 import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
@@ -25,12 +26,13 @@ export function upgradeToDeluxe () {
       }
 
       if (req.body.paymentMode === 'wallet') {
-        const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
-        if ((wallet == null) || wallet.balance < 49) {
+        const [debitedWallets] = await WalletModel.update(
+          { balance: literal('balance - 49') },
+          { where: { UserId: req.body.UserId, balance: { [Op.gte]: 49 } } }
+        )
+        if (debitedWallets === 0) {
           res.status(400).json({ status: 'error', error: 'Insuffienct funds in Wallet' })
           return
-        } else {
-          await WalletModel.decrement({ balance: 49 }, { where: { UserId: req.body.UserId } })
         }
       }
 
