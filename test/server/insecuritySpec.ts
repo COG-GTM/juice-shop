@@ -7,6 +7,7 @@
 import z85 from 'z85'
 import chai from 'chai'
 import * as security from '../../lib/insecurity'
+import * as utils from '../../lib/utils'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
 const expect = chai.expect
@@ -34,10 +35,10 @@ describe('insecurity', () => {
   })
 
   describe('generateCoupon', () => {
-    it('returns base85-encoded month, year and discount as coupon code', () => {
+    it('returns base85-encoded month, year and discount followed by a signature as coupon code', () => {
       const coupon = security.generateCoupon(20, new Date('1980-01-02'))
-      expect(coupon).to.equal('n<MiifFb4l')
-      expect(z85.decode(coupon).toString()).to.equal('JAN80-20')
+      expect(coupon).to.have.lengthOf(25)
+      expect(z85.decode(coupon).subarray(0, 8).toString()).to.equal('JAN80-20')
     })
 
     it('uses current month and year if not specified', () => {
@@ -50,6 +51,10 @@ describe('insecurity', () => {
       expect(coupon).to.equal(security.generateCoupon(10, new Date('December 01, 1999 01:00:00')))
       expect(coupon).to.equal(security.generateCoupon(10, new Date('December 02, 1999')))
       expect(coupon).to.equal(security.generateCoupon(10, new Date('December 31, 1999 23:59:59')))
+    })
+
+    it('caps discount at the maximum campaign discount', () => {
+      expect(security.discountFromCoupon(security.generateCoupon(99))).to.equal(security.MAX_COUPON_DISCOUNT)
     })
   })
 
@@ -64,21 +69,28 @@ describe('insecurity', () => {
       expect(security.discountFromCoupon('___')).to.equal(undefined)
     })
 
-    it('returns undefined for coupon code not according to expected pattern', () => {
+    it('returns undefined for unsigned coupon code', () => {
       expect(security.discountFromCoupon(z85.encode('Test'))).to.equal(undefined)
-      expect(security.discountFromCoupon(z85.encode('XXX00-10'))).to.equal(undefined)
-      expect(security.discountFromCoupon(z85.encode('DEC18-999'))).to.equal(undefined)
-      expect(security.discountFromCoupon(z85.encode('DEC18-1'))).to.equal(undefined)
-      expect(security.discountFromCoupon(z85.encode('DEC2018-10'))).to.equal(undefined)
+      expect(security.discountFromCoupon(z85.encode(utils.toMMMYY(new Date()) + '-10'))).to.equal(undefined)
+      expect(security.discountFromCoupon(z85.encode(utils.toMMMYY(new Date()) + '-99'))).to.equal(undefined)
+    })
+
+    it('returns undefined for coupon code with tampered payload or signature', () => {
+      const decoded = Buffer.from(z85.decode(security.generateCoupon(10)))
+      const tamperedPayload = Buffer.concat([Buffer.from(utils.toMMMYY(new Date()) + '-99'), decoded.subarray(8)])
+      expect(security.discountFromCoupon(z85.encode(tamperedPayload))).to.equal(undefined)
+      decoded[decoded.length - 1] ^= 1
+      expect(security.discountFromCoupon(z85.encode(decoded))).to.equal(undefined)
     })
 
     it('returns undefined for expired coupon code', () => {
-      expect(security.discountFromCoupon(z85.encode('SEP14-50'))).to.equal(undefined)
+      expect(security.discountFromCoupon(security.generateCoupon(50, new Date('September 01, 2014')))).to.equal(undefined)
     })
 
     it('returns discount from valid coupon code', () => {
       expect(security.discountFromCoupon(security.generateCoupon(10))).to.equal(10)
-      expect(security.discountFromCoupon(security.generateCoupon(99))).to.equal(99)
+      expect(security.discountFromCoupon(security.generateCoupon(5))).to.equal(5)
+      expect(security.discountFromCoupon(security.generateCoupon(75))).to.equal(75)
     })
   })
 
