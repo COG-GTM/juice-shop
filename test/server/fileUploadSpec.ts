@@ -111,22 +111,31 @@ describe('fileUpload', () => {
           const status = sinon.stub().returns({ end })
           res = { status }
           const error = new Error(`${fn} failed`)
-          const stub = sinon.stub(fs, fn as 'mkdtemp').callsFake((...args: any[]) => { args[args.length - 1](error) })
+          let stagedFile: string | undefined
+          const stub = sinon.stub(fs, fn as 'mkdtemp').callsFake((...args: any[]) => {
+            if (fn === 'writeFile') stagedFile = String(args[0])
+            args[args.length - 1](error)
+          })
+          const nextErrors: unknown[] = []
 
-          let nextError: unknown
-          handleZipFileUpload(req, res, (err?: unknown) => { nextError = err })
-
-          setTimeout(() => {
+          handleZipFileUpload(req, res, (err?: unknown) => {
             stub.restore()
-            try {
-              expect(nextError).to.equal(error)
-              expect(status.called).to.equal(false)
-              expect(end.called).to.equal(false)
-              done()
-            } catch (e) {
-              done(e)
-            }
-          }, 50)
+            nextErrors.push(err)
+            setTimeout(() => {
+              try {
+                expect(nextErrors).to.deep.equal([error])
+                expect(status.called).to.equal(false)
+                expect(end.called).to.equal(false)
+                if (fn === 'writeFile') {
+                  expect(stagedFile).to.not.equal(undefined)
+                  expect(fs.existsSync(path.dirname(String(stagedFile)))).to.equal(false)
+                }
+                done()
+              } catch (e) {
+                done(e)
+              }
+            }, 50)
+          })
         })
       })
     })
