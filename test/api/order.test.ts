@@ -110,4 +110,21 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     assert.equal(await stockOf(3), stockBefore - 1)
     assert.ok(Math.abs(await walletBalanceOf(userId) - (price * 9 + bonus)) < 0.000001)
   })
+
+  void it('POST checkout that fails after the wallet debit rolls the debit back', async () => {
+    const { userId, basketId, authHeader } = await newCustomer('rollback.customer@juice-sh.op')
+    await sequelize.models.BasketItem.create({ BasketId: basketId, ProductId: 3, quantity: 1.5 })
+    await sequelize.models.Wallet.update({ balance: 100 }, { where: { UserId: userId } })
+    const stockBefore = await stockOf(3)
+
+    const res = await request(app)
+      .post(`/rest/basket/${basketId}/checkout`)
+      .set(authHeader)
+      .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })
+    assert.equal(res.status, 500)
+
+    assert.equal(await walletBalanceOf(userId), 100)
+    assert.equal(await stockOf(3), stockBefore)
+    assert.equal(await sequelize.models.BasketItem.count({ where: { BasketId: basketId } }), 1)
+  })
 })
