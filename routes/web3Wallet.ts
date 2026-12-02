@@ -22,13 +22,14 @@ export function addConnectedWallet (userKey: string, address: string) {
 }
 
 export function removeConnectedWallet (address: string) {
+  let removed = false
   for (const [userKey, connectedAddress] of walletsConnected) {
     if (connectedAddress === address) {
       walletsConnected.delete(userKey)
-      return true
+      removed = true
     }
   }
-  return false
+  return removed
 }
 
 export function contractExploitListener () {

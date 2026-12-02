@@ -69,6 +69,14 @@ describe('web3Wallet', () => {
     expect(walletsConnected.has('2')).to.equal(false)
   })
 
+  it('should remove every registration of a wallet once it is matched', () => {
+    addConnectedWallet('1', '0x' + '4'.repeat(40))
+    addConnectedWallet('2', '0x' + '4'.repeat(40))
+
+    expect(removeConnectedWallet('0x' + '4'.repeat(40))).to.equal(true)
+    expect(walletsConnected.size).to.equal(0)
+  })
+
   it('should never hold more than the maximum number of connected wallets', () => {
     for (let i = 0; i < MAX_CONNECTED_WALLETS + 10; i++) {
       addConnectedWallet(String(i), '0x' + i.toString(16).padStart(40, '0'))
