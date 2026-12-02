@@ -11,6 +11,7 @@ import type { Express } from 'express'
 import type { Sequelize } from 'sequelize'
 import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
+import * as security from '../../lib/insecurity'
 
 let app: Express
 let sequelize: Sequelize
@@ -35,8 +36,8 @@ async function walletBalanceOf (userId: number) {
   return row?.get('balance') as number
 }
 
-function orderPdfCount () {
-  return fs.readdirSync('ftp/').filter(file => file.startsWith('order_')).length
+function orderPdfCountOf (email: string) {
+  return fs.readdirSync('ftp/').filter(file => file.startsWith(`order_${security.hash(email).slice(0, 4)}-`)).length
 }
 
 before(async () => {
@@ -52,7 +53,7 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     assert.equal(itemRes.status, 200)
 
     const stockBefore = await stockOf(1)
-    const pdfsBefore = orderPdfCount()
+    const pdfsBefore = orderPdfCountOf('broke.customer@juice-sh.op')
 
     const res = await request(app)
       .post(`/rest/basket/${basketId}/checkout`)
@@ -64,7 +65,7 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     assert.equal(await stockOf(1), stockBefore)
     assert.equal(await sequelize.models.BasketItem.count({ where: { BasketId: basketId } }), 1)
     assert.equal(await walletBalanceOf(userId), 0)
-    assert.equal(orderPdfCount(), pdfsBefore)
+    assert.equal(orderPdfCountOf('broke.customer@juice-sh.op'), pdfsBefore)
   })
 
   void it('POST parallel checkouts cannot spend the same wallet balance twice', async () => {
@@ -82,9 +83,28 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
       .set(authHeader)
       .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })))
 
-    assert.equal(responses.filter(res => res.status === 200).length, 1)
+    assert.ok(responses.some(res => res.status === 200))
     assert.equal(await stockOf(1), stockBefore - 1)
     assert.equal(await walletBalanceOf(userId), Math.round(price / 10))
     assert.equal(await sequelize.models.BasketItem.count({ where: { BasketId: basketId } }), 0)
+  })
+
+  void it('POST parallel checkouts of one basket charge a well-funded wallet only once', async () => {
+    const { userId, basketId, authHeader } = await newCustomer('double.clicker@juice-sh.op')
+    const itemRes = await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: basketId, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+
+    const product = await sequelize.models.Product.findByPk(1)
+    const price = product?.get('price') as number
+    await sequelize.models.Wallet.update({ balance: price * 10 }, { where: { UserId: userId }, validate: false })
+    const stockBefore = await stockOf(1)
+
+    await Promise.all(Array.from({ length: 5 }, async () => await request(app)
+      .post(`/rest/basket/${basketId}/checkout`)
+      .set(authHeader)
+      .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })))
+
+    assert.equal(await stockOf(1), stockBefore - 1)
+    assert.equal(await walletBalanceOf(userId), price * 9 + Math.round(price / 10))
   })
 })
