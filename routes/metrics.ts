@@ -26,13 +26,13 @@ const register = Prometheus.register
 
 const fileUploadsCountMetric = new Prometheus.Counter({
   name: 'file_uploads_count',
-  help: 'Total number of successful file uploads grouped by file type.',
+  help: 'Total number of successful file uploads grouped by file type (unlisted types are counted as "other").',
   labelNames: ['file_type']
 })
 
 const fileUploadErrorsMetric = new Prometheus.Counter({
   name: 'file_upload_errors',
-  help: 'Total number of failed file uploads grouped by file type.',
+  help: 'Total number of failed file uploads grouped by file type (unlisted types are counted as "other").',
   labelNames: ['file_type']
 })
 
@@ -52,11 +52,47 @@ export function observeRequestMetricsMiddleware () {
   }
 }
 
+const knownFileTypes = new Set([
+  'application/pdf',
+  'application/xml',
+  'text/xml',
+  'application/zip',
+  'application/x-zip-compressed',
+  'multipart/x-zip',
+  'application/yaml',
+  'application/x-yaml',
+  'text/yaml',
+  'text/x-yaml',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/gif',
+  'image/svg+xml',
+  'image/webp',
+  'image/bmp',
+  'image/tiff',
+  'image/avif',
+  'image/heic',
+  'image/heif',
+  'image/apng',
+  'image/jxl',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'application/octet-stream'
+])
+
+export function fileTypeLabel (mimetype: unknown) {
+  if (typeof mimetype !== 'string') return 'other'
+  const normalized = mimetype.split(';')[0].trim().toLowerCase()
+  return knownFileTypes.has(normalized) ? normalized : 'other'
+}
+
 export function observeFileUploadMetricsMiddleware () {
   return ({ file }: Request, res: Response, next: NextFunction) => {
     onFinished(res, () => {
       if (file != null) {
-        res.statusCode < 400 ? fileUploadsCountMetric.labels(file.mimetype).inc() : fileUploadErrorsMetric.labels(file.mimetype).inc()
+        const fileType = fileTypeLabel(file.mimetype)
+        res.statusCode < 400 ? fileUploadsCountMetric.labels(fileType).inc() : fileUploadErrorsMetric.labels(fileType).inc()
       }
     })
     next()
