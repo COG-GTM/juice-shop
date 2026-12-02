@@ -3,33 +3,35 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { isIP } from 'node:net'
 import { type Request, type Response, type NextFunction } from 'express'
 
-import * as challengeUtils from '../lib/challengeUtils'
-import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
+
+function clientIp (req: Request) {
+  const remoteAddress = req.socket.remoteAddress ?? ''
+  const trustProxy = req.app.get('trust proxy fn')
+  let headerIp = req.headers['true-client-ip']
+  if (Array.isArray(headerIp)) {
+    headerIp = headerIp[0]
+  }
+  headerIp = headerIp?.trim()
+  if (headerIp && isIP(headerIp) !== 0 && typeof trustProxy === 'function' && trustProxy(remoteAddress, 0) === true) {
+    return utils.toSimpleIpAddress(headerIp)
+  }
+  const ip = req.ip ?? ''
+  return utils.toSimpleIpAddress(isIP(ip) !== 0 ? ip : remoteAddress)
+}
 
 export function saveLoginIp () {
   return async (req: Request, res: Response, next: NextFunction) => {
     const loggedInUser = security.authenticatedUsers.from(req)
     if (loggedInUser !== undefined) {
-      let lastLoginIp = req.headers['true-client-ip']
-      if (Array.isArray(lastLoginIp)) {
-        lastLoginIp = lastLoginIp[0]
-      }
-      if (utils.isChallengeEnabled(challenges.httpHeaderXssChallenge)) {
-        challengeUtils.solveIf(challenges.httpHeaderXssChallenge, () => { return lastLoginIp === '<iframe src="javascript:alert(`xss`)">' })
-      } else {
-        lastLoginIp = security.sanitizeSecure(lastLoginIp ?? '')
-      }
-      if (lastLoginIp === undefined) {
-        lastLoginIp = utils.toSimpleIpAddress(req.socket.remoteAddress ?? '')
-      }
       try {
         const user = await UserModel.findByPk(loggedInUser.data.id)
-        const updatedUser = await user?.update({ lastLoginIp: lastLoginIp?.toString() })
+        const updatedUser = await user?.update({ lastLoginIp: clientIp(req) })
         res.json(updatedUser)
       } catch (error) {
         next(error)
