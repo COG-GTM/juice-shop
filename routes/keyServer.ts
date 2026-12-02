@@ -16,7 +16,7 @@ export function serveKeyFiles () {
     if (file.includes('/')) {
       res.status(403)
       next(new Error('File names cannot contain forward slashes!'))
-    } else if (file.includes('\\') || path.dirname(filePath) !== root) {
+    } else if (file.includes('\\') || !filePath.startsWith(root + path.sep)) {
       res.status(403)
       next(new Error('File names cannot contain path traversal sequences!'))
     } else {
