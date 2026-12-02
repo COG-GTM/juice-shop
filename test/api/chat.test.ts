@@ -348,6 +348,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
   void it('POST ignores the user of a token without exp that is older than six hours', { timeout: 15000 }, async () => {
     const token = security.authorize({ data: { id: await bjoernUserId() } })
+    assert.equal((security.decode(token) as { exp?: number }).exp, undefined)
     const now = Date.now()
     mock.method(Date, 'now', () => now + 6 * 60 * 60 * 1000 + 1000)
     let parsedBody: any
