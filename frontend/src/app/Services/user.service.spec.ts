@@ -204,6 +204,21 @@ describe('UserService', () => {
         httpMock.verify()
     })
 
+    it('should terminate the session on the server with the given token', () => {
+        const service = TestBed.inject(UserService)
+        const httpMock = TestBed.inject(HttpTestingController)
+        let res: any
+        service.logout('session-token').subscribe((data) => (res = data))
+
+        const req = httpMock.expectOne('http://localhost:3000/rest/user/logout')
+        req.flush({ status: 'success' })
+
+        expect(req.request.method).toBe('POST')
+        expect(req.request.headers.get('Authorization')).toBe('Bearer session-token')
+        expect(res).toEqual({ status: 'success' })
+        httpMock.verify()
+    })
+
     // Added: error handling tests to UserService spec to cover error wording convention
     it('should handle error when login fails', () => {
         const service = TestBed.inject(UserService)

@@ -31,13 +31,17 @@ interface ResponseWithUser {
 }
 
 interface IAuthenticatedUsers {
-  tokenMap: Record<string, ResponseWithUser>
-  idMap: Record<string, string>
+  tokenMap: Map<string, ResponseWithUser>
+  idMap: Map<string, string>
+  revokedTokens: Map<string, number>
   put: (token: string, user: ResponseWithUser) => void
   get: (token?: string) => ResponseWithUser | undefined
   tokenOf: (user: UserModel) => string | undefined
   from: (req: Request) => ResponseWithUser | undefined
   updateFrom: (req: Request, user: ResponseWithUser) => any
+  remove: (token?: string) => void
+  isRevoked: (token?: string) => boolean
+  prune: () => void
 }
 
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
@@ -51,11 +55,51 @@ export const cutOffPoisonNullByte = (str: string) => {
   return str
 }
 
-export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
+const sessionLifetimeInMinutes = 6 * 60
+
+export const isAuthorized = () => {
+  const checkJwt = expressJwt(({ secret: publicKey }) as any)
+  return (req: Request, res: Response, next: NextFunction) => {
+    checkJwt(req, res, (error?: unknown) => {
+      if (error !== undefined && error !== null) {
+        next(error)
+      } else if (authenticatedUsers.isRevoked(utils.jwtFrom(req))) {
+        res.status(401).json({ status: 'error', message: 'Session has been terminated' })
+      } else {
+        next()
+      }
+    })
+  }
+}
 export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
-export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
+export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresInMinutes: sessionLifetimeInMinutes, algorithm: 'RS256' } as jwt.SignOptions)
 export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
 export const decode = (token: string) => { return jws.decode(token)?.payload }
+
+const sessionExpiryOf = (token: string): number | undefined => {
+  try {
+    if (!verify(token)) {
+      return undefined
+    }
+    const decoded = jws.decode(token)
+    if (decoded?.header?.alg !== 'RS256') {
+      return undefined
+    }
+    const claims = typeof decoded.payload === 'string' ? JSON.parse(decoded.payload) : decoded.payload
+    if (typeof claims?.exp === 'number') {
+      return claims.exp
+    }
+    if (typeof claims?.iat === 'number') {
+      return claims.iat + sessionLifetimeInMinutes * 60
+    }
+  } catch {}
+  return undefined
+}
+
+const isActiveSession = (token: string) => {
+  const expiry = sessionExpiryOf(token)
+  return expiry !== undefined && Date.now() / 1000 < expiry
+}
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
 export const sanitizeLegacy = (input = '') => input.replace(/<(?:\w+)\W+?[\w]/gi, '')
@@ -70,17 +114,35 @@ export const sanitizeSecure = (html: string): string => {
 }
 
 export const authenticatedUsers: IAuthenticatedUsers = {
-  tokenMap: {},
-  idMap: {},
+  tokenMap: new Map<string, ResponseWithUser>(),
+  idMap: new Map<string, string>(),
+  revokedTokens: new Map<string, number>(),
   put: function (token: string, user: ResponseWithUser) {
-    this.tokenMap[token] = user
-    this.idMap[user.data.id] = token
+    this.prune()
+    if (this.isRevoked(token) || !isActiveSession(token)) {
+      return
+    }
+    this.tokenMap.set(token, user)
+    this.idMap.set(String(user.data.id), token)
   },
   get: function (token?: string) {
-    return token ? this.tokenMap[utils.unquote(token)] : undefined
+    if (!token || typeof token !== 'string') {
+      return undefined
+    }
+    token = utils.unquote(token)
+    const user = this.tokenMap.get(token)
+    if (user === undefined) {
+      return undefined
+    }
+    if (this.isRevoked(token) || !isActiveSession(token)) {
+      discardSession(this, token)
+      return undefined
+    }
+    return user
   },
   tokenOf: function (user: UserModel) {
-    return user ? this.idMap[user.id] : undefined
+    const token = user ? this.idMap.get(String(user.id)) : undefined
+    return token !== undefined && this.get(token) !== undefined ? token : undefined
   },
   from: function (req: Request) {
     const token = utils.jwtFrom(req)
@@ -89,6 +151,41 @@ export const authenticatedUsers: IAuthenticatedUsers = {
   updateFrom: function (req: Request, user: ResponseWithUser) {
     const token = utils.jwtFrom(req)
     this.put(token, user)
+  },
+  remove: function (token?: string) {
+    if (!token || typeof token !== 'string') {
+      return
+    }
+    token = utils.unquote(token)
+    discardSession(this, token)
+    const expiry = sessionExpiryOf(token)
+    if (expiry !== undefined && Date.now() / 1000 < expiry) {
+      this.revokedTokens.set(token, expiry)
+    }
+  },
+  isRevoked: function (token?: string) {
+    return typeof token === 'string' && this.revokedTokens.has(utils.unquote(token))
+  },
+  prune: function () {
+    const now = Date.now() / 1000
+    for (const [token, expiry] of this.revokedTokens) {
+      if (now >= expiry) {
+        this.revokedTokens.delete(token)
+      }
+    }
+    for (const token of this.tokenMap.keys()) {
+      if (!isActiveSession(token)) {
+        discardSession(this, token)
+      }
+    }
+  }
+}
+
+function discardSession (store: IAuthenticatedUsers, token: string) {
+  const user = store.tokenMap.get(token)
+  store.tokenMap.delete(token)
+  if (user?.data?.id !== undefined && store.idMap.get(String(user.data.id)) === token) {
+    store.idMap.delete(String(user.data.id))
   }
 }
 
@@ -177,7 +274,12 @@ export const isCustomer = (req: Request) => {
 export const appendUserId = () => {
   return (req: Request, res: Response, next: NextFunction) => {
     try {
-      req.body.UserId = authenticatedUsers.tokenMap[utils.jwtFrom(req)].data.id
+      const user = authenticatedUsers.from(req)
+      if (user?.data?.id === undefined) {
+        res.status(401).json({ status: 'error', message: 'Invalid or expired session' })
+        return
+      }
+      req.body.UserId = user.data.id
       next()
     } catch (error: unknown) {
       res.status(401).json({ status: 'error', message: utils.getErrorMessage(error) })
