@@ -80,6 +80,17 @@ describe('vulnCodeSnippet', () => {
       expect(res.json).to.have.been.calledWith(sinon.match({ verdict: false, hint: sinon.match(/responsible for this vulnerability/) }))
     })
 
+    it('should show the last configured hint instead of the vulnerable lines on the attempt before they are revealed', async () => {
+      const key = 'loginBenderChallenge'
+      const hints = loadCodingChallengeInfo(key)?.hints ?? []
+      expect(hints.length).to.be.greaterThan(0)
+      for (let i = 0; i < hints.length; i++) accuracy.storeFindItVerdict(key, false)
+
+      await checkVulnLines()({ body: { key, selectedLines: [] } } as any, res, sinon.spy())
+
+      expect(res.json).to.have.been.calledWith({ verdict: false, hint: hints[hints.length - 1] })
+    })
+
     it('should reveal the vulnerable lines once all configured hints were shown', async () => {
       const key = 'loginJimChallenge'
       const hints = loadCodingChallengeInfo(key)?.hints ?? []
