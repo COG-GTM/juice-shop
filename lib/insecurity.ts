@@ -53,7 +53,7 @@ export const cutOffPoisonNullByte = (str: string) => {
 
 export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
 export const denyAll = () => (req: Request, res: Response, next: NextFunction) => {
-  next(Object.assign(new Error('Access denied'), { name: 'UnauthorizedError', code: 'access_denied', status: 401 }))
+  next(Object.assign(new Error('Access denied'), { name: 'UnauthorizedError', code: 'access_denied', status: 401, stack: undefined }))
 }
 export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
 export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
