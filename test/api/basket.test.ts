@@ -195,12 +195,20 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
   })
 
   void it('PUT apply valid coupon to basket of another user is not found', async () => {
-    const res = await request(app)
-      .put('/rest/basket/1/coupon/' + encodeURIComponent(validCoupon))
-      .set(authHeader)
-    assert.equal(res.status, 404)
+    const existingCoupon = 'EXISTING_COUPON'
+    const victimBasket = await BasketModel.findByPk(1)
+    const originalCoupon = victimBasket?.coupon
+    await victimBasket?.update({ coupon: existingCoupon })
+    try {
+      const res = await request(app)
+        .put('/rest/basket/1/coupon/' + encodeURIComponent(validCoupon))
+        .set(authHeader)
+      assert.equal(res.status, 404)
 
-    const basket = await BasketModel.findByPk(1)
-    assert.notEqual(basket?.coupon, validCoupon)
+      const basket = await BasketModel.findByPk(1)
+      assert.equal(basket?.coupon, existingCoupon)
+    } finally {
+      await victimBasket?.update({ coupon: originalCoupon })
+    }
   })
 })
