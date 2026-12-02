@@ -10,11 +10,17 @@ export function serveKeyFiles () {
   return ({ params }: Request, res: Response, next: NextFunction) => {
     const file = params.file
 
-    if (!file.includes('/')) {
-      res.sendFile(path.resolve('encryptionkeys/', file))
-    } else {
+    const root = path.resolve('encryptionkeys/')
+    const filePath = path.resolve(root, file)
+
+    if (file.includes('/')) {
       res.status(403)
       next(new Error('File names cannot contain forward slashes!'))
+    } else if (file.includes('\\') || path.dirname(filePath) !== root) {
+      res.status(403)
+      next(new Error('File names cannot contain path traversal sequences!'))
+    } else {
+      res.sendFile(filePath)
     }
   }
 }
