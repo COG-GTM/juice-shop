@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import crypto from 'node:crypto'
 import config from 'config'
 import * as utils from '../utils'
 import { Server } from 'socket.io'
@@ -14,6 +15,25 @@ let firstConnectedSocket: any = null
 
 const globalWithSocketIO = global as typeof globalThis & {
   io: SocketIOClientStatic & Server
+}
+
+const verifiedClaims = (token: string) => {
+  const [header, payload, signature] = token.split('.')
+  if (!header || !payload || !signature) return undefined
+  if (JSON.parse(Buffer.from(header, 'base64url').toString()).alg !== 'RS256') return undefined
+  if (!crypto.verify('RSA-SHA256', Buffer.from(`${header}.${payload}`), security.publicKey, Buffer.from(signature, 'base64url'))) return undefined
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString())
+  if (typeof claims?.exp === 'number' && claims.exp * 1000 <= Date.now()) return undefined
+  return claims
+}
+
+const isAuthenticated = (token: unknown) => {
+  if (typeof token !== 'string' || token === '') return false
+  try {
+    return !!verifiedClaims(token)?.data
+  } catch {
+    return false
+  }
 }
 
 const registerWebsocketEvents = (server: any) => {
@@ -38,16 +58,19 @@ const registerWebsocketEvents = (server: any) => {
       }
     })
 
-    socket.on('verifyLocalXssChallenge', (data: any) => {
+    socket.on('verifyLocalXssChallenge', (data: any, token?: unknown) => {
+      if (!isAuthenticated(token)) return
       challengeUtils.solveIf(challenges.localXssChallenge, () => { return utils.contains(data, '<iframe src="javascript:alert(`xss`)">') })
       challengeUtils.solveIf(challenges.xssBonusChallenge, () => { return utils.contains(data, config.get('challenges.xssBonusPayload')) })
     })
 
-    socket.on('verifySvgInjectionChallenge', (data: any) => {
+    socket.on('verifySvgInjectionChallenge', (data: any, token?: unknown) => {
+      if (!isAuthenticated(token)) return
       challengeUtils.solveIf(challenges.svgInjectionChallenge, () => { return data?.match(/.*\.\.\/\.\.\/\.\.[\w/-]*?\/redirect\?to=https?:\/\/placecats.com\/(g\/)?[\d]+\/[\d]+.*/) && security.isRedirectAllowed(data) })
     })
 
-    socket.on('verifyCloseNotificationsChallenge', (data: any) => {
+    socket.on('verifyCloseNotificationsChallenge', (data: any, token?: unknown) => {
+      if (!isAuthenticated(token)) return
       challengeUtils.solveIf(challenges.closeNotificationsChallenge, () => { return Array.isArray(data) && data.length > 1 })
     })
   })
