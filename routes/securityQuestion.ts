@@ -9,7 +9,7 @@ import { SecurityAnswerModel } from '../models/securityAnswer'
 import { UserModel } from '../models/user'
 import { SecurityQuestionModel } from '../models/securityQuestion'
 
-const decoySecret = process.env.SECURITY_QUESTION_DECOY_SECRET ?? crypto.randomBytes(32).toString('hex')
+const decoySecret = process.env.SECURITY_QUESTION_DECOY_SECRET || crypto.randomBytes(32).toString('hex')
 
 export function securityQuestion () {
   return async ({ query }: Request, res: Response, next: NextFunction) => {
