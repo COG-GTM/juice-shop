@@ -9,7 +9,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { ImageCaptchaService } from '../Services/image-captcha.service'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ReactiveFormsModule } from '@angular/forms'
-import { of, throwError } from 'rxjs'
+import { of, Subject, throwError } from 'rxjs'
 import { DomSanitizer } from '@angular/platform-browser'
 import { SecurityContext } from '@angular/core'
 import { DataSubjectService } from '../Services/data-subject.service'
@@ -132,6 +132,13 @@ describe('DataExportComponent', () => {
         expect(component.error).toBeNull()
         expect(component.ngOnInit).toHaveBeenCalled()
         expect(component.resetForm).toHaveBeenCalled()
+    })
+
+    it('should not submit the same captcha answer twice while a request is pending', () => {
+        dataSubjectService.dataExport.mockReturnValue(new Subject())
+        component.save()
+        component.save()
+        expect(dataSubjectService.dataExport).toHaveBeenCalledTimes(1)
     })
 
     it('should clear the form and display error if exporting data fails', () => {

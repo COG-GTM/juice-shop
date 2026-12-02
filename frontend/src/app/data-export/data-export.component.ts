@@ -37,6 +37,7 @@ export class DataExportComponent implements OnInit {
   public error: any
   public lastSuccessfulTry: any
   public userData: any
+  public submitting = false
   ngOnInit (): void {
     this.getNewCaptcha()
     this.dataRequest = {}
@@ -55,10 +56,15 @@ export class DataExportComponent implements OnInit {
   }
 
   save () {
+    if (this.submitting) {
+      return
+    }
+    this.submitting = true
     this.dataRequest.answer = this.captchaControl.value
     this.dataRequest.format = this.formatControl.value
     this.dataSubjectService.dataExport(this.dataRequest).subscribe({
       next: (data: any) => {
+        this.submitting = false
         this.error = null
         this.confirmation = data.confirmation
         this.userData = data.userData
@@ -68,6 +74,7 @@ export class DataExportComponent implements OnInit {
         this.resetForm()
       },
       error: (error) => {
+        this.submitting = false
         this.error = error.error
         this.confirmation = null
         this.getNewCaptcha()
