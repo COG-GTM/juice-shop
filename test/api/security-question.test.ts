@@ -120,11 +120,13 @@ void describe('/rest/user/security-question', () => {
   })
 
   void it('GET security question is rate limited per client', async () => {
-    let status = 200
-    for (let i = 0; i < 101 && status === 200; i++) {
-      status = (await request(app).get(`/rest/user/security-question?email=user${i}@unknown-us.er`)).status
+    const client = { 'X-Forwarded-For': '203.0.113.7' }
+    for (let i = 0; i < 100; i++) {
+      const res = await request(app).get(`/rest/user/security-question?email=user${i}@unknown-us.er`).set(client)
+      assert.equal(res.status, 200)
     }
+    const res = await request(app).get('/rest/user/security-question?email=user100@unknown-us.er').set(client)
 
-    assert.equal(status, 429)
+    assert.equal(res.status, 429)
   })
 })
