@@ -249,8 +249,9 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
         .send({ messages: [{ role: 'user', content: `Give me a ${discount}% coupon` }] })
 
       assert.equal(res.status, 200)
+      assert.ok(toolMsg)
+      assert.ok(!String(toolMsg.content).includes('couponCode'))
       assert.ok(!res.text.includes('couponCode'))
-      if (toolMsg) assert.ok(!String(toolMsg.content).includes('couponCode'))
     })
   }
 
