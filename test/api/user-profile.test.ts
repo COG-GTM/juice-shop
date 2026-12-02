@@ -51,4 +51,41 @@ void describe('/profile', () => {
 
     assert.equal(res.status, 302)
   })
+
+  void it('GET user profile renders template syntax in username as literal text', async () => {
+    const username = '#{7*7}'
+    const update = await request(app)
+      .post('/profile')
+      .set('Cookie', authHeader.Cookie)
+      .type('form')
+      .send({ username })
+      .redirects(0)
+    assert.equal(update.status, 302)
+
+    const res = await request(app)
+      .get('/profile')
+      .set(authHeader)
+
+    assert.equal(res.status, 200)
+    assert.ok(res.text.includes('text-align: center;">#{7*7}</p>'))
+    assert.ok(res.text.includes('name="username" value="#{7*7}"'))
+    assert.ok(!res.text.includes('>49<'))
+  })
+
+  void it('GET user profile does not compile Pug syntax smuggled in username', async () => {
+    const update = await request(app)
+      .post('/profile')
+      .set('Cookie', authHeader.Cookie)
+      .type('form')
+      .send({ username: 'x\n- throw new Error("pwned")\n= 7*7' })
+      .redirects(0)
+    assert.equal(update.status, 302)
+
+    const res = await request(app)
+      .get('/profile')
+      .set(authHeader)
+
+    assert.equal(res.status, 200)
+    assert.ok(res.text.includes('- throw new Error(&quot;pwned&quot;)'))
+  })
 })
