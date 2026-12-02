@@ -132,7 +132,10 @@ export function placeOrder () {
                   }
                 }
                 await basket.update({ coupon: null }, { transaction })
-                await BasketItemModel.destroy({ where: { BasketId: id }, transaction })
+                const removedItems = await BasketItemModel.destroy({ where: { BasketId: id }, transaction })
+                if (removedItems !== basketItems.length) {
+                  throw new Error('Basket was modified during checkout.')
+                }
               })
             })
           } catch (error: unknown) {
