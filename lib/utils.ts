@@ -224,10 +224,8 @@ export const matchesSystemIniFile = (text: string) => {
   return match !== null && match.length >= 1
 }
 
-const MAX_FILE_MATCH_LENGTH = 10000
-
 export const matchesEtcPasswdFile = (text: string) => {
-  return /(?<!\w)\w*:\w*:\d*:\d*:\w*:|Note that this file is consulted directly/i.test(text.substring(0, MAX_FILE_MATCH_LENGTH))
+  return /(?<!\w)\w*:\w*:\d*:\d*:\w*:|Note that this file is consulted directly/i.test(text)
 }
 
 /**
