@@ -886,15 +886,29 @@
 	},
 	"redirectChallenge_1.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			14,
+			15,
+			16,
+			17
+		]
 	},
 	"redirectChallenge_2.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			14,
+			15,
+			16,
+			17
+		]
 	},
 	"redirectChallenge_3.ts": {
 		"added": [],
 		"removed": [
+			14,
+			15,
+			16,
+			17,
 			18,
 			19,
 			20,
@@ -912,7 +926,12 @@
 	},
 	"redirectChallenge_4_correct.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			14,
+			15,
+			16,
+			17
+		]
 	},
 	"redirectCryptoCurrencyChallenge_1.ts": {
 		"added": [],
