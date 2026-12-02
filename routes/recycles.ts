@@ -9,9 +9,14 @@ import { RecycleModel } from '../models/recycle'
 import * as utils from '../lib/utils'
 
 export const getRecycleItem = () => (req: Request, res: Response) => {
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id)) {
+    return res.status(400).json({ status: 'error', message: 'Invalid recycle id' })
+  }
   RecycleModel.findAll({
     where: {
-      id: JSON.parse(req.params.id)
+      id,
+      UserId: req.body.UserId
     }
   }).then((Recycle) => {
     return res.send(utils.queryResultToJson(Recycle))
