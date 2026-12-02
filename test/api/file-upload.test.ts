@@ -132,7 +132,7 @@ void describe('/file-upload', () => {
 
   void it('POST zip file with directory traversal payload does not write outside upload directory', async () => {
     const legalFile = path.resolve('ftp/legal.md')
-    const original = fs.readFileSync(legalFile, 'utf8')
+    const original = fs.readFileSync(path.resolve('data/static/legal.md'), 'utf8')
     const file = path.resolve(__dirname, '../files/arbitraryFileWrite.zip')
     const res = await request(app)
       .post('/file-upload')
