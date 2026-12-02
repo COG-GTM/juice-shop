@@ -372,11 +372,10 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   /* Challenges: GET list of challenges allowed. Everything else forbidden entirely */
   app.post('/api/Challenges', security.denyAll())
   app.use('/api/Challenges/:id', security.denyAll())
-  /* Hints: GET all hints and unlocking a hint via PUT allowed. Everything else forbidden */
+  /* Hints: GET and PUT hints allowed. Everything else forbidden */
   app.post('/api/Hints', security.denyAll())
   app.route('/api/Hints/:id')
     .get(security.denyAll())
-    .put(unlockHint())
     .delete(security.denyAll())
   /* Complaints: POST and GET allowed when logged in only */
   app.get('/api/Complaints', security.isAuthorized())
@@ -476,6 +475,8 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   )
   /* Verifying DB related challenges can be postponed until the next request for challenges is coming via finale */
   app.use(verify.databaseRelatedChallenges())
+  /* Hints: PUT may only unlock a hint, all other attributes are ignored */
+  app.put('/api/Hints/:id', unlockHint())
 
   // vuln-code-snippet start registerAdminChallenge
   /* Generated API endpoints */
