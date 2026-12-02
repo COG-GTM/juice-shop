@@ -140,6 +140,31 @@ void describe('/rest/deluxe-membership', () => {
     assert.equal(res.body.error, 'Insuffienct funds in Wallet')
   })
 
+  for (const paymentMode of ['free', null, undefined]) {
+    void it(`POST upgrade deluxe membership fails for customers with paymentMode ${String(paymentMode)}`, async () => {
+      const { token } = await login(app, {
+        email: `jim@${config.get<string>('application.domain')}`,
+        password: 'ncc-1701'
+      })
+      const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+
+      const res = await request(app)
+        .post('/rest/deluxe-membership')
+        .set(authHeader)
+        .send(paymentMode === undefined ? {} : { paymentMode })
+
+      assert.equal(res.status, 400)
+      assert.equal(res.body.error, 'Invalid payment mode')
+
+      const statusRes = await request(app)
+        .get('/rest/deluxe-membership')
+        .set(authHeader)
+
+      assert.equal(statusRes.status, 200)
+      assert.equal(statusRes.body.data.membershipCost, 49)
+    })
+  }
+
   void it('POST deluxe membership status with wrong card id throws error', async () => {
     const { token } = await login(app, {
       email: `jim@${config.get<string>('application.domain')}`,
