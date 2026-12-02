@@ -99,7 +99,7 @@ export const userEmailFrom = ({ headers }: any) => {
 export const MAX_COUPON_DISCOUNT = 75
 const COUPON_PAYLOAD_LENGTH = 8
 const COUPON_SIGNATURE_LENGTH = 12
-const couponSecret = process.env.COUPON_SECRET ?? crypto.randomBytes(32).toString('hex')
+const couponSecret = process.env.COUPON_SECRET || crypto.randomBytes(32).toString('hex')
 
 const signCoupon = (payload: Buffer) => crypto.createHmac('sha256', couponSecret).update(payload).digest().subarray(0, COUPON_SIGNATURE_LENGTH)
 
