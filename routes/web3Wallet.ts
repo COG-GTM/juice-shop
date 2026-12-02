@@ -7,13 +7,28 @@ import * as challengeUtils from '../lib/challengeUtils'
 import { web3WalletABI } from '../data/static/contractABIs'
 
 const web3WalletAddress = '0x413744D59d31AFDC2889aeE602636177805Bd7b0'
-const walletsConnected = new Set()
+export const MAX_CONNECTED_WALLETS = 1000
+export const walletsConnected = new Set<string>()
 let isEventListenerCreated = false
+
+export function addConnectedWallet (address: string) {
+  walletsConnected.delete(address)
+  if (walletsConnected.size >= MAX_CONNECTED_WALLETS) {
+    const oldest = walletsConnected.values().next().value
+    if (oldest !== undefined) walletsConnected.delete(oldest)
+  }
+  walletsConnected.add(address)
+}
 
 export function contractExploitListener () {
   return async (req: Request, res: Response) => {
-    const metamaskAddress = req.body.walletAddress
-    walletsConnected.add(metamaskAddress)
+    const { isAddress, getAddress } = await import('ethers')
+    const walletAddress = req.body?.walletAddress
+    if (typeof walletAddress !== 'string' || !isAddress(walletAddress)) {
+      res.status(400).json({ success: false, message: 'Invalid wallet address' })
+      return
+    }
+    addConnectedWallet(getAddress(walletAddress))
     try {
       if (!isEventListenerCreated) {
         const { WebSocketProvider, Contract } = await import('ethers')
