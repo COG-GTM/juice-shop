@@ -99,6 +99,18 @@ void describe('/dataerasure', () => {
     assert.ok(res.text.includes('no such file or directory'))
   })
 
+  void it('POST erasure request with premium key file path as layout parameter is denied', async () => {
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+
+    const res = await request(app)
+      .post('/dataerasure/')
+      .set({ Cookie: 'token=' + token })
+      .send({ layout: '../privatekeys/premium.key' })
+
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('File access not allowed'))
+  })
+
   void it('POST erasure request with existing file path as layout parameter returns content truncated', async () => {
     const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 
