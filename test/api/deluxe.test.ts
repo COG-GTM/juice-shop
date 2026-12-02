@@ -156,9 +156,13 @@ void describe('/rest/deluxe-membership', () => {
       assert.equal(res.status, 400)
       assert.equal(res.body.error, 'Invalid payment mode')
 
+      const { token: freshToken } = await login(app, {
+        email: `jim@${config.get<string>('application.domain')}`,
+        password: 'ncc-1701'
+      })
       const statusRes = await request(app)
         .get('/rest/deluxe-membership')
-        .set(authHeader)
+        .set({ Authorization: 'Bearer ' + freshToken })
 
       assert.equal(statusRes.status, 200)
       assert.equal(statusRes.body.data.membershipCost, 49)
