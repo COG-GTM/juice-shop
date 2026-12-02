@@ -8,8 +8,6 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import path from 'node:path'
-import { challenges } from '../../data/datacache'
-import * as utils from '../../lib/utils'
 import { createTestApp } from './helpers/setup'
 
 let app: Express
@@ -60,58 +58,69 @@ void describe('/file-upload', () => {
     assert.equal(res.status, 410)
   })
 
-  if (utils.isChallengeEnabled(challenges.xxeFileDisclosureChallenge) || utils.isChallengeEnabled(challenges.xxeDosChallenge)) {
-    void it('POST file type XML with XXE attack against Windows', async () => {
-      const file = path.resolve(__dirname, '../files/xxeForWindows.xml')
-      const res = await request(app)
-        .post('/file-upload')
-        .attach('file', file)
-      assert.equal(res.status, 410)
-    })
+  void it('POST file type XML with XXE attack against Windows is rejected without disclosing file content', async () => {
+    const file = path.resolve(__dirname, '../files/xxeForWindows.xml')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 400)
+    assert.ok(!res.text.includes('[fonts]'))
+  })
 
-    void it('POST file type XML with XXE attack against Linux', async () => {
-      const file = path.resolve(__dirname, '../files/xxeForLinux.xml')
-      const res = await request(app)
-        .post('/file-upload')
-        .attach('file', file)
-      assert.equal(res.status, 410)
-    })
+  void it('POST file type XML with XXE attack against Linux is rejected without disclosing file content', async () => {
+    const file = path.resolve(__dirname, '../files/xxeForLinux.xml')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 400)
+    assert.ok(!res.text.includes('root:'))
+  })
 
-    void it('POST file type XML with Billion Laughs attack is caught by parser', async () => {
-      const file = path.resolve(__dirname, '../files/xxeBillionLaughs.xml')
-      const res = await request(app)
-        .post('/file-upload')
-        .attach('file', file)
-      assert.equal(res.status, 410)
-      assert.ok(res.text.includes('Detected an entity reference loop'))
-    })
+  void it('POST file type XML with Billion Laughs attack is rejected', async () => {
+    const file = path.resolve(__dirname, '../files/xxeBillionLaughs.xml')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 400)
+  })
 
-    void it('POST file type XML with Quadratic Blowup attack', async () => {
-      const file = path.resolve(__dirname, '../files/xxeQuadraticBlowup.xml')
-      const res = await request(app)
-        .post('/file-upload')
-        .attach('file', file)
-      assert.ok(res.status >= 410)
-    })
+  void it('POST file type XML with Quadratic Blowup attack is rejected', async () => {
+    const file = path.resolve(__dirname, '../files/xxeQuadraticBlowup.xml')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 400)
+  })
 
-    void it('POST file type XML with dev/random attack', async () => {
-      const file = path.resolve(__dirname, '../files/xxeDevRandom.xml')
-      const res = await request(app)
-        .post('/file-upload')
-        .attach('file', file)
-      assert.ok(res.status >= 410)
-    })
-  }
+  void it('POST file type XML with dev/random attack is rejected', async () => {
+    const file = path.resolve(__dirname, '../files/xxeDevRandom.xml')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 400)
+  })
 
-  if (utils.isChallengeEnabled(challenges.yamlBombChallenge)) {
-    void it('POST file type YAML with Billion Laughs-style attack', async () => {
-      const file = path.resolve(__dirname, '../files/yamlBomb.yml')
-      const res = await request(app)
-        .post('/file-upload')
-        .attach('file', file)
-      assert.ok(res.status >= 410)
-    })
-  }
+  void it('POST file type YAML with Billion Laughs-style attack is rejected', async () => {
+    const file = path.resolve(__dirname, '../files/yamlBomb.yml')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 400)
+  })
+
+  void it('POST file type YAML without anchors is deprecated for API', async () => {
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', Buffer.from('complaint: Juice too sweet\n'), 'complaint.yml')
+    assert.equal(res.status, 410)
+  })
+
+  void it('POST oversized YAML file is rejected', async () => {
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', Buffer.from('a: ' + 'x'.repeat(20000) + '\n'), 'large.yml')
+    assert.equal(res.status, 413)
+  })
 
   void it('POST file too large for API', async () => {
     const file = path.resolve(__dirname, '../files/invalidSizeForServer.pdf')
