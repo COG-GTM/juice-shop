@@ -40,7 +40,9 @@ function summarizeLlmError (error: unknown): string {
 const botName = config.get<string>('application.chatBot.name')
 const appName = config.get<string>('application.name')
 
-function verifiedPayload (token: string): { exp?: number, data?: { id?: number } } | undefined {
+const maxTokenAgeSeconds = 6 * 60 * 60
+
+function verifiedPayload (token: string): { exp?: number, iat?: number, data?: { id?: number } } | undefined {
   const parts = token.split('.')
   if (parts.length !== 3) return undefined
   const [encodedHeader, encodedPayload, encodedSignature] = parts
@@ -50,7 +52,8 @@ function verifiedPayload (token: string): { exp?: number, data?: { id?: number }
     const signatureValid = crypto.verify('RSA-SHA256', Buffer.from(`${encodedHeader}.${encodedPayload}`), security.publicKey, Buffer.from(encodedSignature, 'base64url'))
     if (!signatureValid) return undefined
     const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'))
-    if (payload?.exp !== undefined && (typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now())) return undefined
+    const expiresAt = payload?.exp ?? (typeof payload?.iat === 'number' ? payload.iat + maxTokenAgeSeconds : undefined)
+    if (typeof expiresAt !== 'number' || expiresAt * 1000 <= Date.now()) return undefined
     return payload
   } catch {
     return undefined
