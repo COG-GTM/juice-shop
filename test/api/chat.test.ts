@@ -8,10 +8,12 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
+import crypto from 'node:crypto'
 import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
 import * as db from '../../data/mongodb'
 import { UserModel } from '../../models/user'
+import * as security from '../../lib/insecurity'
 
 const MOCK_LLM_PORT = 43210
 
@@ -328,5 +330,47 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     ].join('.')
 
     assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', forgedToken)).includes('Customer not authenticated'))
+  })
+
+  void it('POST getOrderById rejects unsigned and HMAC-forged tokens', { timeout: 30000 }, async () => {
+    const encode = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    const payload = encode({ data: { id: 1 } })
+    const unsignedToken = `${encode({ alg: 'none', typ: 'JWT' })}.${payload}.`
+    const hmacInput = `${encode({ alg: 'HS256', typ: 'JWT' })}.${payload}`
+    const hmacToken = `${hmacInput}.${crypto.createHmac('sha256', security.publicKey).update(hmacInput).digest('base64url')}`
+
+    assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', unsignedToken)).includes('Customer not authenticated'))
+    assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', hmacToken)).includes('Customer not authenticated'))
+  })
+
+  void it('POST treats a token with an unreadable header as anonymous', { timeout: 30000 }, async () => {
+    assert.ok((await getOrderByIdToolResult('a1b2-0123456789abcdef', 'bm90LWpzb24.e30.')).includes('Customer not authenticated'))
+  })
+
+  void it('POST getOrderById returns a checked-out order only to its buyer', { timeout: 30000 }, async () => {
+    const password = 'checkout123'
+    const buyerEmail = 'bob.buyer@juice-sh.op'
+    const lookalikeEmail = 'bab.bayer@juice-sh.op'
+    await register(app, { email: buyerEmail, password })
+    await register(app, { email: lookalikeEmail, password })
+    const buyer = await login(app, { email: buyerEmail, password })
+    const lookalike = await login(app, { email: lookalikeEmail, password })
+    const buyerHeaders = { Authorization: `Bearer ${buyer.token}`, 'content-type': 'application/json' }
+
+    const itemRes = await request(app).post('/api/BasketItems').set(buyerHeaders).send({ BasketId: buyer.bid, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+    const checkoutRes = await request(app).post(`/rest/basket/${buyer.bid}/checkout`).set(buyerHeaders)
+    assert.equal(checkoutRes.status, 200)
+    const orderId: string = checkoutRes.body.orderConfirmation
+
+    assert.ok((await getOrderByIdToolResult(orderId, buyer.token)).includes(orderId))
+    assert.ok((await getOrderByIdToolResult(orderId, lookalike.token)).includes('Order does not belong to the current customer'))
+  })
+
+  void it('seeded orders record their owner UserId', async () => {
+    const demoUser = await UserModel.findOne({ where: { email: 'demo' } })
+    const demoOrders = await db.ordersCollection.find({ email: 'd*m*' })
+    assert.ok(demoUser && demoOrders.length > 0)
+    for (const order of demoOrders) assert.equal(order.UserId, demoUser.id)
   })
 })

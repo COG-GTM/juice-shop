@@ -8,6 +8,7 @@ import config from 'config'
 import { stepCountIs, streamText, tool } from 'ai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { z } from 'zod'
+import jws from 'jws'
 import { Op } from 'sequelize'
 import { ProductModel } from '../models/product'
 import { UserModel } from '../models/user'
@@ -41,7 +42,12 @@ const appName = config.get<string>('application.name')
 
 async function getUserId (req: Request): Promise<number | undefined> {
   const token = utils.jwtFrom(req)
-  if (!token || !security.verify(token)) return undefined
+  if (!token) return undefined
+  try {
+    if (jws.decode(token)?.header?.alg !== 'RS256' || !security.verify(token)) return undefined
+  } catch {
+    return undefined
+  }
   const decoded = security.decode(token) as { data?: { id?: number } } | undefined
   return decoded?.data?.id
 }
