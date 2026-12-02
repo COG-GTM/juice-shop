@@ -126,7 +126,9 @@ void describe('/rest/user/security-question', () => {
       assert.equal(res.status, 200)
     }
     const res = await request(app).get('/rest/user/security-question?email=user100@unknown-us.er').set(client)
+    const otherClient = await request(app).get('/rest/user/security-question?email=user100@unknown-us.er').set({ 'X-Forwarded-For': '203.0.113.8' })
 
     assert.equal(res.status, 429)
+    assert.equal(otherClient.status, 200)
   })
 })
