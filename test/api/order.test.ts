@@ -91,20 +91,23 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
 
   void it('POST parallel checkouts of one basket charge a well-funded wallet only once', async () => {
     const { userId, basketId, authHeader } = await newCustomer('double.clicker@juice-sh.op')
-    const itemRes = await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: basketId, ProductId: 1, quantity: 1 })
+    const itemRes = await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: basketId, ProductId: 3, quantity: 1 })
     assert.equal(itemRes.status, 200)
 
-    const product = await sequelize.models.Product.findByPk(1)
+    const product = await sequelize.models.Product.findByPk(3)
     const price = product?.get('price') as number
+    const bonus = Math.round(price / 10)
+    assert.ok(bonus > 0)
     await sequelize.models.Wallet.update({ balance: price * 10 }, { where: { UserId: userId }, validate: false })
-    const stockBefore = await stockOf(1)
+    const stockBefore = await stockOf(3)
 
-    await Promise.all(Array.from({ length: 5 }, async () => await request(app)
+    const responses = await Promise.all(Array.from({ length: 5 }, async () => await request(app)
       .post(`/rest/basket/${basketId}/checkout`)
       .set(authHeader)
       .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })))
 
-    assert.equal(await stockOf(1), stockBefore - 1)
-    assert.equal(await walletBalanceOf(userId), price * 9 + Math.round(price / 10))
+    assert.ok(responses.some(res => res.status === 200 && typeof res.body.orderConfirmation === 'string'))
+    assert.equal(await stockOf(3), stockBefore - 1)
+    assert.ok(Math.abs(await walletBalanceOf(userId) - (price * 9 + bonus)) < 0.000001)
   })
 })
