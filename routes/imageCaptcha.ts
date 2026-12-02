@@ -54,6 +54,9 @@ export const verifyImageCaptcha = () => async (req: Request, res: Response, next
       order: [['createdAt', 'DESC']]
     })
     const consumed = captcha ? await ImageCaptchaModel.destroy({ where: { id: captcha.id } }) : 0
+    if (captcha) {
+      await ImageCaptchaModel.destroy({ where: { UserId, id: { [Op.lt]: captcha.id } } })
+    }
     if (captcha && consumed > 0 && typeof req.body.answer === 'string' && req.body.answer === captcha.answer) {
       next()
     } else {

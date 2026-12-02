@@ -98,6 +98,30 @@ void describe('/rest/user/data-export', () => {
     assert.equal(retry.status, 401)
   })
 
+  void it('Older CAPTCHA is invalidated once a newer one is used', async () => {
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+
+    await request(app)
+      .get('/rest/image-captcha')
+      .set(authHeader)
+    const older = await ImageCaptchaModel.findOne({ order: [['id', 'DESC']] })
+    assert.ok(older)
+    const newer = await ImageCaptchaModel.create({ image: older.image, answer: older.answer + 'N', UserId: older.UserId })
+
+    const first = await request(app)
+      .post('/rest/user/data-export')
+      .set(authHeader)
+      .send({ answer: newer.answer, format: 1 })
+    assert.equal(first.status, 200)
+
+    const second = await request(app)
+      .post('/rest/user/data-export')
+      .set(authHeader)
+      .send({ answer: older.answer, format: 1 })
+    assert.equal(second.status, 401)
+  })
+
   void it('Expired CAPTCHA is rejected', async () => {
     const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
