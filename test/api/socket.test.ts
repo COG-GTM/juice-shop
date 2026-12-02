@@ -82,4 +82,24 @@ void describe('WebSocket', () => {
     socket.emit('notification received', undefined)
     assert.ok(true)
   })
+
+  void it('server survives malformed payloads on all events', async () => {
+    const malformedPayloads = [1, { includes: 1 }, ['a'], true, 'a'.repeat(50000)]
+    for (const event of ['notification received', 'verifyLocalXssChallenge', 'verifySvgInjectionChallenge', 'verifyCloseNotificationsChallenge']) {
+      for (const payload of malformedPayloads) {
+        socket.emit(event, payload)
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    assert.ok(socket.connected)
+    const start = Date.now()
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      http.get(`http://localhost:${serverPort}/rest/admin/application-version`, (res) => {
+        res.resume()
+        resolve(res.statusCode)
+      }).on('error', reject)
+    })
+    assert.equal(status, 200)
+    assert.ok(Date.now() - start < 1000)
+  })
 })

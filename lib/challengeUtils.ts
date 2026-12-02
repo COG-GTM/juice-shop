@@ -20,7 +20,14 @@ const globalWithSocketIO = global as typeof globalThis & {
 }
 
 export const solveIf = function (challenge: any, criteria: () => any, isRestore: boolean = false, isCheating = false) {
-  if (notSolved(challenge) && criteria()) {
+  if (!notSolved(challenge)) return
+  let criteriaMet = false
+  try {
+    criteriaMet = Boolean(criteria())
+  } catch (error) {
+    logger.warn(`Error while checking challenge solve criteria: ${utils.getErrorMessage(error)}`)
+  }
+  if (criteriaMet) {
     solve(challenge, isRestore, isCheating)
   }
 }
