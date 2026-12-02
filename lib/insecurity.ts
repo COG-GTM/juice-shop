@@ -152,7 +152,7 @@ export const authenticatedUsers: IAuthenticatedUsers = {
       return undefined
     }
     if (this.isRevoked(token) || !isUnexpired(this.sessionExpiries.get(token))) {
-      discardSession(this, token)
+      discardSessions(this, [token])
       return undefined
     }
     return user
@@ -175,7 +175,7 @@ export const authenticatedUsers: IAuthenticatedUsers = {
     }
     token = utils.unquote(token)
     const expiry = this.sessionExpiries.get(token) ?? sessionExpiryOf(token)
-    discardSession(this, token)
+    discardSessions(this, [token])
     if (isUnexpired(expiry)) {
       this.revokedTokens.set(revocationKey(token), expiry as number)
     }
@@ -190,28 +190,33 @@ export const authenticatedUsers: IAuthenticatedUsers = {
         this.revokedTokens.delete(token)
       }
     }
-    for (const [token, expiry] of this.sessionExpiries) {
-      if (now >= expiry) {
-        discardSession(this, token)
-      }
-    }
+    const expiredTokens = [...this.sessionExpiries].filter(([, expiry]) => now >= expiry).map(([token]) => token)
+    discardSessions(this, expiredTokens)
   }
 }
 
-function discardSession (store: IAuthenticatedUsers, token: string) {
-  const user = store.tokenMap.get(token)
-  store.tokenMap.delete(token)
-  store.sessionExpiries.delete(token)
-  if (user?.data?.id === undefined) {
+function discardSessions (store: IAuthenticatedUsers, tokens: string[]) {
+  const usersWithoutSession = new Set<string>()
+  for (const token of tokens) {
+    const user = store.tokenMap.get(token)
+    store.tokenMap.delete(token)
+    store.sessionExpiries.delete(token)
+    if (user?.data?.id === undefined) {
+      continue
+    }
+    const userId = String(user.data.id)
+    if (store.idMap.get(userId) === token) {
+      store.idMap.delete(userId)
+      usersWithoutSession.add(userId)
+    }
+  }
+  if (usersWithoutSession.size === 0) {
     return
   }
-  const userId = String(user.data.id)
-  if (store.idMap.get(userId) === token) {
-    store.idMap.delete(userId)
-    for (const [otherToken, otherUser] of store.tokenMap) {
-      if (String(otherUser?.data?.id) === userId && isUnexpired(store.sessionExpiries.get(otherToken)) && !store.isRevoked(otherToken)) {
-        store.idMap.set(userId, otherToken)
-      }
+  for (const [otherToken, otherUser] of store.tokenMap) {
+    const userId = String(otherUser?.data?.id)
+    if (usersWithoutSession.has(userId) && isUnexpired(store.sessionExpiries.get(otherToken)) && !store.isRevoked(otherToken)) {
+      store.idMap.set(userId, otherToken)
     }
   }
 }
