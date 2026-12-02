@@ -13,7 +13,7 @@ import logger from '../logger'
 
 let firstConnectedSocket: any = null
 
-const MAX_PAYLOAD_LENGTH = 2000
+const MAX_PAYLOAD_LENGTH = 2000 + String(config.get('challenges.xssBonusPayload') ?? '').length
 const MAX_NOTIFICATIONS = 1000
 
 const isValidStringPayload = (data: unknown): data is string => typeof data === 'string' && data.length <= MAX_PAYLOAD_LENGTH
