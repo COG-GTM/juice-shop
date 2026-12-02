@@ -200,6 +200,17 @@ describe('insecurity', () => {
       expect(security.authenticatedUsers.tokenOf({ id: 6 } as unknown as UserModel)).to.equal(older)
     })
 
+    it('rejects expired tokens in verifyUnexpired', () => {
+      const token = security.authorize({ type: 'password_valid_needs_second_factor_token' })
+      expect(security.verifyUnexpired(token)).to.equal(true)
+      const clock = sinon.useFakeTimers({ now: Date.now() + 6 * 60 * 60 * 1000 + 1000, toFake: ['Date'] })
+      try {
+        expect(security.verifyUnexpired(token)).to.equal(false)
+      } finally {
+        clock.restore()
+      }
+    })
+
     it('returns another active session of the user when the indexed session has expired', () => {
       const older = security.authorize({ data: { id: 7 } })
       const clock = sinon.useFakeTimers({ now: Date.now() + 3 * 60 * 60 * 1000, toFake: ['Date'] })

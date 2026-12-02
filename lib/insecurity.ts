@@ -101,6 +101,8 @@ const sessionExpiryOf = (token: string): number | undefined => {
 
 const isUnexpired = (expiry?: number) => expiry !== undefined && Date.now() / 1000 < expiry
 
+export const verifyUnexpired = (token: string) => isUnexpired(sessionExpiryOf(token))
+
 const isActiveSession = (token: string) => isUnexpired(authenticatedUsers.sessionExpiries.get(token) ?? sessionExpiryOf(token))
 
 const isLiveSession = (token: string) => !authenticatedUsers.isRevoked(token) && isActiveSession(token)
