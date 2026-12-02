@@ -12,15 +12,15 @@ export function applyCoupon () {
     try {
       const { params } = req
       const id = params.id
-      let coupon: string | undefined | null = params.coupon ? decodeURIComponent(params.coupon) : undefined
-      const discount = security.discountFromCoupon(coupon)
-      coupon = discount ? coupon : null
-
       const user = security.authenticatedUsers.from(req)
       const basket = user ? await BasketModel.findOne({ where: { id, UserId: user.data.id } }) : null
       if (!basket) {
         return res.status(403).send('You are not allowed to modify this basket.')
       }
+
+      let coupon: string | undefined | null = params.coupon ? decodeURIComponent(params.coupon) : undefined
+      const discount = security.discountFromCoupon(coupon)
+      coupon = discount ? coupon : null
 
       await basket.update({ coupon: coupon?.toString() })
       if (discount) {
