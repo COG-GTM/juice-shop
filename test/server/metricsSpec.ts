@@ -4,7 +4,10 @@
  */
 
 import chai from 'chai'
-import { fileTypeLabel } from '../../routes/metrics'
+import express, { type Request, type Response, type NextFunction } from 'express'
+import request from 'supertest'
+import * as Prometheus from 'prom-client'
+import { fileTypeLabel, observeFileUploadMetricsMiddleware } from '../../routes/metrics'
 
 const expect = chai.expect
 
@@ -34,6 +37,41 @@ describe('metrics', () => {
         labels.add(fileTypeLabel(`x/a${i}`))
       }
       expect([...labels]).to.deep.equal(['other'])
+    })
+  })
+
+  describe('observeFileUploadMetricsMiddleware', () => {
+    async function fileTypeLabels (metricName: string) {
+      const metric = Prometheus.register.getSingleMetric(metricName)
+      const { values } = await metric!.get()
+      return new Set(values.map(v => v.labels.file_type))
+    }
+
+    async function upload (mimetype: string, status: number) {
+      const app = express()
+      app.post('/upload', (req: Request, res: Response, next: NextFunction) => {
+        req.file = { mimetype } as Express.Multer.File
+        next()
+      }, observeFileUploadMetricsMiddleware(), (req: Request, res: Response) => {
+        res.sendStatus(status)
+      })
+      await request(app).post('/upload')
+    }
+
+    it('labels successful and failed uploads with bounded file types', async () => {
+      for (let i = 0; i < 50; i++) {
+        await upload(`x/success${i}`, 204)
+        await upload(`x/error${i}`, 500)
+      }
+      await upload('application/pdf', 204)
+
+      const successLabels = await fileTypeLabels('file_uploads_count')
+      const errorLabels = await fileTypeLabels('file_upload_errors')
+      expect([...successLabels].every(label => label === 'other' || label === fileTypeLabel(label))).to.equal(true)
+      expect([...errorLabels].every(label => label === 'other' || label === fileTypeLabel(label))).to.equal(true)
+      expect(successLabels).to.include('application/pdf')
+      expect(successLabels).to.include('other')
+      expect(errorLabels).to.include('other')
     })
   })
 })
