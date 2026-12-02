@@ -15,6 +15,7 @@ describe('metrics', () => {
       expect(fileTypeLabel('image/png')).to.equal('image/png')
       expect(fileTypeLabel('image/jpg')).to.equal('image/jpg')
       expect(fileTypeLabel('multipart/x-zip')).to.equal('multipart/x-zip')
+      expect(fileTypeLabel('image/avif')).to.equal('image/avif')
     })
 
     it('normalizes case and strips parameters', () => {

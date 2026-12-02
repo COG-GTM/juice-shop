@@ -71,6 +71,13 @@ const knownFileTypes = new Set([
   'image/webp',
   'image/bmp',
   'image/tiff',
+  'image/avif',
+  'image/heic',
+  'image/heif',
+  'image/apng',
+  'image/jxl',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
   'application/octet-stream'
 ])
 
