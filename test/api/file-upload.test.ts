@@ -130,16 +130,28 @@ void describe('/file-upload', () => {
     assert.equal(res.status, 204)
   })
 
-  void it('POST zip file with directory traversal payload does not write outside upload directory', async () => {
+  void it('POST zip file only extracts file entries inside upload directory', async () => {
     const legalFile = path.resolve('ftp/legal.md')
     const original = fs.readFileSync(path.resolve('data/static/legal.md'), 'utf8')
-    const file = path.resolve(__dirname, '../files/arbitraryFileWrite.zip')
+    const marker = path.resolve('uploads/complaints/zipSlipMarker.txt')
+    const dirEntry = path.resolve('uploads/complaints/zipSlipDir')
+    const siblingDir = path.resolve('uploads/complaints-evil')
+    fs.rmSync(marker, { force: true })
+    fs.rmSync(dirEntry, { recursive: true, force: true })
+    fs.rmSync(siblingDir, { recursive: true, force: true })
+    const file = path.resolve(__dirname, '../files/zipSlipMixed.zip')
     const res = await request(app)
       .post('/file-upload')
       .attach('file', file)
     assert.equal(res.status, 204)
-    await new Promise(resolve => setTimeout(resolve, 1000))
+    for (let i = 0; i < 50 && !fs.existsSync(marker); i++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    await new Promise(resolve => setTimeout(resolve, 200))
+    assert.equal(fs.readFileSync(marker, 'utf8'), 'marker\n')
     assert.equal(fs.readFileSync(legalFile, 'utf8'), original)
+    assert.equal(fs.existsSync(siblingDir), false)
+    assert.equal(fs.existsSync(dirEntry), false)
   })
 
   void it('POST zip file with password protection', async () => {
