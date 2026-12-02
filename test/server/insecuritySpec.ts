@@ -202,11 +202,12 @@ describe('insecurity', () => {
 
     it('prunes many expired sessions at once and keeps the remaining session of each user', () => {
       const expiring = Array.from({ length: 50 }, (_, i) => security.authorize({ data: { id: 100 + i } }))
-      expiring.forEach((token, i) => { security.authenticatedUsers.put(token, { data: { id: 100 + i } as unknown as UserModel }) })
       const clock = sinon.useFakeTimers({ now: Date.now() + 3 * 60 * 60 * 1000, toFake: ['Date'] })
       try {
         const remaining = security.authorize({ data: { id: 100 } })
         security.authenticatedUsers.put(remaining, { data: { id: 100 } as unknown as UserModel })
+        expiring.forEach((token, i) => { security.authenticatedUsers.put(token, { data: { id: 100 + i } as unknown as UserModel }) })
+        expect(security.authenticatedUsers.idMap.get('100')).to.equal(expiring[0])
         clock.tick(3 * 60 * 60 * 1000 + 1000)
         security.authenticatedUsers.prune()
 
