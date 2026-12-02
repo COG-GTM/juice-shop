@@ -6,10 +6,25 @@
 import chai from 'chai'
 import type { Request } from 'express'
 import * as security from '../../lib/insecurity'
-import { accountByEmail, accountBySecondFactorToken } from '../../lib/rateLimiting'
+import { accountByEmail, accountBySecondFactorToken, ipKey } from '../../lib/rateLimiting'
 const expect = chai.expect
 
 describe('rateLimiting', () => {
+  describe('ipKey', () => {
+    it('keeps IPv4 and IPv4-mapped addresses as they are', () => {
+      expect(ipKey('10.0.0.1')).to.equal('10.0.0.1')
+      expect(ipKey('::ffff:127.0.0.1')).to.equal('::ffff:127.0.0.1')
+    })
+
+    it('groups IPv6 addresses by their /64 prefix', () => {
+      expect(ipKey('2001:db8:1:2:aaaa::1')).to.equal('2001:db8:1:2::/64')
+      expect(ipKey('2001:0db8:0001:0002:bbbb:cccc:dddd:eeee')).to.equal('2001:db8:1:2::/64')
+      expect(ipKey('2001:db8::5')).to.equal('2001:db8:0:0::/64')
+      expect(ipKey('::1')).to.equal('0:0:0:0::/64')
+      expect(ipKey('fe80::1%eth0')).to.equal('fe80:0:0:0::/64')
+    })
+  })
+
   describe('accountByEmail', () => {
     it('keys on the exact email address as the user lookups are case-sensitive', () => {
       expect(accountByEmail({ body: { email: 'Morty@juice-sh.op' } } as unknown as Request)).to.equal('email:Morty@juice-sh.op')

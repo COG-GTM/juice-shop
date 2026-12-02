@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { isIPv6 } from 'node:net'
 import { type Request } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import * as security from './insecurity'
@@ -12,7 +13,21 @@ const max = 100
 
 type AccountResolver = (req: Request) => string | undefined
 
-export const perIp = (options: { skipSuccessfulRequests?: boolean } = {}) => rateLimit({ windowMs, max, ...options })
+export const ipKey = (ip: string) => {
+  if (!isIPv6(ip) || ip.toLowerCase().startsWith('::ffff:')) return ip
+  const [head, tail] = ip.split('%')[0].split('::')
+  const headGroups = head ? head.split(':') : []
+  const tailGroups = tail ? tail.split(':') : []
+  const groups = tail === undefined ? headGroups : [...headGroups, ...Array(8 - headGroups.length - tailGroups.length).fill('0'), ...tailGroups]
+  return `${groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':')}::/64`
+}
+
+export const perIp = (options: { skipSuccessfulRequests?: boolean } = {}) => rateLimit({
+  windowMs,
+  max,
+  keyGenerator: (req: Request) => ipKey(req.ip ?? ''),
+  ...options
+})
 
 export const perAccount = (accountOf: AccountResolver) => rateLimit({
   windowMs,
