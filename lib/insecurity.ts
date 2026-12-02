@@ -133,7 +133,7 @@ export const redirectAllowlist = new Set([
 ])
 
 export const isRedirectAllowed = (url: string) => {
-  return redirectAllowlist.has(url)
+  return redirectAllowlist.has(url) // vuln-code-snippet vuln-line redirectChallenge
 }
 // vuln-code-snippet end redirectCryptoCurrencyChallenge redirectChallenge
 

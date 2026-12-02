@@ -885,11 +885,8 @@
 		]
 	},
 	"redirectChallenge_1.ts": {
-		"added": [
-			13
-		],
+		"added": [],
 		"removed": [
-			13,
 			14,
 			15,
 			16,
@@ -897,11 +894,8 @@
 		]
 	},
 	"redirectChallenge_2.ts": {
-		"added": [
-			13
-		],
+		"added": [],
 		"removed": [
-			13,
 			14,
 			15,
 			16,
@@ -909,11 +903,8 @@
 		]
 	},
 	"redirectChallenge_3.ts": {
-		"added": [
-			13
-		],
+		"added": [],
 		"removed": [
-			13,
 			14,
 			15,
 			16,
@@ -934,11 +925,8 @@
 		]
 	},
 	"redirectChallenge_4_correct.ts": {
-		"added": [
-			13
-		],
+		"added": [],
 		"removed": [
-			13,
 			14,
 			15,
 			16,
@@ -946,52 +934,20 @@
 		]
 	},
 	"redirectCryptoCurrencyChallenge_1.ts": {
-		"added": [
-			13
-		],
-		"removed": [
-			13,
-			14,
-			15,
-			16,
-			17
-		]
+		"added": [],
+		"removed": []
 	},
 	"redirectCryptoCurrencyChallenge_2.ts": {
-		"added": [
-			13
-		],
-		"removed": [
-			13,
-			14,
-			15,
-			16,
-			17
-		]
+		"added": [],
+		"removed": []
 	},
 	"redirectCryptoCurrencyChallenge_3_correct.ts": {
-		"added": [
-			13
-		],
-		"removed": [
-			11,
-			12,
-			13,
-			14,
-			15
-		]
+		"added": [],
+		"removed": []
 	},
 	"redirectCryptoCurrencyChallenge_4.ts": {
-		"added": [
-			13
-		],
-		"removed": [
-			13,
-			14,
-			15,
-			16,
-			17
-		]
+		"added": [],
+		"removed": []
 	},
 	"registerAdminChallenge_1.ts": {
 		"added": [],
