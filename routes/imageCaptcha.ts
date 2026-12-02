@@ -26,9 +26,10 @@ export function imageCaptchas () {
         answer: captcha.text,
         UserId: user.data.id
       }
+      await ImageCaptchaModel.destroy({ where: { UserId: user.data.id } })
       const imageCaptchaInstance = ImageCaptchaModel.build(imageCaptcha)
       await imageCaptchaInstance.save()
-      res.json(imageCaptcha)
+      res.json({ image: imageCaptcha.image })
     } catch (error) {
       res.status(400).send(res.__('Unable to create CAPTCHA. Please try again.'))
     }
@@ -38,18 +39,25 @@ export function imageCaptchas () {
 export const verifyImageCaptcha = () => async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = security.authenticatedUsers.from(req)
-    const UserId = user ? user.data ? user.data.id : undefined : undefined
-    const captchas = await ImageCaptchaModel.findAll({
-      limit: 1,
+    const UserId = user?.data?.id
+    if (!UserId) {
+      res.status(401).send(res.__('Wrong answer to CAPTCHA. Please try again.'))
+      return
+    }
+    const captcha = await ImageCaptchaModel.findOne({
       where: {
         UserId,
         createdAt: {
           [Op.gt]: new Date(Date.now() - 300000)
         }
       },
-      order: [['createdAt', 'DESC']]
+      order: [['createdAt', 'DESC'], ['id', 'DESC']]
     })
-    if (!captchas[0] || req.body.answer === captchas[0].answer) {
+    const consumed = captcha ? await ImageCaptchaModel.destroy({ where: { id: captcha.id } }) : 0
+    if (captcha) {
+      await ImageCaptchaModel.destroy({ where: { UserId, id: { [Op.lt]: captcha.id } } })
+    }
+    if (captcha && consumed > 0 && typeof req.body.answer === 'string' && req.body.answer === captcha.answer) {
       next()
     } else {
       res.status(401).send(res.__('Wrong answer to CAPTCHA. Please try again.'))

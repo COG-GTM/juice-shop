@@ -9,7 +9,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core'
 import { ImageCaptchaService } from '../Services/image-captcha.service'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ReactiveFormsModule } from '@angular/forms'
-import { of, throwError } from 'rxjs'
+import { of, Subject, throwError } from 'rxjs'
 import { DomSanitizer } from '@angular/platform-browser'
 import { SecurityContext } from '@angular/core'
 import { DataSubjectService } from '../Services/data-subject.service'
@@ -90,6 +90,30 @@ describe('DataExportComponent', () => {
         expect(component.captchaControl.valid).toBe(true)
     })
 
+    it('should always request a captcha on init', () => {
+        expect(imageCaptchaService.getCaptcha).toHaveBeenCalled()
+    })
+
+    it('should request a new captcha after a failed data export', () => {
+        dataSubjectService.dataExport.mockReturnValue(throwError({ error: 'Error' }))
+        imageCaptchaService.getCaptcha.mockClear()
+        component.save()
+        expect(imageCaptchaService.getCaptcha).toHaveBeenCalled()
+    })
+
+    it('should display error if requesting a captcha fails', () => {
+        imageCaptchaService.getCaptcha.mockReturnValue(throwError({ error: 'Error' }))
+        component.getNewCaptcha()
+        expect(component.error).toBe('Error')
+        expect(component.captcha).toBeUndefined()
+    })
+
+    it('should display the request error message if the captcha cannot be loaded due to a network error', () => {
+        imageCaptchaService.getCaptcha.mockReturnValue(throwError({ error: new ProgressEvent('error'), message: 'Http failure response' }))
+        component.getNewCaptcha()
+        expect(component.error).toBe('Http failure response')
+    })
+
     it('should store the captcha on getting new captcha', () => {
         imageCaptchaService.getCaptcha.mockReturnValue(of({ image: '<svg>captcha</svg>' }))
         component.getNewCaptcha()
@@ -108,6 +132,13 @@ describe('DataExportComponent', () => {
         expect(component.error).toBeNull()
         expect(component.ngOnInit).toHaveBeenCalled()
         expect(component.resetForm).toHaveBeenCalled()
+    })
+
+    it('should not submit the same captcha answer twice while a request is pending', () => {
+        dataSubjectService.dataExport.mockReturnValue(new Subject())
+        component.save()
+        component.save()
+        expect(dataSubjectService.dataExport).toHaveBeenCalledTimes(1)
     })
 
     it('should clear the form and display error if exporting data fails', () => {
