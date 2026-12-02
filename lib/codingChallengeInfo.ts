@@ -23,8 +23,8 @@ const isFix = (value: unknown): value is { id: number, explanation: string } =>
 export const parseCodingChallengeInfo = (content: string): CodingChallengeInfo | null => {
   const data: unknown = safeLoad(content)
   if (!isRecord(data)) return null
-  const fixes = Array.isArray(data.fixes) && data.fixes.every(isFix) ? data.fixes : []
-  const hints = Array.isArray(data.hints) && data.hints.every(hint => typeof hint === 'string') ? data.hints as string[] : undefined
+  const fixes = Array.isArray(data.fixes) ? data.fixes.filter(isFix) : []
+  const hints = Array.isArray(data.hints) ? data.hints.map(hint => typeof hint === 'string' ? hint : '') : undefined
   return {
     fixes: fixes.map(({ id, explanation }) => ({ id, explanation })),
     hints

@@ -48,11 +48,19 @@ describe('codingChallengeInfo', () => {
 
     it('should keep the valid section when the other has entries of the wrong shape', () => {
       expect(parseCodingChallengeInfo('fixes:\n  - id: "1"\n    explanation: "Expl"\nhints:\n  - "Hint"\n')).to.deep.equal({ fixes: [], hints: ['Hint'] })
-      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints:\n  - id: 1\n')).to.deep.equal({ fixes: [{ id: 1, explanation: 'Expl' }], hints: undefined })
+      expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "Expl"\nhints:\n  - id: 1\n')).to.deep.equal({ fixes: [{ id: 1, explanation: 'Expl' }], hints: [''] })
     })
 
     it('should default missing fixes to an empty array and leave missing hints undefined', () => {
       expect(parseCodingChallengeInfo('other: 1\n')).to.deep.equal({ fixes: [], hints: undefined })
+    })
+
+    it('should drop only invalid fix entries and blank out only invalid hint entries', () => {
+      const content = 'fixes:\n  - id: 1\n    explanation: "One"\n  - id: 2\n  - id: 3\n    explanation: "Three"\nhints:\n  - "First"\n  - null\n  - "Third"\n'
+      expect(parseCodingChallengeInfo(content)).to.deep.equal({
+        fixes: [{ id: 1, explanation: 'One' }, { id: 3, explanation: 'Three' }],
+        hints: ['First', '', 'Third']
+      })
     })
 
     it('should keep an explicitly empty hints list', () => {
