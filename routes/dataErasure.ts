@@ -102,7 +102,9 @@ router.post('/', (req: Request<Record<string, unknown>, Record<string, unknown>,
 
       if (req.body.layout) {
         const filePath: string = path.resolve(req.body.layout).toLowerCase()
-        const isForbiddenFile: boolean = (filePath.includes('ftp') || filePath.startsWith(path.resolve('data/confidential').toLowerCase()) || filePath.includes('ctf.key') || filePath.includes('encryptionkeys'))
+        const confidentialDir = path.resolve('data/confidential').toLowerCase() + path.sep
+        const isConfidentialFile = [filePath, path.resolve('views', req.body.layout).toLowerCase()].some(p => p.startsWith(confidentialDir))
+        const isForbiddenFile: boolean = (filePath.includes('ftp') || isConfidentialFile || filePath.includes('ctf.key') || filePath.includes('encryptionkeys'))
         if (!isForbiddenFile) {
           res.render('dataErasureResult', {
             ...req.body,
