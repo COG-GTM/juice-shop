@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: MIT
  */
 
+import os from 'node:os'
+import fs from 'node:fs'
 import chai from 'chai'
 import { challenges } from '../../data/datacache'
 import { type Challenge } from 'data/types'
-import { checkUploadSize, checkFileType } from '../../routes/fileUpload'
+import { checkUploadSize, checkFileType, handleZipFileUpload } from '../../routes/fileUpload'
 
 const expect = chai.expect
 
@@ -62,5 +64,34 @@ describe('fileUpload', () => {
     checkFileType(req, res, () => {})
 
     expect(challenges.uploadTypeChallenge.solved).to.equal(false)
+  })
+
+  describe('handleZipFileUpload', () => {
+    const emptyZip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x05, 0x06]), Buffer.alloc(18)])
+    const tempDirs = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('juice-shop-zip-'))
+
+    it('should not use the uploaded file name for the temp file and should clean it up', (done) => {
+      challenges.fileWriteChallenge = { solved: false, save } as unknown as Challenge
+      const tempDirsBefore = tempDirs().length
+      const originalname = 'a'.repeat(300) + '.zip'
+      req.file = { originalname, buffer: emptyZip }
+      res = { status: () => ({ end: () => {} }) }
+      let nextError: unknown
+
+      handleZipFileUpload(req, res, (err?: unknown) => { nextError = err })
+
+      const deadline = Date.now() + 2000
+      const check = () => {
+        if (tempDirs().length <= tempDirsBefore || Date.now() > deadline) {
+          expect(nextError).to.equal(undefined)
+          expect(tempDirs().length).to.be.at.most(tempDirsBefore)
+          expect(fs.existsSync(os.tmpdir() + '/' + originalname)).to.equal(false)
+          done()
+        } else {
+          setTimeout(check, 20)
+        }
+      }
+      setTimeout(check, 50)
+    })
   })
 })
