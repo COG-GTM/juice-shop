@@ -766,36 +766,46 @@
 	"loginAdminChallenge_1.ts": {
 		"added": [],
 		"removed": [
-			17,
+			16,
 			18
 		]
 	},
 	"loginAdminChallenge_2.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			16
+		]
 	},
 	"loginAdminChallenge_3.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			16
+		]
 	},
 	"loginAdminChallenge_4_correct.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			16
+		]
 	},
 	"loginBenderChallenge_1.ts": {
 		"added": [],
 		"removed": [
-			17,
+			16,
 			18
 		]
 	},
 	"loginBenderChallenge_2_correct.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			16
+		]
 	},
 	"loginBenderChallenge_3.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			16
+		]
 	},
 	"loginBenderChallenge_4.ts": {
 		"added": [],
@@ -803,7 +813,9 @@
 	},
 	"loginJimChallenge_1_correct.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			16
+		]
 	},
 	"loginJimChallenge_2.ts": {
 		"added": [],
@@ -811,12 +823,14 @@
 	},
 	"loginJimChallenge_3.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			16
+		]
 	},
 	"loginJimChallenge_4.ts": {
 		"added": [],
 		"removed": [
-			17,
+			16,
 			18
 		]
 	},

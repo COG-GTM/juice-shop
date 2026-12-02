@@ -41,7 +41,37 @@ interface IAuthenticatedUsers {
 }
 
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
-export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
+
+const hmacKey = process.env.SECURITY_ANSWER_HMAC_KEY || crypto.randomBytes(32).toString('hex')
+export const hmac = (data: string) => crypto.createHmac('sha256', hmacKey).update(data).digest('hex')
+
+const PASSWORD_HASH_PREFIX = 'scrypt'
+const PASSWORD_SALT_BYTES = 16
+const PASSWORD_KEY_BYTES = 64
+
+export const hashPassword = (password: string) => {
+  const salt = crypto.randomBytes(PASSWORD_SALT_BYTES)
+  const derivedKey = crypto.scryptSync(password, salt, PASSWORD_KEY_BYTES)
+  return `${PASSWORD_HASH_PREFIX}$${salt.toString('hex')}$${derivedKey.toString('hex')}`
+}
+
+export const isLegacyPasswordHash = (storedHash?: string) => typeof storedHash === 'string' && /^[0-9a-f]{32}$/.test(storedHash)
+
+export const verifyPassword = (password: string | undefined, storedHash: string | undefined) => {
+  if (typeof password !== 'string' || typeof storedHash !== 'string') {
+    return false
+  }
+  if (isLegacyPasswordHash(storedHash)) {
+    return crypto.timingSafeEqual(Buffer.from(hash(password)), Buffer.from(storedHash))
+  }
+  const [prefix, saltHex, keyHex] = storedHash.split('$')
+  if (prefix !== PASSWORD_HASH_PREFIX || !saltHex || !keyHex) {
+    return false
+  }
+  const expectedKey = Buffer.from(keyHex, 'hex')
+  const derivedKey = crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), expectedKey.length)
+  return expectedKey.length > 0 && crypto.timingSafeEqual(derivedKey, expectedKey)
+}
 
 export const cutOffPoisonNullByte = (str: string) => {
   const nullByte = '%00'
