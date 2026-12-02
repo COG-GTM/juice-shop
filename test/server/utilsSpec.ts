@@ -112,6 +112,20 @@ describe('utils', () => {
           'usbmux:x:140:140:usbmux user:/:/usr/bin/nologin\n' +
           'moi:x:1000:1000:moi:/home/moi:/bin/zsh\n')).to.equal(true)
     })
+
+    it('passes on passwd file content embedded in XML', () => {
+      expect(utils.matchesEtcPasswdFile('<?xml version="1.0"?>\n<foo>root:x:0:0:root:/root:/bin/bash\n</foo>')).to.equal(true)
+    })
+
+    it('passes on passwd file content far into a long document', () => {
+      expect(utils.matchesEtcPasswdFile('<x>' + 'a'.repeat(20000) + '\nroot:x:0:0:root:/root:/bin/bash\n</x>')).to.equal(true)
+    })
+
+    it('handles long input without colons in linear time', () => {
+      const start = Date.now()
+      expect(utils.matchesEtcPasswdFile('<x>' + 'a'.repeat(200000) + '</x>')).to.equal(false)
+      expect(Date.now() - start).to.be.below(1000)
+    })
   })
 
   describe('getChallengeEnablementStatus', () => {
