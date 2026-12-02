@@ -57,7 +57,7 @@
         <mat-hint align="end">{{coupon.value?.length || 0}}/25</mat-hint>
         @if (couponControl.invalid && (couponControl.errors.minlength || couponControl.errors.maxlength)) {
         <mat-error>
-          {{'COUPON_CODE_HINT' | translate}}
+          {{'INVALID_COUPON_LENGTH' | translate:{length: '10-25'} }}
         </mat-error>
         }
       </mat-form-field>
