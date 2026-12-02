@@ -16,6 +16,7 @@ import { QuantityModel } from '../models/quantity'
 import { ProductModel } from '../models/product'
 import { BasketModel } from '../models/basket'
 import { WalletModel } from '../models/wallet'
+import { CardModel } from '../models/card'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 import * as db from '../data/mongodb'
@@ -35,6 +36,16 @@ export function placeOrder () {
     BasketModel.findOne({ where: { id }, include: [{ model: ProductModel, paranoid: false, as: 'Products' }] })
       .then(async (basket: BasketModel | null) => {
         if (basket != null) {
+          const UserId = req.body.UserId
+          const paymentId = req.body.orderDetails?.paymentId
+          if (!UserId) {
+            next(new Error('Checkout requires an authenticated user.'))
+            return
+          }
+          if (paymentId !== 'wallet' && await findOwnedCard(paymentId, UserId) == null) {
+            next(new Error('Invalid payment method.'))
+            return
+          }
           const customer = security.authenticatedUsers.from(req)
           const email = customer ? customer.data ? customer.data.email : '' : ''
           const orderId = security.hash(email).slice(0, 4) + '-' + utils.randomHexString(16)
@@ -139,27 +150,25 @@ export function placeOrder () {
 
           challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 })
 
-          if (req.body.UserId) {
-            if (req.body.orderDetails && req.body.orderDetails.paymentId === 'wallet') {
-              const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
+          try {
+            if (paymentId === 'wallet') {
+              const wallet = await WalletModel.findOne({ where: { UserId } })
               if ((wallet != null) && wallet.balance >= totalPrice) {
-                await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
+                await WalletModel.decrement({ balance: totalPrice }, { where: { UserId } })
               } else {
                 next(new Error('Insufficient wallet balance.'))
                 return
               }
             }
-            try {
-              await WalletModel.increment({ balance: totalPoints }, { where: { UserId: req.body.UserId } })
-            } catch (error: unknown) {
-              next(error)
-              return
-            }
+            await WalletModel.increment({ balance: totalPoints }, { where: { UserId } })
+          } catch (error: unknown) {
+            next(error)
+            return
           }
 
           db.ordersCollection.insert({
             promotionalAmount: discountAmount,
-            paymentId: req.body.orderDetails ? req.body.orderDetails.paymentId : null,
+            paymentId,
             addressId: req.body.orderDetails ? req.body.orderDetails.addressId : null,
             orderId,
             delivered: false,
@@ -179,6 +188,13 @@ export function placeOrder () {
         next(error)
       })
   }
+}
+
+async function findOwnedCard (paymentId: unknown, UserId: number) {
+  if ((typeof paymentId !== 'number' && typeof paymentId !== 'string') || !/^\d+$/.test(String(paymentId))) {
+    return null
+  }
+  return await CardModel.findOne({ where: { id: Number(paymentId), UserId } })
 }
 
 function calculateApplicableDiscount (basket: BasketModel, req: Request) {
