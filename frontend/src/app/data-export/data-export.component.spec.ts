@@ -101,6 +101,13 @@ describe('DataExportComponent', () => {
         expect(imageCaptchaService.getCaptcha).toHaveBeenCalled()
     })
 
+    it('should display error if requesting a captcha fails', () => {
+        imageCaptchaService.getCaptcha.mockReturnValue(throwError({ error: 'Error' }))
+        component.getNewCaptcha()
+        expect(component.error).toBe('Error')
+        expect(component.captcha).toBeUndefined()
+    })
+
     it('should store the captcha on getting new captcha', () => {
         imageCaptchaService.getCaptcha.mockReturnValue(of({ image: '<svg>captcha</svg>' }))
         component.getNewCaptcha()
