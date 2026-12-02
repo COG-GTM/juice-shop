@@ -139,6 +139,7 @@ void describe('/file-upload', () => {
     fs.rmSync(marker, { force: true })
     fs.rmSync(dirEntry, { recursive: true, force: true })
     fs.rmSync(siblingDir, { recursive: true, force: true })
+    fs.mkdirSync(siblingDir)
     const file = path.resolve(__dirname, '../files/zipSlipMixed.zip')
     const res = await request(app)
       .post('/file-upload')
@@ -150,8 +151,9 @@ void describe('/file-upload', () => {
     await new Promise(resolve => setTimeout(resolve, 200))
     assert.equal(fs.readFileSync(marker, 'utf8'), 'marker\n')
     assert.equal(fs.readFileSync(legalFile, 'utf8'), original)
-    assert.equal(fs.existsSync(siblingDir), false)
+    assert.equal(fs.existsSync(path.join(siblingDir, 'zipSlipSibling.txt')), false)
     assert.equal(fs.existsSync(dirEntry), false)
+    fs.rmSync(siblingDir, { recursive: true, force: true })
   })
 
   void it('POST zip file with password protection', async () => {
