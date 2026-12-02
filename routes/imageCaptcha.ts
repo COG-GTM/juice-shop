@@ -51,7 +51,7 @@ export const verifyImageCaptcha = () => async (req: Request, res: Response, next
           [Op.gt]: new Date(Date.now() - 300000)
         }
       },
-      order: [['createdAt', 'DESC']]
+      order: [['createdAt', 'DESC'], ['id', 'DESC']]
     })
     const consumed = captcha ? await ImageCaptchaModel.destroy({ where: { id: captcha.id } }) : 0
     if (captcha) {
