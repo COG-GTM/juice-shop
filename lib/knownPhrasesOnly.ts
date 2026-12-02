@@ -5,17 +5,25 @@
 
 import { type Request, type Response, type NextFunction } from 'express'
 
-type Translate = (phrase: unknown, ...args: unknown[]) => string
+type Translate = (phrase: unknown, ...args: unknown[]) => unknown
 
 interface Translatable {
   __: Translate
-  getCatalog: () => Record<string, unknown> | undefined
+  getCatalog: (locale?: string) => Record<string, unknown> | undefined
 }
+
+const htmlEscapes: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '/': '&#x2F;', '`': '&#x60;', '=': '&#x3D;' }
+const escapeHtml = (value: string) => value.replace(/[&<>"'`=/]/g, (char) => htmlEscapes[char])
 
 const interpolate = (phrase: string, replacements: unknown) => {
   if (typeof replacements !== 'object' || replacements === null) return phrase
   return phrase.replace(/{{\s*(\w+)\s*}}/g, (match, key: string) =>
-    Object.prototype.hasOwnProperty.call(replacements, key) ? String((replacements as Record<string, unknown>)[key]) : match)
+    Object.prototype.hasOwnProperty.call(replacements, key) ? escapeHtml(String((replacements as Record<string, unknown>)[key])) : match)
+}
+
+const isKnown = (target: Translatable, phrase: string, locale?: string) => {
+  const catalog = locale === undefined ? target.getCatalog() : target.getCatalog(locale)
+  return typeof catalog === 'object' && catalog !== null && Object.prototype.hasOwnProperty.call(catalog, phrase)
 }
 
 // i18n adds every unknown phrase to its in-memory catalog, so user-editable texts must not reach it unchecked
@@ -23,12 +31,16 @@ const guard = (target: Translatable) => {
   const translate = target.__
   target.__ = (phrase: unknown, ...args: unknown[]) => {
     if (typeof phrase === 'string') {
-      const catalog = target.getCatalog()
-      if (typeof catalog !== 'object' || catalog === null || !Object.prototype.hasOwnProperty.call(catalog, phrase)) {
-        return interpolate(phrase, args[0])
-      }
+      return isKnown(target, phrase) ? translate(phrase, ...args) : interpolate(phrase, args[0])
     }
-    return translate(phrase, ...args)
+    if (typeof phrase === 'object' && phrase !== null) {
+      const { phrase: text, locale } = phrase as { phrase?: unknown, locale?: unknown }
+      if (typeof text === 'string' && typeof locale === 'string' && !isKnown(target, text, locale)) {
+        return interpolate(text, args[0])
+      }
+      return translate(phrase, ...args)
+    }
+    return phrase
   }
 }
 
