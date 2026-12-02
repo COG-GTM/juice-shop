@@ -178,6 +178,7 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
       .put('/rest/basket/2/coupon/xxxxxxxxxx')
       .set(authHeader)
     assert.equal(res.status, 404)
+    assert.equal(res.text, 'Invalid coupon.')
   })
 
   void it('PUT apply outdated coupon is not accepted', async () => {
@@ -185,6 +186,7 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
       .put('/rest/basket/2/coupon/' + encodeURIComponent(outdatedCoupon))
       .set(authHeader)
     assert.equal(res.status, 404)
+    assert.equal(res.text, 'Invalid coupon.')
   })
 
   void it('PUT apply valid coupon to non-existing basket is not found', async () => {
@@ -192,6 +194,7 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
       .put('/rest/basket/4711/coupon/' + encodeURIComponent(validCoupon))
       .set(authHeader)
     assert.equal(res.status, 404)
+    assert.equal(res.text, 'Basket not found.')
   })
 
   void it('PUT apply valid coupon to basket of another user is not found', async () => {
@@ -204,6 +207,7 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
         .put('/rest/basket/1/coupon/' + encodeURIComponent(validCoupon))
         .set(authHeader)
       assert.equal(res.status, 404)
+      assert.equal(res.text, 'Basket not found.')
 
       const basket = await BasketModel.findByPk(1)
       assert.equal(basket?.coupon, existingCoupon)
