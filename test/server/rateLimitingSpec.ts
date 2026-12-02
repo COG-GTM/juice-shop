@@ -14,6 +14,9 @@ describe('rateLimiting', () => {
     it('keeps IPv4 and IPv4-mapped addresses as they are', () => {
       expect(ipKey('10.0.0.1')).to.equal('10.0.0.1')
       expect(ipKey('::ffff:127.0.0.1')).to.equal('::ffff:127.0.0.1')
+      expect(ipKey('::ffff:a00:1')).to.equal('::ffff:a00:1')
+      expect(ipKey('0:0:0:0:0:ffff:a00:1')).to.equal('0:0:0:0:0:ffff:a00:1')
+      expect(ipKey('0:0:0:0:0:ffff:10.0.0.2')).to.equal('0:0:0:0:0:ffff:10.0.0.2')
     })
 
     it('groups IPv6 addresses by their /64 prefix', () => {

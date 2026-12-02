@@ -14,12 +14,15 @@ const max = 100
 type AccountResolver = (req: Request) => string | undefined
 
 export const ipKey = (ip: string) => {
-  if (!isIPv6(ip) || ip.toLowerCase().startsWith('::ffff:')) return ip
+  if (!isIPv6(ip)) return ip
   const [head, tail] = ip.split('%')[0].split('::')
   const headGroups = head ? head.split(':') : []
   const tailGroups = tail ? tail.split(':') : []
-  const groups = tail === undefined ? headGroups : [...headGroups, ...Array(8 - headGroups.length - tailGroups.length).fill('0'), ...tailGroups]
-  return `${groups.slice(0, 4).map(group => parseInt(group, 16).toString(16)).join(':')}::/64`
+  const groupCount = [...headGroups, ...tailGroups].reduce((count, group) => count + (group.includes('.') ? 2 : 1), 0)
+  const groups = tail === undefined ? headGroups : [...headGroups, ...Array(8 - groupCount).fill('0'), ...tailGroups]
+  const hextets = groups.map(group => group.includes('.') ? group : parseInt(group, 16).toString(16))
+  if (hextets.slice(0, 5).every(group => group === '0') && hextets[5] === 'ffff') return ip
+  return `${hextets.slice(0, 4).join(':')}::/64`
 }
 
 export const perIp = (options: { skipSuccessfulRequests?: boolean } = {}) => rateLimit({
