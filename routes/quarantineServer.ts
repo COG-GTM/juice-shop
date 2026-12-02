@@ -12,7 +12,7 @@ export function serveQuarantineFiles () {
 
     const quarantineDir = path.resolve('ftp/quarantine/')
     const filePath = path.resolve(quarantineDir, file)
-    if (!file.includes('/') && path.dirname(filePath) === quarantineDir) {
+    if (!file.includes('/') && !file.includes('\\') && path.dirname(filePath) === quarantineDir) {
       res.sendFile(filePath)
     } else {
       res.status(403)

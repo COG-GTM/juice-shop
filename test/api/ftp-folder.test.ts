@@ -111,7 +111,7 @@ void describe('/ftp', () => {
     const res = await request(app)
       .get('/ftp/quarantine/..%5C..%5Cdata%5Cconfidential%5Cacquisitions.md')
       .buffer(true)
-    assert.notEqual(res.status, 200)
+    assert.equal(res.status, 403)
     assert.ok(!responseText(res).includes('# Planned Acquisitions'))
   })
 
