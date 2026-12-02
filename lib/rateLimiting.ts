@@ -31,7 +31,12 @@ export const accountByEmail: AccountResolver = (req) => {
 export const accountBySecondFactorToken: AccountResolver = (req) => {
   const tmpToken = req.body?.tmpToken
   if (typeof tmpToken !== 'string') return undefined
-  const userId = security.decode(tmpToken)?.userId
+  let userId
+  try {
+    userId = security.decode(tmpToken)?.userId
+  } catch {
+    return undefined
+  }
   return typeof userId === 'number' || typeof userId === 'string' ? `user:${userId}` : undefined
 }
 

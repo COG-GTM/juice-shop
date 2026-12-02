@@ -44,6 +44,12 @@ describe('rateLimiting', () => {
       expect(accountBySecondFactorToken({ body: { tmpToken: `${header}.${payload}.` } } as unknown as Request)).to.equal(undefined)
     })
 
+    it('returns undefined for a token with a malformed JSON payload', () => {
+      const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from('{bad').toString('base64url')
+      expect(accountBySecondFactorToken({ body: { tmpToken: `${header}.${payload}.` } } as unknown as Request)).to.equal(undefined)
+    })
+
     it('returns undefined for a missing or non-string token', () => {
       expect(accountBySecondFactorToken({ body: {} } as unknown as Request)).to.equal(undefined)
       expect(accountBySecondFactorToken({ body: { tmpToken: 42 } } as unknown as Request)).to.equal(undefined)
