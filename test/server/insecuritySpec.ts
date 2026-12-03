@@ -189,10 +189,32 @@ describe('insecurity', () => {
   })
 
   describe('hash', () => {
-    it('returns MD5 hash for any input string', () => {
-      expect(security.hash('admin123')).to.equal('0192023a7bbd73250516f069df18b500')
-      expect(security.hash('password')).to.equal('5f4dcc3b5aa765d61d8327deb882cf99')
-      expect(security.hash('')).to.equal('d41d8cd98f00b204e9800998ecf8427e')
+    it('returns a salted scrypt hash instead of an unsalted MD5 digest', () => {
+      expect(security.hash('admin123')).to.match(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/)
+    })
+
+    it('uses a fresh salt for every hash of the same password', () => {
+      expect(security.hash('admin123')).to.not.equal(security.hash('admin123'))
+    })
+  })
+
+  describe('verifyPassword', () => {
+    it('accepts only the correct password', async () => {
+      const stored = security.hash('ncc-1701')
+      expect(await security.verifyPassword('ncc-1701', stored)).to.equal(true)
+      expect(await security.verifyPassword('ncc-1702', stored)).to.equal(false)
+      expect(await security.verifyPassword('', stored)).to.equal(false)
+    })
+
+    it('rejects unsalted MD5 hashes and missing values', async () => {
+      expect(await security.verifyPassword('admin123', '0192023a7bbd73250516f069df18b500')).to.equal(false)
+      expect(await security.verifyPassword('admin123', undefined)).to.equal(false)
+    })
+  })
+
+  describe('digest', () => {
+    it('returns SHA-256 digest for any input string', () => {
+      expect(security.digest('')).to.equal('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
     })
   })
 

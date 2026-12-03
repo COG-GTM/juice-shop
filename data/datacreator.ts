@@ -746,7 +746,7 @@ async function createOrders () {
   const adminEmail = 'admin@' + config.get<string>('application.domain')
   const orders = [
     {
-      orderId: security.hash(adminEmail).slice(0, 4) + '-' + utils.randomHexString(16),
+      orderId: security.digest(adminEmail).slice(0, 4) + '-' + utils.randomHexString(16),
       email: (adminEmail.replace(/[aeiou]/gi, '*')),
       totalPrice: basket1Products[0].total + basket1Products[1].total,
       bonus: basket1Products[0].bonus + basket1Products[1].bonus,
@@ -755,7 +755,7 @@ async function createOrders () {
       delivered: false
     },
     {
-      orderId: security.hash(adminEmail).slice(0, 4) + '-' + utils.randomHexString(16),
+      orderId: security.digest(adminEmail).slice(0, 4) + '-' + utils.randomHexString(16),
       email: (adminEmail.replace(/[aeiou]/gi, '*')),
       totalPrice: basket2Products[0].total,
       bonus: basket2Products[0].bonus,
@@ -764,7 +764,7 @@ async function createOrders () {
       delivered: true
     },
     {
-      orderId: security.hash('demo').slice(0, 4) + '-' + utils.randomHexString(16),
+      orderId: security.digest('demo').slice(0, 4) + '-' + utils.randomHexString(16),
       email: 'd*m*',
       totalPrice: basket3Products[0].total + basket3Products[1].total,
       bonus: basket3Products[0].bonus + basket3Products[1].bonus,

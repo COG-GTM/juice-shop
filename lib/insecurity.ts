@@ -40,7 +40,24 @@ interface IAuthenticatedUsers {
   updateFrom: (req: Request, user: ResponseWithUser) => any
 }
 
-export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
+const PASSWORD_KEY_LENGTH = 64
+
+export const hash = (password: string) => {
+  const salt = crypto.randomBytes(16).toString('hex')
+  return `scrypt$${salt}$${crypto.scryptSync(password, salt, PASSWORD_KEY_LENGTH).toString('hex')}`
+}
+
+export const verifyPassword = async (password: string, storedHash?: string) => {
+  const [scheme, salt, key] = typeof storedHash === 'string' ? storedHash.split('$') : []
+  if (typeof password !== 'string' || scheme !== 'scrypt' || !salt || !key) return false
+  const expected = Buffer.from(key, 'hex')
+  const candidate = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(password, salt, PASSWORD_KEY_LENGTH, (err, derivedKey) => { err ? reject(err) : resolve(derivedKey) })
+  })
+  return expected.length === candidate.length && crypto.timingSafeEqual(candidate, expected)
+}
+
+export const digest = (data: string) => crypto.createHash('sha256').update(data).digest('hex')
 export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
 
 export const cutOffPoisonNullByte = (str: string) => {
