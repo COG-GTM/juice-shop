@@ -516,6 +516,16 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     } // vuln-code-snippet neutral-line registerAdminChallenge
     // vuln-code-snippet end registerAdminChallenge
 
+    if (name === 'User') {
+      resource.create.write.before((req: Request, res: Response, context: { continue: any }) => {
+        delete req.body.deluxeToken
+        delete req.body.totpSecret
+        delete req.body.isActive
+        req.body.role = security.roles.customer
+        return context.continue
+      })
+    }
+
     // translate challenge descriptions on-the-fly
     if (name === 'Challenge') {
       resource.list.fetch.after((req: Request, res: Response, context: { instance: string | any[], continue: any }) => {
