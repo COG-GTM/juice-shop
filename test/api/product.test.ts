@@ -11,6 +11,7 @@ import config from 'config'
 import { createTestApp } from './helpers/setup'
 import type { Product as ProductConfig } from '../../lib/config.types'
 import * as security from '../../lib/insecurity'
+import { challenges } from '../../data/datacache'
 
 const tamperingProductId = config.get<ProductConfig[]>('products').findIndex((product) => !!product.urlForProductTamperingChallenge) + 1
 
@@ -119,6 +120,15 @@ void describe('/api/Products/:id', () => {
       .set({ Authorization: `Bearer ${header}.${payload}.`, 'content-type': 'application/json' })
       .send({ description: '<iframe src="javascript:alert(`xss`)">' })
     assert.equal(res.status, 401)
+  })
+
+  void it('denied product update still reaches the error handling challenge check', async () => {
+    challenges.errorHandlingChallenge.solved = false
+    await request(app)
+      .put('/api/Products/' + tamperingProductId)
+      .set(authHeader)
+      .send({ description: 'x' })
+    assert.equal(challenges.errorHandlingChallenge.solved, true)
   })
 
   void it('PUT update leaves the stored product description unchanged', async () => {
