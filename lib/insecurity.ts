@@ -24,31 +24,44 @@ export const privateKeyFile = process.env.JWT_PRIVATE_KEY_FILE ?? 'jwt.key'
 
 // The signing key comes from JWT_PRIVATE_KEY, or a git-ignored key file outside the served
 // encryptionkeys/ folder that is generated per installation on first start.
+const readPrivateKeyFile = (): string => {
+  for (let attempt = 0; attempt < 50; attempt++) { // another process may still be writing the key it generated
+    try {
+      const key = fs.readFileSync(privateKeyFile, 'utf8')
+      crypto.createPrivateKey(key)
+      return key
+    } catch {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+    }
+  }
+  throw new Error(`JWT signing key in ${privateKeyFile} is not a valid private key`)
+}
+
 const loadPrivateKey = (): string => {
   if (process.env.JWT_PRIVATE_KEY) {
     return process.env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n')
   }
   if (fs.existsSync(privateKeyFile)) {
-    return fs.readFileSync(privateKeyFile, 'utf8')
+    return readPrivateKeyFile()
   }
   const generatedKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+  let fd: number
   try {
-    fs.writeFileSync(privateKeyFile, generatedKey, { flag: 'wx', mode: 0o600 })
+    fd = fs.openSync(privateKeyFile, 'wx', 0o600)
   } catch (error: any) {
-    if (error?.code !== 'EEXIST') {
-      logger.warn(`Could not persist JWT signing key to ${privateKeyFile} (${error?.code}); sessions will not survive a restart. Set JWT_PRIVATE_KEY to keep them.`)
-      return generatedKey
+    if (error?.code === 'EEXIST') {
+      return readPrivateKeyFile()
     }
-    for (let attempt = 0; attempt < 50; attempt++) { // another process is still writing the key it generated
-      try {
-        const existingKey = fs.readFileSync(privateKeyFile, 'utf8')
-        crypto.createPrivateKey(existingKey)
-        return existingKey
-      } catch {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
-      }
-    }
-    throw new Error(`JWT signing key in ${privateKeyFile} is not a valid private key`)
+    logger.warn(`Could not persist JWT signing key to ${privateKeyFile} (${error?.code}); sessions will not survive a restart. Set JWT_PRIVATE_KEY to keep them.`)
+    return generatedKey
+  }
+  try {
+    fs.writeFileSync(fd, generatedKey)
+  } catch (error: any) {
+    fs.rmSync(privateKeyFile, { force: true })
+    logger.warn(`Could not persist JWT signing key to ${privateKeyFile} (${error?.code}); sessions will not survive a restart. Set JWT_PRIVATE_KEY to keep them.`)
+  } finally {
+    fs.closeSync(fd)
   }
   return generatedKey
 }
