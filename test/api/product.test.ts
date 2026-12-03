@@ -111,6 +111,16 @@ void describe('/api/Products/:id', () => {
     assert.equal(res.status, 401)
   })
 
+  void it('PUT update existing product is forbidden with an unsigned JWT', async () => {
+    const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
+    const payload = Buffer.from(JSON.stringify({ data: { email: 'admin@juice-sh.op', role: 'admin' } })).toString('base64url')
+    const res = await request(app)
+      .put('/api/Products/' + tamperingProductId)
+      .set({ Authorization: `Bearer ${header}.${payload}.`, 'content-type': 'application/json' })
+      .send({ description: '<iframe src="javascript:alert(`xss`)">' })
+    assert.equal(res.status, 401)
+  })
+
   void it('PUT update leaves the stored product description unchanged', async () => {
     const before = await request(app).get('/api/Products/' + tamperingProductId)
     await request(app)
