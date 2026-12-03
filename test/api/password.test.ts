@@ -127,21 +127,25 @@ void describe('/rest/user/change-password via GET', () => {
     await login(app, { email: 'bender@' + config.get<string>('application.domain'), password: 'slurmCl4ssic' })
   })
 
-  void it('Referer containing passwords is not written to the access log', async () => {
-    const secret = 'r3ferrerS3cret' + Date.now()
+  void it('Query string and Referer containing passwords are not written to the access log', async () => {
+    const runId = 'log-redaction-' + Date.now()
+    const secret = 'S3cret' + runId
     await request(app)
-      .get('/rest/languages')
-      .set({ Referer: 'http://localhost:3000/rest/user/change-password?current=' + secret + '&new=x&repeat=x' })
+      .get('/rest/languages?current=' + secret)
+      .set({ Referer: 'http://localhost:3000/rest/user/change-password?current=' + secret + '&new=x&repeat=x', 'User-Agent': runId })
       .expect(200)
 
     const logFile = path.resolve('logs/access.log.' + new Date().toISOString().slice(0, 10))
-    let log = ''
-    for (let i = 0; i < 20 && !log.includes('/rest/languages'); i++) {
+    let line: string | undefined
+    for (let i = 0; i < 20 && line === undefined; i++) {
       await new Promise(resolve => setTimeout(resolve, 100))
-      log = await fs.readFile(logFile, 'utf8').catch(() => '')
+      const log = await fs.readFile(logFile, 'utf8').catch(() => '')
+      line = log.split('\n').find(l => l.includes(runId))
     }
-    assert.ok(log.includes('"http://localhost:3000/rest/user/change-password"'))
-    assert.ok(!log.includes(secret))
+    assert.ok(line)
+    assert.ok(line.includes('"GET /rest/languages HTTP/1.1"'))
+    assert.ok(line.includes('"http://localhost:3000/rest/user/change-password"'))
+    assert.ok(!line.includes(secret))
   })
 })
 
