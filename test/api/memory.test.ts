@@ -30,7 +30,7 @@ void describe('/rest/memories', () => {
     const res = await request(app)
       .get('/rest/memories')
     assert.equal(res.status, 200)
-    assert.ok(res.body.data.length > 0)
+    assert.ok(res.body.data.some((memory: { User: { username?: string } | null }) => memory.User?.username))
     for (const memory of res.body.data) {
       if (memory.User !== null) {
         assert.deepEqual(Object.keys(memory.User).sort(), ['id', 'username'])
