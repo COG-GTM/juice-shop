@@ -6,6 +6,8 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import crypto from 'node:crypto'
+import jwt from 'jsonwebtoken'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -197,10 +199,34 @@ describe('insecurity', () => {
   })
 
   describe('hmac', () => {
-    it('returns SHA-256 HMAC with "pa4qacea4VK9t9nGv7yZtwmj" as salt any input string', () => {
-      expect(security.hmac('admin123')).to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
-      expect(security.hmac('password')).to.equal('da28fc4354f4a458508a461fbae364720c4249c27f10fccf68317fc4bf6531ed')
-      expect(security.hmac('')).to.equal('f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')
+    it('returns a deterministic SHA-256 HMAC that does not use the formerly hard-coded key', () => {
+      expect(security.hmac('admin123')).to.match(/^[0-9a-f]{64}$/)
+      expect(security.hmac('admin123')).to.equal(security.hmac('admin123'))
+      expect(security.hmac('admin123')).to.not.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
+    })
+  })
+
+  describe('verify', () => {
+    const forge = (header: object, payload: object, signature = '') =>
+      `${Buffer.from(JSON.stringify(header)).toString('base64url')}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.${signature}`
+
+    it('accepts a token issued by authorize()', () => {
+      expect(security.verify(security.authorize({ data: { email: 'admin@juice-sh.op' } }))).to.not.equal(false)
+    })
+
+    it('rejects an unsigned token', () => {
+      expect(security.verify(forge({ alg: 'none', typ: 'JWT' }, { data: { email: 'admin@juice-sh.op' } }))).to.equal(false)
+    })
+
+    it('rejects a token HMAC-signed with the public RSA key', () => {
+      const unsigned = forge({ alg: 'HS256', typ: 'JWT' }, { data: { email: 'admin@juice-sh.op' } })
+      const signature = crypto.createHmac('sha256', security.publicKey).update(unsigned.slice(0, -1)).digest('base64url')
+      expect(security.verify(unsigned + signature)).to.equal(false)
+    })
+
+    it('rejects a token signed with a different RSA key', () => {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      expect(security.verify(jwt.sign({ data: { email: 'admin@juice-sh.op' } }, privateKey, { algorithm: 'RS256' }))).to.equal(false)
     })
   })
 })

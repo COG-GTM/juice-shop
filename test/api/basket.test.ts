@@ -5,6 +5,7 @@
 
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
@@ -38,6 +39,19 @@ before(
 void describe('/rest/basket/:id', () => {
   void it('GET existing basket by id is not allowed via public API', async () => {
     const res = await request(app).get('/rest/basket/1')
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET existing basket by id is not allowed with an unsigned JWT', async () => {
+    const payload = Buffer.from(JSON.stringify({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' } })).toString('base64url')
+    const res = await request(app).get('/rest/basket/1').set('Authorization', `Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${payload}.`)
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET existing basket by id is not allowed with a JWT HMAC-signed with the public RSA key', async () => {
+    const unsigned = `${Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')}.${Buffer.from(JSON.stringify({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' } })).toString('base64url')}`
+    const signature = crypto.createHmac('sha256', security.publicKey).update(unsigned).digest('base64url')
+    const res = await request(app).get('/rest/basket/1').set('Authorization', `Bearer ${unsigned}.${signature}`)
     assert.equal(res.status, 401)
   })
 
