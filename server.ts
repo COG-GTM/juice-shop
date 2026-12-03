@@ -459,7 +459,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.get('/api/BasketItems', utils.asyncHandler(basketItems.getBasketItems()))
   app.use('/api/BasketItems/:id', utils.asyncHandler(basketItems.checkBasketItemOwnership()))
   app.delete('/api/Feedbacks/:id', security.isAdmin())
-  app.put('/api/Addresss/:id', utils.asyncHandler(address.checkAddressOwnership()))
+  app.put('/api/Addresss/:id', security.isAuthorized(), utils.asyncHandler(address.checkAddressOwnership()))
 
   /* Verify the 2FA Token */
   app.post('/rest/2fa/verify',
