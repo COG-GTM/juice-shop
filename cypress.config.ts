@@ -75,8 +75,8 @@ export default defineConfig({
         isWindows () {
           return utils.isWindows()
         },
-        forgeHs256Jwt (email: string) {
-          return jwt.sign({ data: { email } }, security.publicKey, { algorithm: 'HS256' })
+        forgeHs256Jwt ({ email, publicKey }: { email: string, publicKey: string }) {
+          return jwt.sign({ data: { email } }, publicKey, { algorithm: 'HS256' })
         }
       })
     }
