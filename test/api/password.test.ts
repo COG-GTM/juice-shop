@@ -155,6 +155,21 @@ void describe('/rest/user/change-password with malformed JSON', () => {
     assert.equal(res.status, 500)
     assert.ok(!res.text.includes('S3cr3tPw!'))
   })
+
+  void it('POST non-string current password is rejected without echoing it', async () => {
+    const { token } = await login(app, {
+      email: 'bender@' + config.get<string>('application.domain'),
+      password: 'slurmCl4ssic'
+    })
+
+    const res = await request(app)
+      .post('/rest/user/change-password')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ current: 987654321, new: 'foo', repeat: 'foo' })
+
+    assert.equal(res.status, 401)
+    assert.ok(!res.text.includes('987654321'))
+  })
 })
 
 void describe('/rest/user/reset-password', () => {
