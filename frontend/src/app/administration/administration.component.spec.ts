@@ -100,6 +100,9 @@ describe('AdministrationComponent', () => {
         const element: HTMLElement = fixture.nativeElement
         expect(element.querySelector('img[onerror]')).toBeNull()
         expect(element.querySelector('.mat-column-email span')?.textContent).toBe('<img src=x onerror="alert(1)">')
+        const comment = element.querySelector('.mat-column-comment p')
+        expect(comment?.querySelector('img')).not.toBeNull()
+        expect(comment?.querySelector('img')?.hasAttribute('onerror')).toBe(false)
     })
 
     it('should give an error if UserService fails to find all users', () => {
