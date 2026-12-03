@@ -13,14 +13,67 @@ import jws from 'jws'
 import sanitizeHtmlLib from 'sanitize-html'
 import sanitizeFilenameLib from 'sanitize-filename'
 import * as utils from './utils'
+import logger from './logger'
 
 /* jslint node: true */
 
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import * as z85 from 'z85'
 
-export const publicKey = fs ? fs.readFileSync('encryptionkeys/jwt.pub', 'utf8') : 'placeholder-public-key'
-const privateKey = '-----BEGIN RSA PRIVATE KEY-----\r\nMIICXAIBAAKBgQDNwqLEe9wgTXCbC7+RPdDbBbeqjdbs4kOPOIGzqLpXvJXlxxW8iMz0EaM4BKUqYsIa+ndv3NAn2RxCd5ubVdJJcX43zO6Ko0TFEZx/65gY3BE0O6syCEmUP4qbSd6exou/F+WTISzbQ5FBVPVmhnYhG/kpwt/cIxK5iUn5hm+4tQIDAQABAoGBAI+8xiPoOrA+KMnG/T4jJsG6TsHQcDHvJi7o1IKC/hnIXha0atTX5AUkRRce95qSfvKFweXdJXSQ0JMGJyfuXgU6dI0TcseFRfewXAa/ssxAC+iUVR6KUMh1PE2wXLitfeI6JLvVtrBYswm2I7CtY0q8n5AGimHWVXJPLfGV7m0BAkEA+fqFt2LXbLtyg6wZyxMA/cnmt5Nt3U2dAu77MzFJvibANUNHE4HPLZxjGNXN+a6m0K6TD4kDdh5HfUYLWWRBYQJBANK3carmulBwqzcDBjsJ0YrIONBpCAsXxk8idXb8jL9aNIg15Wumm2enqqObahDHB5jnGOLmbasizvSVqypfM9UCQCQl8xIqy+YgURXzXCN+kwUgHinrutZms87Jyi+D8Br8NY0+Nlf+zHvXAomD2W5CsEK7C+8SLBr3k/TsnRWHJuECQHFE9RA2OP8WoaLPuGCyFXaxzICThSRZYluVnWkZtxsBhW2W8z1b8PvWUE7kMy7TnkzeJS2LSnaNHoyxi7IaPQUCQCwWU4U+v4lD7uYBw00Ga/xt+7+UqFPlPVdz1yyr4q24Zxaw0LgmuEvgU5dycq8N7JxjTubX0MIRR+G9fmDBBl8=\r\n-----END RSA PRIVATE KEY-----'
+export const privateKeyFile = process.env.JWT_PRIVATE_KEY_FILE ?? 'jwt.key'
+
+// The signing key comes from JWT_PRIVATE_KEY, or a git-ignored key file outside the served
+// encryptionkeys/ folder that is generated per installation on first start.
+const readPrivateKeyFile = (): string => {
+  for (let attempt = 0; attempt < 50; attempt++) { // another process may still be writing the key it generated
+    try {
+      const key = fs.readFileSync(privateKeyFile, 'utf8')
+      crypto.createPrivateKey(key)
+      return key
+    } catch {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+    }
+  }
+  throw new Error(`JWT signing key in ${privateKeyFile} is not a valid private key`)
+}
+
+const loadPrivateKey = (): string => {
+  if (process.env.JWT_PRIVATE_KEY) {
+    return process.env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n')
+  }
+  if (fs.existsSync(privateKeyFile)) {
+    return readPrivateKeyFile()
+  }
+  const generatedKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+  let fd: number
+  try {
+    fd = fs.openSync(privateKeyFile, 'wx', 0o600)
+  } catch (error: any) {
+    if (error?.code === 'EEXIST') {
+      return readPrivateKeyFile()
+    }
+    logger.warn(`Could not persist JWT signing key to ${privateKeyFile} (${error?.code}); sessions will not survive a restart. Set JWT_PRIVATE_KEY to keep them.`)
+    return generatedKey
+  }
+  try {
+    fs.writeFileSync(fd, generatedKey)
+  } catch (error: any) {
+    fs.rmSync(privateKeyFile, { force: true })
+    logger.warn(`Could not persist JWT signing key to ${privateKeyFile} (${error?.code}); sessions will not survive a restart. Set JWT_PRIVATE_KEY to keep them.`)
+  } finally {
+    fs.closeSync(fd)
+  }
+  return generatedKey
+}
+
+const privateKey = loadPrivateKey()
+export const publicKey = crypto.createPublicKey(privateKey).export({ type: 'pkcs1', format: 'pem' }).toString()
+
+try {
+  fs.writeFileSync('encryptionkeys/jwt.pub', publicKey)
+} catch {
+  // read-only installations serve the in-memory public key via routes/keyServer.ts
+}
 
 interface ResponseWithUser {
   status?: string
