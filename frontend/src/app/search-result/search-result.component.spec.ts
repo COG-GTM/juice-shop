@@ -162,11 +162,12 @@ describe('SearchResultComponent', () => {
         expect(component).toBeTruthy()
     })
 
-    it('should render product descriptions as trusted HTML', () => {
-        productService.search.mockReturnValue(of([{ description: '<script>alert("XSS")</script>' }]))
+    it('should not mark product descriptions as trusted HTML', () => {
+        productService.search.mockReturnValue(of([{ description: '<img src=x onerror=alert("XSS")>' }]))
         component.ngAfterViewInit()
         fixture.detectChanges()
-        expect(sanitizer.bypassSecurityTrustHtml).toHaveBeenCalledWith('<script>alert("XSS")</script>')
+        expect(sanitizer.bypassSecurityTrustHtml).not.toHaveBeenCalledWith('<img src=x onerror=alert("XSS")>')
+        expect(component.tableData[0].description).toBe('<img src=x onerror=alert("XSS")>')
     })
 
     it('should hold no products when product search API call fails', () => {
