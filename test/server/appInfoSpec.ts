@@ -27,7 +27,11 @@ describe('appInfo', () => {
 
   afterEach(() => {
     configStub.restore()
-    process.env.NODE_ENV = originalNodeEnv
+    if (originalNodeEnv === undefined) {
+      delete process.env.NODE_ENV
+    } else {
+      process.env.NODE_ENV = originalNodeEnv
+    }
   })
 
   it('should return name, version and environment', () => {
