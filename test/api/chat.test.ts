@@ -311,6 +311,12 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       assert.ok(content.includes('Customer not authenticated'))
     })
 
+    void it('rejects a validly signed but expired token', { timeout: 15000 }, async () => {
+      const expiredToken = security.authorize({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) - 60 })
+      const content = await callGetOrderById(await adminOrderId(), expiredToken)
+      assert.ok(content.includes('Customer not authenticated'))
+    })
+
     void it('returns the order for a validly signed token of its owner', { timeout: 15000 }, async () => {
       const orderId = await adminOrderId()
       const content = await callGetOrderById(orderId, security.authorize({ data: { id: 1 } }))
