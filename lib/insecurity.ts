@@ -49,11 +49,12 @@ export const hash = (password: string) => {
 
 export const verifyPassword = async (password: string, storedHash?: string) => {
   const [scheme, salt, key] = typeof storedHash === 'string' ? storedHash.split('$') : []
-  if (typeof password !== 'string' || scheme !== 'scrypt' || !salt || !key) return false
-  const expected = Buffer.from(key, 'hex')
+  const wellFormed = typeof password === 'string' && scheme === 'scrypt' && !!salt && !!key
   const candidate = await new Promise<Buffer>((resolve, reject) => {
-    crypto.scrypt(password, salt, PASSWORD_KEY_LENGTH, (err, derivedKey) => { err ? reject(err) : resolve(derivedKey) })
+    crypto.scrypt(String(password), wellFormed ? salt : 'no-such-user', PASSWORD_KEY_LENGTH, (err, derivedKey) => { err ? reject(err) : resolve(derivedKey) })
   })
+  if (!wellFormed) return false
+  const expected = Buffer.from(key, 'hex')
   return expected.length === candidate.length && crypto.timingSafeEqual(candidate, expected)
 }
 

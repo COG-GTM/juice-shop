@@ -15,7 +15,7 @@ export function login () {
     models.sequelize.query('SELECT * FROM Users WHERE email = $1 AND deletedAt IS NULL',
       { bind: [ String(req.body.email || '') ], model: models.User, plain: true })
       .then(async (candidateUser) => {
-        const authenticatedUser = candidateUser && await security.verifyPassword(String(req.body.password || ''), candidateUser.password) ? candidateUser : null
+        const authenticatedUser = await security.verifyPassword(String(req.body.password || ''), candidateUser?.password) ? candidateUser : null
         const user = utils.queryResultToJson(authenticatedUser)
         if (user.data?.id && user.data.totpSecret !== '') {
           res.status(401).json({
