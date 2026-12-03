@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import path from 'node:path'
+import fs from 'node:fs'
 import { challenges } from '../../data/datacache'
 import * as utils from '../../lib/utils'
 import { createTestApp } from './helpers/setup'
@@ -127,6 +128,16 @@ void describe('/file-upload', () => {
       .post('/file-upload')
       .attach('file', file)
     assert.equal(res.status, 204)
+  })
+
+  void it('POST zip file with directory traversal payload does not overwrite files outside upload folder', { skip: !utils.isChallengeEnabled(challenges.fileWriteChallenge) }, async () => {
+    const file = path.resolve(__dirname, '../files/arbitraryFileWrite.zip')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 204)
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    assert.equal(fs.readFileSync(path.resolve('ftp/legal.md'), 'utf-8'), fs.readFileSync(path.resolve('data/static/legal.md'), 'utf-8'))
   })
 
   void it('POST zip file with password protection', async () => {
