@@ -26,45 +26,65 @@ describe('b2bOrder', () => {
       then () { }
     })
     challenges.rceChallenge = { solved: false, save } as unknown as Challenge
+    challenges.rceOccupyChallenge = { solved: false, save } as unknown as Challenge
   })
 
-  xit('infinite loop payload does not succeed but solves "rceChallenge"', () => { // FIXME Started failing on Linux regularly
+  it('infinite loop payload is rejected without being evaluated', () => {
     req.body.orderLinesData = '(function dos() { while(true); })()'
 
     b2bOrder()(req, res, next)
 
-    expect(challenges.rceChallenge.solved).to.equal(true)
+    expect(res.status).to.have.been.calledWith(400)
+    expect(next).to.have.been.calledWith(sinon.match.instanceOf(Error))
+    expect(res.json).to.have.callCount(0)
+    expect(challenges.rceChallenge.solved).to.equal(false)
   })
 
-  // FIXME Disabled as test started failing on Linux regularly
-  xit('timeout after 2 seconds solves "rceOccupyChallenge"', () => {
+  it('busy spinning regex payload is rejected without being evaluated', () => {
     req.body.orderLinesData = '/((a+)+)b/.test("aaaaaaaaaaaaaaaaaaaaaaaaaaaaa")'
 
     b2bOrder()(req, res, next)
 
-    expect(challenges.rceOccupyChallenge.solved).to.equal(true)
-  }/*, 3000 */)
+    expect(res.status).to.have.been.calledWith(400)
+    expect(res.json).to.have.callCount(0)
+    expect(challenges.rceOccupyChallenge.solved).to.equal(false)
+  })
 
-  it('deserializing JSON as documented in Swagger should not solve "rceChallenge"', () => {
+  it('sandbox breakout payload is rejected without being evaluated', () => {
+    req.body.orderLinesData = 'this.constructor.constructor("return process")().exit()'
+
+    b2bOrder()(req, res, next)
+
+    expect(res.status).to.have.been.calledWith(400)
+    expect(res.json).to.have.callCount(0)
+  })
+
+  it('JSON as documented in Swagger is accepted', () => {
     req.body.orderLinesData = '{"productId": 12,"quantity": 10000,"customerReference": ["PO0000001.2", "SM20180105|042"],"couponCode": "pes[Bh.u*t"}'
 
     b2bOrder()(req, res, next)
 
+    expect(res.json).to.have.been.calledWith(sinon.match.has('orderNo'))
+    expect(next).to.have.callCount(0)
     expect(challenges.rceChallenge.solved).to.equal(false)
   })
 
-  it('deserializing arbitrary JSON should not solve "rceChallenge"', () => {
+  it('arbitrary JSON is accepted', () => {
     req.body.orderLinesData = '{"hello": "world", "foo": 42, "bar": [false, true]}'
 
     b2bOrder()(req, res, next)
-    expect(challenges.rceChallenge.solved).to.equal(false)
+
+    expect(res.json).to.have.been.calledWith(sinon.match.has('orderNo'))
+    expect(next).to.have.callCount(0)
   })
 
-  it('deserializing broken JSON should not solve "rceChallenge"', () => {
+  it('broken JSON is rejected', () => {
     req.body.orderLinesData = '{ "productId: 28'
 
     b2bOrder()(req, res, next)
 
+    expect(res.status).to.have.been.calledWith(400)
+    expect(res.json).to.have.callCount(0)
     expect(challenges.rceChallenge.solved).to.equal(false)
   })
 })
