@@ -204,6 +204,14 @@ void describe('Hidden URL', () => {
   void it('GET access log file is not served', async () => {
     const res = await request(app)
       .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
-    assert.ok(!res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(res.headers['content-type']?.includes('text/html'))
+    assert.ok(res.text.includes('<app-root></app-root>'))
+  })
+
+  void it('GET access log directory is not listed', async () => {
+    const res = await request(app)
+      .get('/support/logs')
+    assert.ok(res.text.includes('<app-root></app-root>'))
+    assert.ok(!res.text.includes('access.log'))
   })
 })
