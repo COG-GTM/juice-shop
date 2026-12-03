@@ -164,6 +164,54 @@ export const isAccounting = () => {
   }
 }
 
+const verifiedPayloadOf = (token?: string) => {
+  const parts = token?.split('.') ?? []
+  if (parts.length !== 3) return undefined
+  const [encodedHeader, encodedPayload, signature] = parts
+  try {
+    const header = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString())
+    if (header?.alg !== 'RS256') return undefined
+    if (!crypto.verify('RSA-SHA256', Buffer.from(`${encodedHeader}.${encodedPayload}`), publicKey, Buffer.from(signature, 'base64url'))) return undefined
+    const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString())
+    if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) return undefined
+    return payload
+  } catch {
+    return undefined
+  }
+}
+
+export const isAdmin = () => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (verifiedPayloadOf(utils.jwtFrom(req))?.data?.role === roles.admin) {
+      next()
+    } else {
+      res.status(403).json({ error: 'Malicious activity detected' })
+    }
+  }
+}
+
+export const isAdminOrSelf = () => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const user = verifiedPayloadOf(utils.jwtFrom(req))?.data
+    if (user?.role === roles.admin || (user?.id !== undefined && String(user.id) === req.params.id)) {
+      next()
+    } else {
+      res.status(403).json({ error: 'Malicious activity detected' })
+    }
+  }
+}
+
+export const allowQueryParams = (allowed: string[]) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const disallowed = Object.keys(req.query).filter((param) => !allowed.includes(param))
+    if (disallowed.length === 0) {
+      next()
+    } else {
+      res.status(400).json({ error: `Query parameters not allowed: ${disallowed.join(', ')}` })
+    }
+  }
+}
+
 export const isDeluxe = (req: Request) => {
   const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
   return decodedToken?.data?.role === roles.deluxe && decodedToken?.data?.deluxeToken && decodedToken?.data?.deluxeToken === deluxeToken(decodedToken?.data?.email)
