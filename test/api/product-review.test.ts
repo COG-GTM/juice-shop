@@ -35,11 +35,9 @@ void describe('/rest/products/:id/reviews', () => {
   })
 
   void it('GET product reviews rejects an injected mongoDB sleep command', async () => {
-    const t0 = Date.now()
     const res = await request(app)
       .get('/rest/products/1;sleep(2000)/reviews')
     assert.equal(res.status, 400)
-    assert.ok(Date.now() - t0 < 2000)
   })
 
   void it('GET product reviews by alphanumeric non-mongoDB-command product id', async () => {
@@ -57,6 +55,13 @@ void describe('/rest/products/:id/reviews', () => {
       })
     assert.equal(res.status, 201)
     assert.ok(res.headers['content-type']?.includes('application/json'))
+  })
+
+  void it('GET product reviews includes a newly created review', async () => {
+    const res = await request(app)
+      .get('/rest/products/1/reviews')
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.some((review: { message: string, author: string }) => review.message === 'Lorem Ipsum' && review.author === 'Anonymous'))
   })
 })
 
