@@ -49,7 +49,7 @@
           <ng-container *galleryImageDef="let item; let active = active">
             @if (active) {
               <figure class="feedback">
-                <figcaption><p class="feedback-comment">{{ item?.args?.comment }}</p><div class="feedback-stars">({{ item?.args?.stars }})</div></figcaption>
+                <figcaption><p class="feedback-comment">{{ item?.args?.comment }}</p><div class="feedback-stars">(@for (slot of starSlots; track slot) {<i [class]="slot <= item?.args?.rating ? 'fas fa-star' : 'far fa-star'"></i>})</div></figcaption>
               </figure>
             }
           </ng-container>

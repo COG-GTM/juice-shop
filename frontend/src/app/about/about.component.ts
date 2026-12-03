@@ -51,14 +51,7 @@ export class AboutComponent implements OnInit {
     'assets/public/images/carousel/7.jpg'
   ]
 
-  private readonly stars = [
-    null,
-    '<i class="fas fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i>',
-    '<i class="fas fa-star"></i><i class="fas fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i>',
-    '<i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="far fa-star"></i><i class="far fa-star"></i>',
-    '<i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="far fa-star"></i>',
-    '<i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i>'
-  ]
+  readonly starSlots = [1, 2, 3, 4, 5]
 
   ngOnInit (): void {
     this.galleryRef = this.gallery.ref('feedback-gallery')
@@ -112,7 +105,7 @@ export class AboutComponent implements OnInit {
         for (let i = 0; i < feedbacks.length; i++) {
           this.galleryRef.addImage({
             src: this.images[i % this.images.length],
-            args: { comment: feedbacks[i].comment, stars: this.stars[feedbacks[i].rating] }
+            args: { comment: feedbacks[i].comment, rating: feedbacks[i].rating }
           })
         }
       })
