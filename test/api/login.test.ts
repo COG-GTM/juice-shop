@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
+import fs from 'node:fs'
+import yaml from 'js-yaml'
 import { createTestApp } from './helpers/setup'
 
 let app: Express
@@ -230,6 +232,21 @@ void describe('/rest/user/login', () => {
     assert.equal(res.body.authentication, undefined)
   })
 
+  void it('POST login for deleted user with valid credentials is rejected', async () => {
+    const deletedUser = (yaml.load(fs.readFileSync('data/static/users.yml', 'utf8')) as Array<{ email: string, password: string, deletedFlag?: boolean }>).find(({ deletedFlag }) => deletedFlag)
+    assert.ok(deletedUser)
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: `${deletedUser.email}@${config.get<string>('application.domain')}`,
+        password: deletedUser.password
+      })
+
+    assert.equal(res.status, 401)
+    assert.equal(res.body.authentication, undefined)
+  })
+
   void it('POST login with query-breaking SQL Injection attack', async () => {
     const res = await request(app)
       .post('/rest/user/login')
@@ -247,7 +264,7 @@ void describe('/rest/user/login', () => {
       .post('/rest/user/login')
       .set({ 'content-type': 'application/json' })
       .send({
-        email: ['admin@juice-sh.op'],
+        email: [`admin@${config.get<string>('application.domain')}`],
         password: 'admin123'
       })
 
