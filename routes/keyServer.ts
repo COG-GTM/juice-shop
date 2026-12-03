@@ -18,7 +18,7 @@ export function serveKeyFiles () {
       res.status(403)
       next(new Error('Access to the JWT signing key is forbidden!'))
     } else if (file === 'jwt.pub') {
-      res.type('text/plain').send(publicKey)
+      res.type('text/plain').end(publicKey)
     } else {
       res.sendFile(path.resolve('encryptionkeys/', file))
     }
