@@ -178,7 +178,7 @@ export const isAdmin = () => {
 export const isAdminOrSelf = () => {
   return (req: Request, res: Response, next: NextFunction) => {
     const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
-    if (decodedToken?.data?.role === roles.admin || (decodedToken?.data?.id !== undefined && String(decodedToken.data.id) === req.params.id)) {
+    if (decodedToken?.data?.role === roles.admin || (decodedToken?.data?.id !== undefined && Number(decodedToken.data.id) === Number(req.params.id))) {
       next()
     } else {
       res.status(403).json({ error: 'Malicious activity detected' })
