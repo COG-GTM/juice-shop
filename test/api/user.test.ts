@@ -189,11 +189,20 @@ void describe('/api/Users', () => {
     assert.equal(typeof login.body.authentication.token, 'string')
   })
 
+  void it('POST new user without password does not cause a server error', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set(jsonHeader)
+      .send({ email: 'nopassword@horstma.nn' })
+    assert.notEqual(res.status, 500)
+  })
+
   void it('POST new user with plain-text body does not echo the body', async () => {
     const res = await request(app)
       .post('/api/Users')
       .set('content-type', 'text/plain')
       .send('secret-plaintext-password')
+    assert.notEqual(res.status, 500)
     assert.ok(!JSON.stringify(res.body).includes('secret-plaintext-password'))
     assert.ok(!res.text.includes('secret-plaintext-password'))
   })

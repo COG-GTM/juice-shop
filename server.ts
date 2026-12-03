@@ -518,8 +518,11 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
     if (name === 'User') {
       resource.create.write.before((req: Request, res: Response, context: { continue: any }) => {
-        const { email, password, username } = typeof req.body === 'object' && req.body !== null ? req.body : {}
-        req.body = { email, password, username, role: security.roles.customer }
+        const body = typeof req.body === 'object' && req.body !== null ? req.body : {}
+        req.body = { role: security.roles.customer }
+        for (const field of ['email', 'password', 'username']) {
+          if (body[field] !== undefined) req.body[field] = body[field]
+        }
         return context.continue
       })
     }
