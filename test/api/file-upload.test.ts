@@ -21,6 +21,9 @@ before(async () => {
 }, { timeout: 60000 })
 
 void describe('/file-upload', () => {
+  const legalFile = path.resolve('ftp/legal.md')
+  const legalOriginal = fs.readFileSync(legalFile, 'utf-8')
+
   void it('POST file valid PDF for client and API', async () => {
     const file = path.resolve(__dirname, '../files/validSizeAndTypeForClient.pdf')
     const res = await request(app)
@@ -137,7 +140,7 @@ void describe('/file-upload', () => {
       .attach('file', file)
     assert.equal(res.status, 204)
     await new Promise(resolve => setTimeout(resolve, 1000))
-    assert.ok(!fs.readFileSync(path.resolve('ftp/legal.md'), 'utf-8').includes('h4cked by N008i3 H4X0r'))
+    assert.equal(fs.readFileSync(legalFile, 'utf-8'), legalOriginal)
   })
 
   void it('POST zip file with password protection', async () => {
