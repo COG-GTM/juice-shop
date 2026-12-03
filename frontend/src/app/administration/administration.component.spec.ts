@@ -91,6 +91,20 @@ describe('AdministrationComponent', () => {
         expect(component.userDataSource.data[1].email.toString()).toContain('User2')
     })
 
+    it('should render user emails and feedback comments without executing HTML', () => {
+        userService.find.mockReturnValue(of([{ email: '<img src=x onerror="alert(1)">' }]))
+        feedbackService.find.mockReturnValue(of([{ comment: '<img src=x onerror="alert(2)">' }]))
+        component.findAllUsers()
+        component.findAllFeedbacks()
+        fixture.detectChanges()
+        const element: HTMLElement = fixture.nativeElement
+        expect(element.querySelector('img[onerror]')).toBeNull()
+        expect(element.querySelector('.mat-column-email span')?.textContent).toBe('<img src=x onerror="alert(1)">')
+        const comment = element.querySelector('.mat-column-comment p')
+        expect(comment?.querySelector('img')).not.toBeNull()
+        expect(comment?.querySelector('img')?.hasAttribute('onerror')).toBe(false)
+    })
+
     it('should give an error if UserService fails to find all users', () => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
         userService.find.mockReturnValue(throwError('Error'))
