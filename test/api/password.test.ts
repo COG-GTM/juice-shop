@@ -145,6 +145,18 @@ void describe('/rest/user/change-password via GET', () => {
   })
 })
 
+void describe('/rest/user/change-password with malformed JSON', () => {
+  void it('POST malformed JSON body does not echo submitted passwords', async () => {
+    const res = await request(app)
+      .post('/rest/user/change-password')
+      .set({ 'content-type': 'application/json' })
+      .send('S3cr3tPw!')
+
+    assert.equal(res.status, 500)
+    assert.ok(!res.text.includes('S3cr3tPw!'))
+  })
+})
+
 void describe('/rest/user/reset-password', () => {
   void it('POST password reset for Jim with correct answer to his security question', async () => {
     const res = await request(app)

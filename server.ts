@@ -314,7 +314,12 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
         req.body = {}
       }
       if (req.body !== Object(req.body)) { // Expensive workaround for 500 errors during Frisby test run (see #640)
-        req.body = JSON.parse(req.body)
+        try {
+          req.body = JSON.parse(req.body)
+        } catch {
+          next(new Error('Malformed JSON in request body'))
+          return
+        }
       }
     }
     next()
