@@ -1,2 +1,4 @@
+application:
+  randomizeSeededPasswords: false
 challenges:
   restrictToTutorialsFirst: true
