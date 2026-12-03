@@ -92,6 +92,14 @@ describe('ProductDetailsComponent', () => {
         expect(component).toBeTruthy()
     })
 
+    it('should strip script-capable markup from the rendered product description', () => {
+        component.data = { productData: { id: 42, description: '<b>Bold</b><iframe src="javascript:alert(`xss`)"></iframe>' } as Product }
+        fixture.detectChanges()
+        const html: HTMLElement = fixture.nativeElement
+        expect(html.querySelector('iframe')).toBeNull()
+        expect(html.querySelector('b')?.textContent).toBe('Bold')
+    })
+
     it('should post anonymous review if no user email is returned', () => {
         component.data = { productData: { id: 42 } as Product }
         userService.whoAmI.mockReturnValue(of({}))
