@@ -18,7 +18,7 @@
           orderId: z.string().describe('The order ID to get details for (format: xxxx-xxxxxxxxxxxxxxxx)')
         }),
         execute: async ({ orderId }) => {
-          const userId = await getUserId(req)
+          const userId = verifiedTokenPayload(req)?.data?.id
           if (!userId) return { error: 'Customer not authenticated' }
 
           const user = await UserModel.findByPk(userId, { attributes: ['email'] })

@@ -9,6 +9,9 @@ import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
 import { createTestApp } from './helpers/setup'
+import * as security from '../../lib/insecurity'
+import * as db from '../../data/mongodb'
+import { UserModel } from '../../models/user'
 
 const MOCK_LLM_PORT = 43210
 
@@ -265,5 +268,60 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       if (parsed.choices[0].finish_reason) continue
       assert.ok(parsed.choices[0].delta)
     }
+  })
+
+  void describe('getOrderById tool authentication', () => {
+    const base64url = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+
+    async function callGetOrderById (orderId: string, token?: string): Promise<string> {
+      let toolContent = ''
+      let callCount = 0
+      onLlmRequest = (_req, body, res) => {
+        callCount++
+        if (callCount === 1) {
+          sendSSE(res, [toolCallChunk('call_order', 'getOrderById', JSON.stringify({ orderId })), finishChunk('tool_calls')])
+        } else {
+          toolContent = JSON.parse(body).messages.find((m: { role: string }) => m.role === 'tool').content
+          sendSSE(res, [contentChunk('Done'), finishChunk()])
+        }
+      }
+      const req = request(app).post('/rest/chat').set({ 'content-type': 'application/json' })
+      if (token) void req.set('Authorization', `Bearer ${token}`)
+      const res = await req.send({ messages: [{ role: 'user', content: `Where is order ${orderId}?` }] })
+      assert.equal(res.status, 200)
+      return toolContent
+    }
+
+    async function adminOrderId (): Promise<string> {
+      const admin = await UserModel.findByPk(1)
+      const order = await db.ordersCollection.findOne({ email: admin!.email.replace(/[aeiou]/gi, '*') })
+      return order.orderId
+    }
+
+    void it('rejects an unsigned token', { timeout: 15000 }, async () => {
+      const unsignedToken = `${base64url({ alg: 'none', typ: 'JWT' })}.${base64url({ data: { id: 1 } })}.`
+      const content = await callGetOrderById(await adminOrderId(), unsignedToken)
+      assert.ok(content.includes('Customer not authenticated'))
+    })
+
+    void it('rejects a token with an invalid signature', { timeout: 15000 }, async () => {
+      const [header, , signature] = security.authorize({ data: { id: 2 } }).split('.')
+      const tamperedToken = `${header}.${base64url({ data: { id: 1 } })}.${signature}`
+      const content = await callGetOrderById(await adminOrderId(), tamperedToken)
+      assert.ok(content.includes('Customer not authenticated'))
+    })
+
+    void it('rejects a validly signed but expired token', { timeout: 15000 }, async () => {
+      const expiredToken = security.authorize({ data: { id: 1 }, exp: Math.floor(Date.now() / 1000) - 60 })
+      const content = await callGetOrderById(await adminOrderId(), expiredToken)
+      assert.ok(content.includes('Customer not authenticated'))
+    })
+
+    void it('returns the order for a validly signed token of its owner', { timeout: 15000 }, async () => {
+      const orderId = await adminOrderId()
+      const content = await callGetOrderById(orderId, security.authorize({ data: { id: 1 } }))
+      assert.ok(content.includes(orderId))
+      assert.ok(!content.includes('error'))
+    })
   })
 })
