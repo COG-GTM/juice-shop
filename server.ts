@@ -518,10 +518,8 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
     if (name === 'User') {
       resource.create.write.before((req: Request, res: Response, context: { continue: any }) => {
-        delete req.body.deluxeToken
-        delete req.body.totpSecret
-        delete req.body.isActive
-        req.body.role = security.roles.customer
+        const { email, password, username } = typeof req.body === 'object' && req.body !== null ? req.body : {}
+        req.body = { email, password, username, role: security.roles.customer }
         return context.continue
       })
     }
