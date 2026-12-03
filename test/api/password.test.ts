@@ -121,6 +121,7 @@ void describe('/rest/user/change-password via GET', () => {
       .set({ Authorization: 'Bearer ' + token })
 
     assert.ok(!res.text.includes('"user"'))
+    assert.ok(!res.text.includes('slurmCl4ssic'))
     await login(app, { email: 'bender@' + config.get<string>('application.domain'), password: 'slurmCl4ssic' })
   })
 })
