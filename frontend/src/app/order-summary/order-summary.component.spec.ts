@@ -170,4 +170,11 @@ describe('OrderSummaryComponent', () => {
         expect(removeItemSpy).toHaveBeenCalledWith('couponDetails')
         expect(removeItemSpy).toHaveBeenCalledWith('couponDiscount')
     })
+
+    it('should not throw when checkout fails without an error object in the response body', () => {
+        basketService.checkout.mockReturnValue(throwError(() => ({ error: 'Internal Server Error', message: 'Http failure response' })))
+        vi.spyOn(console, 'log').mockImplementation(() => {})
+        expect(() => { component.placeOrder() }).not.toThrow()
+        expect(snackBar.open).toHaveBeenCalledWith('Http failure response', 'X', expect.anything())
+    })
 })

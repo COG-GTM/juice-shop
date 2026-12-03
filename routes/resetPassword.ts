@@ -44,6 +44,8 @@ export function resetPassword () {
           const updatedUser = await user.update({ password: newPassword })
           verifySecurityAnswerChallenges(updatedUser, answer)
           res.json({ user: updatedUser })
+        } else {
+          res.status(404).send(res.__('User not found.'))
         }
       } else {
         res.status(401).send(res.__('Wrong answer to security question.'))
