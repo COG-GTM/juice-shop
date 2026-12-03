@@ -93,7 +93,7 @@ For any code changes (unless only `REFERENCES.md` or `SOLUTIONS.md` were modifie
   npm run test:frontend       # Frontend unit tests (Vitest)
   npm run test:server         # Server unit tests only (Mocha/Chai/Sinon)
   npm run test:api            # API integration tests (Supertest)
-  npm start & npm run test:e2e  # E2E tests (Cypress)
+  NODE_CONFIG='{"application":{"randomizeSeededPasswords":false}}' npm start & npm run test:e2e  # E2E tests (Cypress, needs well-known seeded passwords)
   npm run rsn                 # Refactoring Safety Net
   ```
 
