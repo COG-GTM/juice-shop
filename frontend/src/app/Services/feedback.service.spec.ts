@@ -30,10 +30,10 @@ describe('FeedbackService', () => {
         let res: any
         service.find(null).subscribe((data) => (res = data))
         const req = httpMock.expectOne('http://localhost:3000/api/Feedbacks/')
-        req.flush({ data: 'apiResponse' })
+        req.flush({ data: [{ id: 1, comment: 'Fish &amp; Chips <b>&lt;3</b>', rating: 5 }] })
         expect(req.request.method).toBe('GET')
         expect(req.request.params.toString()).toBeFalsy()
-        expect(res).toBe('apiResponse')
+        expect(res).toEqual([{ id: 1, comment: 'Fish & Chips <3', rating: 5 }])
         httpMock.verify()
     })
 

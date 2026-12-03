@@ -20,7 +20,10 @@ export class FeedbackService {
   find (params?: any) {
     return this.http.get(this.host + '/', {
       params
-    }).pipe(map((response: any) => response.data), catchError((err) => { throw err }))
+    }).pipe(map((response: any) => response.data.map((feedback: any) => ({
+      ...feedback,
+      comment: new DOMParser().parseFromString(feedback.comment ?? '', 'text/html').body.textContent
+    }))), catchError((err) => { throw err }))
   }
 
   save (params: any) {
