@@ -179,4 +179,13 @@ void describe('/rest/products/reviews', () => {
       })
     assert.equal(res.status, 400)
   })
+
+  void it('PATCH product review with null body is rejected', async () => {
+    const { token } = await login(app, { email: 'admin@juice-sh.op', password: 'admin123' })
+    const res = await request(app)
+      .patch('/rest/products/reviews')
+      .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
+      .send('null')
+    assert.equal(res.status, 400)
+  })
 })
