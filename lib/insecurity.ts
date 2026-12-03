@@ -13,6 +13,7 @@ import jws from 'jws'
 import sanitizeHtmlLib from 'sanitize-html'
 import sanitizeFilenameLib from 'sanitize-filename'
 import * as utils from './utils'
+import logger from './logger'
 
 /* jslint node: true */
 
@@ -31,16 +32,23 @@ const loadPrivateKey = (): string => {
     return fs.readFileSync(privateKeyFile, 'utf8')
   }
   const generatedKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
-  const tempFile = `${privateKeyFile}.${process.pid}.tmp`
   try {
-    fs.writeFileSync(tempFile, generatedKey, { mode: 0o600 })
-    fs.linkSync(tempFile, privateKeyFile) // atomic publish; fails with EEXIST if another process won the race
+    fs.writeFileSync(privateKeyFile, generatedKey, { flag: 'wx', mode: 0o600 })
   } catch (error: any) {
-    if (error?.code === 'EEXIST') {
-      return fs.readFileSync(privateKeyFile, 'utf8')
+    if (error?.code !== 'EEXIST') {
+      logger.warn(`Could not persist JWT signing key to ${privateKeyFile} (${error?.code}); sessions will not survive a restart. Set JWT_PRIVATE_KEY to keep them.`)
+      return generatedKey
     }
-  } finally {
-    fs.rmSync(tempFile, { force: true })
+    for (let attempt = 0; attempt < 50; attempt++) { // another process is still writing the key it generated
+      try {
+        const existingKey = fs.readFileSync(privateKeyFile, 'utf8')
+        crypto.createPrivateKey(existingKey)
+        return existingKey
+      } catch {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
+      }
+    }
+    throw new Error(`JWT signing key in ${privateKeyFile} is not a valid private key`)
   }
   return generatedKey
 }
