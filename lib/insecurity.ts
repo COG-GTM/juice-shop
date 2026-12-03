@@ -56,7 +56,7 @@ export const denyAll = () => expressjwt({ secret: crypto.randomBytes(32).toStrin
 export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
 export const verify = (token: string) => {
   try {
-    return token ? jwt.verify(token, publicKey, { algorithms: ['RS256'] }) : false
+    return jwt.verify(token, publicKey, { algorithms: ['RS256'] })
   } catch {
     return false
   }
