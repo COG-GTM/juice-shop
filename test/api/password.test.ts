@@ -6,6 +6,8 @@
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
@@ -19,7 +21,7 @@ before(async () => {
 }, { timeout: 60000 })
 
 void describe('/rest/user/change-password', () => {
-  void it('GET password change for newly created user with recognized token as Authorization header', async () => {
+  void it('POST password change for newly created user with recognized token as Authorization header', async () => {
     await request(app)
       .post('/api/Users')
       .set({ 'content-type': 'application/json' })
@@ -32,45 +34,49 @@ void describe('/rest/user/change-password', () => {
     const { token } = await login(app, { email: 'kuni@be.rt', password: 'kunigunde' })
 
     const res = await request(app)
-      .get('/rest/user/change-password?current=kunigunde&new=foo&repeat=foo')
+      .post('/rest/user/change-password')
+      .send({ current: 'kunigunde', new: 'foo', repeat: 'foo' })
       .set({ Authorization: 'Bearer ' + token })
 
     assert.equal(res.status, 200)
   })
 
-  void it('GET password change with passing wrong current password', async () => {
+  void it('POST password change with passing wrong current password', async () => {
     const { token } = await login(app, {
       email: 'bjoern@' + config.get<string>('application.domain'),
       password: 'monkey summer birthday are all bad passwords but work just fine in a long passphrase'
     })
 
     const res = await request(app)
-      .get('/rest/user/change-password?current=definetely_wrong&new=blubb&repeat=blubb')
+      .post('/rest/user/change-password')
+      .send({ current: 'definetely_wrong', new: 'blubb', repeat: 'blubb' })
       .set({ Authorization: 'Bearer ' + token })
 
     assert.equal(res.status, 401)
     assert.ok(res.text.includes('Current password is not correct'))
   })
 
-  void it('GET password change without passing any passwords', async () => {
+  void it('POST password change without passing any passwords', async () => {
     const res = await request(app)
-      .get('/rest/user/change-password')
+      .post('/rest/user/change-password')
 
     assert.equal(res.status, 401)
     assert.ok(res.text.includes('Password cannot be empty'))
   })
 
-  void it('GET password change with passing wrong repeated password', async () => {
+  void it('POST password change with passing wrong repeated password', async () => {
     const res = await request(app)
-      .get('/rest/user/change-password?new=foo&repeat=bar')
+      .post('/rest/user/change-password')
+      .send({ new: 'foo', repeat: 'bar' })
 
     assert.equal(res.status, 401)
     assert.ok(res.text.includes('New and repeated password do not match'))
   })
 
-  void it('GET password change without passing an authorization token', async () => {
+  void it('POST password change without passing an authorization token', async () => {
     const res = await request(app)
-      .get('/rest/user/change-password?new=foo&repeat=foo')
+      .post('/rest/user/change-password')
+      .send({ new: 'foo', repeat: 'foo' })
 
     assert.equal(res.status, 500)
     assert.ok(res.headers['content-type']?.includes('text/html'))
@@ -78,9 +84,10 @@ void describe('/rest/user/change-password', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
-  void it('GET password change with passing unrecognized authorization token', async () => {
+  void it('POST password change with passing unrecognized authorization token', async () => {
     const res = await request(app)
-      .get('/rest/user/change-password?new=foo&repeat=foo')
+      .post('/rest/user/change-password')
+      .send({ new: 'foo', repeat: 'foo' })
       .set({ Authorization: 'Bearer unknown' })
 
     assert.equal(res.status, 500)
@@ -89,17 +96,83 @@ void describe('/rest/user/change-password', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
-  void it('GET password change for Bender without current password using GET request', async () => {
+  void it('POST password change for Bender without current password', async () => {
     const { token } = await login(app, {
       email: 'bender@' + config.get<string>('application.domain'),
       password: 'OhG0dPlease1nsertLiquor!'
     })
 
     const res = await request(app)
-      .get('/rest/user/change-password?new=slurmCl4ssic&repeat=slurmCl4ssic')
+      .post('/rest/user/change-password')
+      .send({ new: 'slurmCl4ssic', repeat: 'slurmCl4ssic' })
       .set({ Authorization: 'Bearer ' + token })
 
     assert.equal(res.status, 200)
+  })
+})
+
+void describe('/rest/user/change-password via GET', () => {
+  void it('GET password change with passwords in query string does not change the password', async () => {
+    const { token } = await login(app, {
+      email: 'bender@' + config.get<string>('application.domain'),
+      password: 'slurmCl4ssic'
+    })
+
+    const res = await request(app)
+      .get('/rest/user/change-password?current=slurmCl4ssic&new=foo&repeat=foo')
+      .set({ Authorization: 'Bearer ' + token })
+
+    assert.ok(!res.text.includes('"user"'))
+    assert.ok(!res.text.includes('slurmCl4ssic'))
+    await login(app, { email: 'bender@' + config.get<string>('application.domain'), password: 'slurmCl4ssic' })
+  })
+
+  void it('Query string and Referer containing passwords are not written to the access log', async () => {
+    const runId = 'log-redaction-' + Date.now()
+    const secret = 'S3cret' + runId
+    await request(app)
+      .get('/rest/languages?current=' + secret)
+      .set({ Referer: 'http://localhost:3000/rest/user/change-password?current=' + secret + '&new=x&repeat=x', 'User-Agent': runId })
+      .expect(200)
+
+    const logFile = path.resolve('logs/access.log.' + new Date().toISOString().slice(0, 10))
+    let line: string | undefined
+    for (let i = 0; i < 20 && line === undefined; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      const log = await fs.readFile(logFile, 'utf8').catch(() => '')
+      line = log.split('\n').find(l => l.includes(runId))
+    }
+    assert.ok(line)
+    assert.ok(line.includes('"GET /rest/languages HTTP/1.1"'))
+    assert.ok(line.includes('"http://localhost:3000/rest/user/change-password"'))
+    assert.ok(!line.includes(secret))
+  })
+})
+
+void describe('/rest/user/change-password with malformed JSON', () => {
+  void it('POST malformed JSON body does not echo submitted passwords', async () => {
+    const res = await request(app)
+      .post('/rest/user/change-password')
+      .set({ 'content-type': 'application/json' })
+      .send('S3cr3tPw!')
+
+    assert.equal(res.status, 500)
+    assert.ok(!res.text.includes('S3cr3tPw!'))
+  })
+
+  void it('POST non-string current password is rejected without echoing it', async () => {
+    const { token } = await login(app, {
+      email: 'bender@' + config.get<string>('application.domain'),
+      password: 'slurmCl4ssic'
+    })
+
+    const res = await request(app)
+      .post('/rest/user/change-password')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ current: 987654321, new: 'foo', repeat: 'foo' })
+
+    assert.equal(res.status, 401)
+    assert.ok(!res.text.includes('987654321'))
   })
 })
 
