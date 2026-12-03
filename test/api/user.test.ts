@@ -15,11 +15,13 @@ import * as utils from '../../lib/utils'
 
 let app: Express
 let authHeader: Record<string, string>
+let customerHeader: Record<string, string>
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
-  authHeader = { Authorization: `Bearer ${security.authorize()}`, 'content-type': 'application/json' }
+  authHeader = { Authorization: `Bearer ${security.authorize({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' } })}`, 'content-type': 'application/json' }
+  customerHeader = { Authorization: `Bearer ${security.authorize({ data: { id: 2, email: 'jim@juice-sh.op', role: 'customer' } })}`, 'content-type': 'application/json' }
 }, { timeout: 60000 })
 
 const jsonHeader = { 'content-type': 'application/json' }
@@ -30,9 +32,42 @@ void describe('/api/Users', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('GET all users', async () => {
+  void it('GET all users is forbidden for non-admin users', async () => {
+    const res = await request(app).get('/api/Users').set(customerHeader)
+    assert.equal(res.status, 403)
+  })
+
+  void it('GET all users is forbidden with a token claiming admin role without valid signature', async () => {
+    const [header, , signature] = security.authorize().split('.')
+    const forgedPayload = Buffer.from(JSON.stringify({ data: { id: 2, role: 'admin' } })).toString('base64url')
+    const res = await request(app).get('/api/Users').set({ Authorization: `Bearer ${header}.${forgedPayload}.${signature}` })
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET all users as admin', async () => {
     const res = await request(app).get('/api/Users').set(authHeader)
     assert.equal(res.status, 200)
+  })
+
+  void it('GET all users filtered by allowed column as admin', async () => {
+    const res = await request(app).get('/api/Users?role=admin').set(authHeader)
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.length > 0)
+    for (const user of res.body.data) {
+      assert.equal(user.role, 'admin')
+    }
+  })
+
+  void it('GET all users filtered by hidden column is rejected', async () => {
+    const res = await request(app).get('/api/Users?password=0192023a7bbd73250516f069df18b500').set(authHeader)
+    assert.equal(res.status, 400)
+  })
+
+  void it('GET all users with full-text search or sorting is rejected', async () => {
+    let res = await request(app).get('/api/Users?q=0192023a').set(authHeader)
+    assert.equal(res.status, 400)
+    res = await request(app).get('/api/Users?sort=password').set(authHeader)
+    assert.equal(res.status, 400)
   })
 
   void it('GET all users doesnt include passwords', async () => {
@@ -214,9 +249,21 @@ void describe('/api/Users/:id', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('GET existing user by id', async () => {
-    const res = await request(app).get('/api/Users/1').set(authHeader)
+  void it('GET existing user by id as admin', async () => {
+    const res = await request(app).get('/api/Users/2').set(authHeader)
     assert.equal(res.status, 200)
+  })
+
+  void it('GET own user by id as non-admin user', async () => {
+    const res = await request(app).get('/api/Users/2').set(customerHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.id, 2)
+    assert.equal(res.body.data.password, undefined)
+  })
+
+  void it('GET other user by id is forbidden for non-admin users', async () => {
+    const res = await request(app).get('/api/Users/1').set(customerHeader)
+    assert.equal(res.status, 403)
   })
 
   void it('PUT update existing user is forbidden via API even when authenticated', async () => {

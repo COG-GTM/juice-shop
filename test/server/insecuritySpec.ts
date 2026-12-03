@@ -5,10 +5,12 @@
 
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
+import crypto from 'node:crypto'
 import chai from 'chai'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
-import type { Request } from 'express'
+import type { Request, Response } from 'express'
+import sinon from 'sinon'
 const expect = chai.expect
 
 describe('insecurity', () => {
@@ -201,6 +203,92 @@ describe('insecurity', () => {
       expect(security.hmac('admin123')).to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
       expect(security.hmac('password')).to.equal('da28fc4354f4a458508a461fbae364720c4249c27f10fccf68317fc4bf6531ed')
       expect(security.hmac('')).to.equal('f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')
+    })
+  })
+
+  describe('isAdmin', () => {
+    const run = (middleware: any, req: any) => {
+      const next = sinon.spy()
+      const res: any = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+      middleware(req, res as Response, next)
+      return { next, res }
+    }
+    const bearer = (token: string) => ({ headers: { authorization: `Bearer ${token}` }, params: {} })
+
+    it('allows tokens with admin role', () => {
+      const { next } = run(security.isAdmin(), bearer(security.authorize({ data: { role: 'admin' } })))
+      expect(next.calledOnce).to.equal(true)
+    })
+
+    it('rejects tokens with non-admin role', () => {
+      const { next, res } = run(security.isAdmin(), bearer(security.authorize({ data: { role: 'customer' } })))
+      expect(next.called).to.equal(false)
+      expect(res.status.calledWith(403)).to.equal(true)
+    })
+
+    it('rejects unsigned tokens claiming admin role', () => {
+      const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ data: { role: 'admin' } })).toString('base64url')
+      const { next, res } = run(security.isAdmin(), bearer(`${header}.${payload}.`))
+      expect(next.called).to.equal(false)
+      expect(res.status.calledWith(403)).to.equal(true)
+    })
+
+    it('rejects HMAC-signed tokens claiming admin role', () => {
+      const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ data: { role: 'admin' } })).toString('base64url')
+      const signature = crypto.createHmac('sha256', security.publicKey).update(`${header}.${payload}`).digest('base64url')
+      const { next, res } = run(security.isAdmin(), bearer(`${header}.${payload}.${signature}`))
+      expect(next.called).to.equal(false)
+      expect(res.status.calledWith(403)).to.equal(true)
+    })
+
+    it('rejects requests without token', () => {
+      const { next, res } = run(security.isAdmin(), { headers: {}, params: {} })
+      expect(next.called).to.equal(false)
+      expect(res.status.calledWith(403)).to.equal(true)
+    })
+  })
+
+  describe('isAdminOrSelf', () => {
+    const run = (token: string, id: string) => {
+      const next = sinon.spy()
+      const res: any = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+      security.isAdminOrSelf()({ headers: { authorization: `Bearer ${token}` }, params: { id } } as any, res as Response, next)
+      return { next, res }
+    }
+
+    it('allows users to access their own record', () => {
+      expect(run(security.authorize({ data: { id: 2, role: 'customer' } }), '2').next.calledOnce).to.equal(true)
+    })
+
+    it('rejects users accessing another record', () => {
+      const { next, res } = run(security.authorize({ data: { id: 2, role: 'customer' } }), '1')
+      expect(next.called).to.equal(false)
+      expect(res.status.calledWith(403)).to.equal(true)
+    })
+
+    it('allows admins to access any record', () => {
+      expect(run(security.authorize({ data: { id: 1, role: 'admin' } }), '2').next.calledOnce).to.equal(true)
+    })
+  })
+
+  describe('allowQueryParams', () => {
+    const run = (query: Record<string, string>) => {
+      const next = sinon.spy()
+      const res: any = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+      security.allowQueryParams(['email', 'role'])({ query } as any, res as Response, next)
+      return { next, res }
+    }
+
+    it('passes requests with only allowed query parameters', () => {
+      expect(run({ role: 'admin' }).next.calledOnce).to.equal(true)
+    })
+
+    it('rejects requests with other query parameters', () => {
+      const { next, res } = run({ role: 'admin', password: 'x' })
+      expect(next.called).to.equal(false)
+      expect(res.status.calledWith(400)).to.equal(true)
     })
   })
 })
