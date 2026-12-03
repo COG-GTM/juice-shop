@@ -41,6 +41,35 @@ interface IAuthenticatedUsers {
 }
 
 export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
+
+const PASSWORD_HASH_SCHEME = 'scrypt'
+const PASSWORD_KEY_LENGTH = 64
+const newPasswordSalt = () => crypto.randomBytes(16).toString('hex')
+const formatPasswordHash = (salt: string, key: Buffer) => `${PASSWORD_HASH_SCHEME}$${salt}$${key.toString('hex')}`
+const passwordSaltOf = (storedHash?: string) => {
+  const [scheme, salt] = typeof storedHash === 'string' ? storedHash.split('$') : []
+  return scheme === PASSWORD_HASH_SCHEME && /^[0-9a-f]{32}$/.test(salt) ? salt : newPasswordSalt()
+}
+
+export const hashPassword = (password: string) => {
+  const salt = newPasswordSalt()
+  return formatPasswordHash(salt, crypto.scryptSync(password, salt, PASSWORD_KEY_LENGTH))
+}
+
+export const hashPasswordWithSaltOf = async (password: string, storedHash?: string) => {
+  const salt = passwordSaltOf(storedHash)
+  const key = await new Promise<Buffer>((resolve, reject) => {
+    crypto.scrypt(password, salt, PASSWORD_KEY_LENGTH, (err, derivedKey) => { err ? reject(err) : resolve(derivedKey) })
+  })
+  return formatPasswordHash(salt, key)
+}
+
+export const verifyPassword = async (password: string, storedHash?: string) => {
+  if (typeof password !== 'string' || typeof storedHash !== 'string') return false
+  const candidate = Buffer.from(await hashPasswordWithSaltOf(password, storedHash))
+  const expected = Buffer.from(storedHash)
+  return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected)
+}
 export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
 
 export const cutOffPoisonNullByte = (str: string) => {

@@ -196,6 +196,45 @@ describe('insecurity', () => {
     })
   })
 
+  describe('hashPassword', () => {
+    it('returns a salted scrypt hash instead of an unsalted MD5 digest', () => {
+      const stored = security.hashPassword('admin123')
+      expect(stored).to.match(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/)
+      expect(stored).to.not.contain(security.hash('admin123'))
+    })
+
+    it('uses a fresh salt for every hash of the same password', () => {
+      expect(security.hashPassword('admin123')).to.not.equal(security.hashPassword('admin123'))
+    })
+  })
+
+  describe('hashPasswordWithSaltOf', () => {
+    it('reproduces the stored hash for the correct password', async () => {
+      const stored = security.hashPassword('admin123')
+      expect(await security.hashPasswordWithSaltOf('admin123', stored)).to.equal(stored)
+      expect(await security.hashPasswordWithSaltOf('admin1234', stored)).to.not.equal(stored)
+    })
+
+    it('uses a random salt when no valid stored hash is given', async () => {
+      expect(await security.hashPasswordWithSaltOf('admin123')).to.match(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/)
+      expect(await security.hashPasswordWithSaltOf('admin123', security.hash('admin123'))).to.not.equal(await security.hashPasswordWithSaltOf('admin123', security.hash('admin123')))
+    })
+  })
+
+  describe('verifyPassword', () => {
+    it('accepts only the correct password', async () => {
+      const stored = security.hashPassword('ncc-1701')
+      expect(await security.verifyPassword('ncc-1701', stored)).to.equal(true)
+      expect(await security.verifyPassword('ncc-1702', stored)).to.equal(false)
+      expect(await security.verifyPassword('', stored)).to.equal(false)
+    })
+
+    it('rejects legacy MD5 hashes and missing values', async () => {
+      expect(await security.verifyPassword('ncc-1701', security.hash('ncc-1701'))).to.equal(false)
+      expect(await security.verifyPassword('ncc-1701', undefined)).to.equal(false)
+    })
+  })
+
   describe('hmac', () => {
     it('returns SHA-256 HMAC with "pa4qacea4VK9t9nGv7yZtwmj" as salt any input string', () => {
       expect(security.hmac('admin123')).to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
