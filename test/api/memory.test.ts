@@ -26,6 +26,18 @@ void describe('/rest/memories', () => {
     assert.equal(res.status, 200)
   })
 
+  void it('GET memories does not expose sensitive user fields', async () => {
+    const res = await request(app)
+      .get('/rest/memories')
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.some((memory: { User: { username?: string } | null }) => memory.User?.username))
+    for (const memory of res.body.data) {
+      if (memory.User !== null) {
+        assert.deepEqual(Object.keys(memory.User).sort(), ['id', 'username'])
+      }
+    }
+  })
+
   void it('GET memories via a valid authorization token', async () => {
     const { token } = await login(app, {
       email: 'jim@' + config.get<string>('application.domain'),
