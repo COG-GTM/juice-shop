@@ -52,4 +52,9 @@ describe('videoHandler', () => {
     getVideo()({ headers: { range: 'bytes=abc' } } as any, res)
     expect(res.writeHead).to.have.been.calledWith(416, { 'Content-Range': 'bytes */1000' })
   })
+
+  it('should respond with 416 for a malformed range start with a numeric end', () => {
+    getVideo()({ headers: { range: 'bytes=abc-100' } } as any, res)
+    expect(res.writeHead).to.have.been.calledWith(416, { 'Content-Range': 'bytes */1000' })
+  })
 })

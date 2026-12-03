@@ -25,7 +25,7 @@ export const getVideo = () => {
       const parts = range.replace(/bytes=/, '').split('-')
       let start = parseInt(parts[0], 10)
       let end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1
-      if (isNaN(start) && parts[1]) {
+      if (parts[0].trim() === '' && parts[1]) {
         start = Math.max(fileSize - end, 0)
         end = fileSize - 1
       }
