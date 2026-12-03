@@ -47,4 +47,27 @@ void describe('/rest/user/authentication-details', () => {
     assert.ok(jim, 'Expected to find jim in the user list')
     assert.equal(typeof jim.lastLoginTime, 'number')
   })
+
+  void it('GET ignores lastLoginTime from forged unsigned tokens', async () => {
+    const users = await request(app)
+      .get('/rest/user/authentication-details')
+      .set(authHeader)
+    const jimId = users.body.data.find((user: any) => user.email.startsWith('jim@')).id
+
+    const forgedIat = 1234567890
+    const b64url = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    const forgedToken = `${b64url({ alg: 'none', typ: 'JWT' })}.${b64url({ data: { id: jimId }, iat: forgedIat })}.`
+
+    await request(app)
+      .get('/rest/user/whoami')
+      .set('Authorization', `Bearer ${forgedToken}`)
+
+    const res = await request(app)
+      .get('/rest/user/authentication-details')
+      .set(authHeader)
+
+    assert.equal(res.status, 200)
+    const jim = res.body.data.find((user: any) => user.id === jimId)
+    assert.equal(jim.lastLoginTime, null)
+  })
 })

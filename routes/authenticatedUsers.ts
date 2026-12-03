@@ -5,7 +5,10 @@
 import { type Request, type Response, type NextFunction } from 'express'
 import { UserModel } from '../models/user'
 import { decode } from 'jsonwebtoken'
+import jws from 'jws'
 import * as security from '../lib/insecurity'
+
+const isVerifiedServerToken = (token: string) => jws.decode(token)?.header?.alg === 'RS256' && security.verify(token)
 
 async function retrieveUserList (req: Request, res: Response, next: NextFunction) {
   try {
@@ -16,7 +19,7 @@ async function retrieveUserList (req: Request, res: Response, next: NextFunction
       data: users.map((user) => {
         const userToken = security.authenticatedUsers.tokenOf(user)
         let lastLoginTime: number | null = null
-        if (userToken) {
+        if (userToken && isVerifiedServerToken(userToken)) {
           const parsedToken = decode(userToken, { json: true })
           lastLoginTime = parsedToken ? Math.floor(new Date(parsedToken?.iat ?? 0 * 1000).getTime()) : null
         }
