@@ -15,11 +15,16 @@ import * as utils from '../../lib/utils'
 
 let app: Express
 let authHeader: Record<string, string>
+let customerAuthHeader: Record<string, string>
+let customerId: number
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
-  authHeader = { Authorization: `Bearer ${security.authorize()}`, 'content-type': 'application/json' }
+  authHeader = { Authorization: `Bearer ${security.authorize({ data: { role: security.roles.admin } })}`, 'content-type': 'application/json' }
+  const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+  customerAuthHeader = { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+  customerId = security.decode(token).data.id
 }, { timeout: 60000 })
 
 const jsonHeader = { 'content-type': 'application/json' }
@@ -28,6 +33,11 @@ void describe('/api/Users', () => {
   void it('GET all users is forbidden via public API', async () => {
     const res = await request(app).get('/api/Users')
     assert.equal(res.status, 401)
+  })
+
+  void it('GET all users is forbidden for non-admin users', async () => {
+    const res = await request(app).get('/api/Users').set(customerAuthHeader)
+    assert.equal(res.status, 403)
   })
 
   void it('GET all users', async () => {
@@ -217,6 +227,17 @@ void describe('/api/Users/:id', () => {
   void it('GET existing user by id', async () => {
     const res = await request(app).get('/api/Users/1').set(authHeader)
     assert.equal(res.status, 200)
+  })
+
+  void it('GET own user by id', async () => {
+    const res = await request(app).get('/api/Users/' + customerId).set(customerAuthHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.email, 'jim@juice-sh.op')
+  })
+
+  void it('GET other user by id is forbidden for non-admin users', async () => {
+    const res = await request(app).get('/api/Users/1').set(customerAuthHeader)
+    assert.equal(res.status, 403)
   })
 
   void it('PUT update existing user is forbidden via API even when authenticated', async () => {

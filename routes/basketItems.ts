@@ -6,6 +6,7 @@
 import { type Request, type Response, type NextFunction } from 'express'
 import { BasketItemModel } from '../models/basketitem'
 import { QuantityModel } from '../models/quantity'
+import { BasketModel } from '../models/basket'
 import * as challengeUtils from '../lib/challengeUtils'
 
 import * as utils from '../lib/utils'
@@ -51,6 +52,36 @@ export function addBasketItem () {
       } catch (error) {
         next(error)
       }
+    }
+  }
+}
+
+export function getBasketItems () {
+  return async (req: Request, res: Response) => {
+    const user = security.authenticatedUsers.from(req)
+    if (user?.data?.id === undefined) {
+      res.status(401).json({ status: 'error', message: 'Unauthorized' })
+      return
+    }
+    const baskets = await BasketModel.findAll({ where: { UserId: user.data.id }, attributes: ['id'] })
+    const basketItems = await BasketItemModel.findAll({ where: { BasketId: baskets.map(basket => basket.id) } })
+    res.json({ status: 'success', data: basketItems })
+  }
+}
+
+export function checkBasketItemOwnership () {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const user = security.authenticatedUsers.from(req)
+    if (user?.data?.id === undefined) {
+      res.status(401).json({ status: 'error', message: 'Unauthorized' })
+      return
+    }
+    const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
+    const basket = item?.BasketId != null ? await BasketModel.findOne({ where: { id: item.BasketId, UserId: user.data.id } }) : null
+    if (basket != null) {
+      next()
+    } else {
+      res.status(404).json({ status: 'error', message: 'Not found' })
     }
   }
 }
