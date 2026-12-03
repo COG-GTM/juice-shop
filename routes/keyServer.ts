@@ -14,7 +14,7 @@ export function serveKeyFiles () {
     if (file.includes('/')) {
       res.status(403)
       next(new Error('File names cannot contain forward slashes!'))
-    } else if (path.resolve('encryptionkeys/', file) === path.resolve(privateKeyFile)) {
+    } else if (path.resolve('encryptionkeys/', file).toLowerCase() === path.resolve(privateKeyFile).toLowerCase()) {
       res.status(403)
       next(new Error('Access to the JWT signing key is forbidden!'))
     } else if (file === 'jwt.pub') {
