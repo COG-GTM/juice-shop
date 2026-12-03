@@ -689,7 +689,8 @@
 			2,
 			6,
 			7,
-			8
+			8,
+			9
 		]
 	},
 	"directoryListingChallenge_1_correct.ts": {
@@ -764,29 +765,43 @@
 		"removed": []
 	},
 	"loginAdminChallenge_1.ts": {
-		"added": [],
+		"added": [
+			17
+		],
 		"removed": [
 			17,
-			18
+			18,
+			19
 		]
 	},
 	"loginAdminChallenge_2.ts": {
-		"added": [],
-		"removed": []
+		"added": [
+			17
+		],
+		"removed": [
+			17
+		]
 	},
 	"loginAdminChallenge_3.ts": {
-		"added": [],
-		"removed": []
+		"added": [
+			17
+		],
+		"removed": [
+			17
+		]
 	},
 	"loginAdminChallenge_4_correct.ts": {
 		"added": [],
 		"removed": []
 	},
 	"loginBenderChallenge_1.ts": {
-		"added": [],
+		"added": [
+			17
+		],
 		"removed": [
 			17,
-			18
+			18,
+			19
 		]
 	},
 	"loginBenderChallenge_2_correct.ts": {
@@ -794,11 +809,17 @@
 		"removed": []
 	},
 	"loginBenderChallenge_3.ts": {
-		"added": [],
-		"removed": []
+		"added": [
+			17
+		],
+		"removed": [
+			17
+		]
 	},
 	"loginBenderChallenge_4.ts": {
-		"added": [],
+		"added": [
+			17
+		],
 		"removed": []
 	},
 	"loginJimChallenge_1_correct.ts": {
@@ -806,18 +827,27 @@
 		"removed": []
 	},
 	"loginJimChallenge_2.ts": {
-		"added": [],
+		"added": [
+			17
+		],
 		"removed": []
 	},
 	"loginJimChallenge_3.ts": {
-		"added": [],
-		"removed": []
+		"added": [
+			17
+		],
+		"removed": [
+			17
+		]
 	},
 	"loginJimChallenge_4.ts": {
-		"added": [],
+		"added": [
+			17
+		],
 		"removed": [
 			17,
-			18
+			18,
+			19
 		]
 	},
 	"nftMintChallenge_1.sol": {
@@ -1267,7 +1297,9 @@
 	},
 	"unionSqlInjectionChallenge_1.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			6
+		]
 	},
 	"unionSqlInjectionChallenge_2_correct.ts": {
 		"added": [
@@ -1285,7 +1317,8 @@
 			6,
 			7,
 			8,
-			9
+			9,
+			10
 		]
 	},
 	"weakPasswordChallenge_1_correct.ts": {
