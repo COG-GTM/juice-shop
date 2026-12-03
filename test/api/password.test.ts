@@ -6,6 +6,8 @@
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
@@ -123,6 +125,23 @@ void describe('/rest/user/change-password via GET', () => {
     assert.ok(!res.text.includes('"user"'))
     assert.ok(!res.text.includes('slurmCl4ssic'))
     await login(app, { email: 'bender@' + config.get<string>('application.domain'), password: 'slurmCl4ssic' })
+  })
+
+  void it('Referer containing passwords is not written to the access log', async () => {
+    const secret = 'r3ferrerS3cret' + Date.now()
+    await request(app)
+      .get('/rest/languages')
+      .set({ Referer: 'http://localhost:3000/rest/user/change-password?current=' + secret + '&new=x&repeat=x' })
+      .expect(200)
+
+    const logFile = path.resolve('logs/access.log.' + new Date().toISOString().slice(0, 10))
+    let log = ''
+    for (let i = 0; i < 20 && !log.includes('/rest/languages'); i++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      log = await fs.readFile(logFile, 'utf8').catch(() => '')
+    }
+    assert.ok(log.includes('"http://localhost:3000/rest/user/change-password"'))
+    assert.ok(!log.includes(secret))
   })
 })
 
