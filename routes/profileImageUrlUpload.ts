@@ -8,7 +8,7 @@ import dns from 'node:dns'
 import net from 'node:net'
 import http from 'node:http'
 import https from 'node:https'
-import { finished } from 'node:stream/promises'
+import { pipeline } from 'node:stream/promises'
 import { type Request, type Response, type NextFunction } from 'express'
 
 import * as security from '../lib/insecurity'
@@ -65,10 +65,11 @@ async function fetchPublicImage (url: string) {
     const request = (parsedUrl.protocol === 'https:' ? https : http).get(parsedUrl, { lookup: publicOnlyLookup, timeout: 10000 }, resolve)
     request.on('timeout', () => request.destroy(new Error('image URL request timed out')))
     request.on('error', reject)
+    request.on('close', () => { reject(new Error('image URL connection closed without a response')) })
   })
-  const statusCode = response.statusCode ?? 0
-  if (statusCode < 200 || statusCode >= 300 || !response.headers['content-type']?.toLowerCase().startsWith('image/')) {
-    response.resume()
+  const encoding = response.headers['content-encoding']
+  if (response.statusCode !== 200 || !response.headers['content-type']?.toLowerCase().startsWith('image/') || (encoding !== undefined && encoding !== 'identity')) {
+    response.destroy()
     throw new Error('url returned a non-OK status code or a non-image response')
   }
   return response
@@ -85,7 +86,7 @@ export function profileImageUrlUpload () {
           const response = await fetchPublicImage(url)
           const ext = ['jpg', 'jpeg', 'png', 'svg', 'gif'].includes(url.split('.').slice(-1)[0].toLowerCase()) ? url.split('.').slice(-1)[0].toLowerCase() : 'jpg'
           const fileStream = fs.createWriteStream(`frontend/dist/frontend/assets/public/images/uploads/${loggedInUser.data.id}.${ext}`, { flags: 'w' })
-          await finished(response.pipe(fileStream))
+          await pipeline(response, fileStream)
           const user = await UserModel.findByPk(loggedInUser.data.id)
           await user?.update({ profileImage: `/assets/public/images/uploads/${loggedInUser.data.id}.${ext}` })
         } catch (error) {

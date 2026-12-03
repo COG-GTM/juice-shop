@@ -3,9 +3,11 @@
  * SPDX-License-Identifier: MIT
  */
 
+import fs from 'node:fs'
 import http from 'node:http'
 import dns from 'node:dns'
 import { EventEmitter } from 'node:events'
+import { Readable, Writable } from 'node:stream'
 import { type AddressInfo } from 'node:net'
 import sinon from 'sinon'
 import chai from 'chai'
@@ -118,5 +120,62 @@ describe('profileImageUrlUpload', () => {
     expect(lookups[0]).to.deep.equal({ host: 'public.test', error: null, address: '93.184.216.34' })
     expect(lookups[1].error?.message).to.match(/non-public address: 10\.0\.0\.1/)
     expect(lookups[2].host).to.equal('93.184.216.34')
+  })
+
+  describe('response handling', () => {
+    let written: Buffer[]
+
+    const respondWith = (statusCode: number, headers: Record<string, string>, body: Readable) => {
+      sinon.stub(http, 'get').callsFake(((url: URL, options: any, callback: (res: any) => void) => {
+        const request = new EventEmitter()
+        Object.assign(body, { statusCode, headers })
+        process.nextTick(() => { callback(body) })
+        return request
+      }) as any)
+    }
+
+    beforeEach(() => {
+      written = []
+      sinon.stub(fs, 'createWriteStream').callsFake((() => new Writable({
+        write (chunk, encoding, callback) { written.push(chunk); callback() }
+      })) as any)
+    })
+
+    it('saves a public image locally', async () => {
+      respondWith(200, { 'content-type': 'image/png' }, Readable.from([Buffer.from('PNGDATA')]))
+      await upload('http://93.184.216.34/a.png')
+      expect(update).to.have.been.calledWith({ profileImage: '/assets/public/images/uploads/42.png' })
+      expect(Buffer.concat(written).toString()).to.equal('PNGDATA')
+    })
+
+    it('falls back for empty, non-image or encoded responses', async () => {
+      for (const [statusCode, headers] of [[204, { 'content-type': 'image/png' }], [200, { 'content-type': 'text/html' }], [200, { 'content-type': 'image/png', 'content-encoding': 'gzip' }]] as const) {
+        sinon.restore()
+        update = sinon.stub().resolves()
+        sinon.stub(UserModel, 'findByPk').resolves({ update } as any)
+        sinon.stub(security.authenticatedUsers, 'get').returns({ data: { id: 42 } } as any)
+        respondWith(statusCode, headers, Readable.from([Buffer.from('DATA')]))
+        await upload('http://93.184.216.34/a.png')
+        expect(update).to.have.been.calledWith({ profileImage: 'http://93.184.216.34/a.png' })
+      }
+    })
+
+    it('falls back when the image body stalls and is destroyed', async () => {
+      const body = new Readable({ read () {} })
+      respondWith(200, { 'content-type': 'image/png' }, body)
+      setTimeout(() => body.destroy(new Error('image URL request timed out')), 20)
+      await upload('http://93.184.216.34/a.png')
+      expect(update).to.have.been.calledWith({ profileImage: 'http://93.184.216.34/a.png' })
+    })
+
+    it('falls back when the connection closes without a response', async () => {
+      sinon.stub(http, 'get').callsFake((() => {
+        const request = new EventEmitter()
+        process.nextTick(() => request.emit('close'))
+        return request
+      }) as any)
+      await upload('http://93.184.216.34/a.png')
+      expect(update).to.have.been.calledWith({ profileImage: 'http://93.184.216.34/a.png' })
+    })
   })
 })
