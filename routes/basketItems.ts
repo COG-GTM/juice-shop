@@ -6,6 +6,7 @@
 import { type Request, type Response, type NextFunction } from 'express'
 import { BasketItemModel } from '../models/basketitem'
 import { QuantityModel } from '../models/quantity'
+import { BasketModel } from '../models/basket'
 import * as challengeUtils from '../lib/challengeUtils'
 
 import * as utils from '../lib/utils'
@@ -55,6 +56,42 @@ export function addBasketItem () {
   }
 }
 
+export function getBasketItems () {
+  return async (req: Request, res: Response) => {
+    const userId = (security.verify(utils.jwtFrom(req)) && security.decode(utils.jwtFrom(req)))?.data?.id
+    if (userId === undefined) {
+      res.status(401).json({ status: 'error', message: 'Unauthorized' })
+      return
+    }
+    const baskets = await BasketModel.findAll({ where: { UserId: userId }, attributes: ['id'] })
+    const basketItems = await BasketItemModel.findAll({ where: { BasketId: baskets.map(basket => basket.id) } })
+    res.json({ status: 'success', data: basketItems })
+  }
+}
+
+export function checkBasketItemOwnership () {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (await isOwnBasketItem(req, res)) {
+      next()
+    }
+  }
+}
+
+async function isOwnBasketItem (req: Request, res: Response) {
+  const userId = (security.verify(utils.jwtFrom(req)) && security.decode(utils.jwtFrom(req)))?.data?.id
+  if (userId === undefined) {
+    res.status(401).json({ status: 'error', message: 'Unauthorized' })
+    return false
+  }
+  const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
+  const basket = item?.BasketId != null ? await BasketModel.findOne({ where: { id: item.BasketId, UserId: userId } }) : null
+  if (basket == null) {
+    res.status(404).json({ status: 'error', message: 'Not found' })
+    return false
+  }
+  return true
+}
+
 export function quantityCheckBeforeBasketItemAddition () {
   return (req: Request, res: Response, next: NextFunction) => {
     void quantityCheck(req, res, next, req.body.ProductId, req.body.quantity).catch((error: Error) => {
@@ -68,6 +105,9 @@ export function quantityCheckBeforeBasketItemUpdate () {
       const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
       const user = security.authenticatedUsers.from(req)
       challengeUtils.solveIf(challenges.basketManipulateChallenge, () => { return user && req.body.BasketId && user.bid != req.body.BasketId }) // eslint-disable-line eqeqeq
+      if (!(await isOwnBasketItem(req, res))) {
+        return
+      }
       if (req.body.quantity) {
         if (item == null) {
           throw new Error('No such item found!')

@@ -453,6 +453,14 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.get('/api/Deliverys/:id', utils.asyncHandler(delivery.getDeliveryMethod()))
   // vuln-code-snippet end changeProductChallenge
 
+  /* Ownership and role checks for generated API endpoints */
+  app.get('/api/Users', security.isAdmin())
+  app.get('/api/Users/:id', security.isAdminOrSelf())
+  app.get('/api/BasketItems', utils.asyncHandler(basketItems.getBasketItems()))
+  app.use('/api/BasketItems/:id', utils.asyncHandler(basketItems.checkBasketItemOwnership()))
+  app.delete('/api/Feedbacks/:id', security.isAdmin())
+  app.put('/api/Addresss/:id', security.isAuthorized(), utils.asyncHandler(address.checkAddressOwnership()))
+
   /* Verify the 2FA Token */
   app.post('/rest/2fa/verify',
     rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
