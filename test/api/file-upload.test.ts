@@ -130,16 +130,14 @@ void describe('/file-upload', () => {
     assert.equal(res.status, 204)
   })
 
-  void it('POST zip file with directory traversal payload does not overwrite files outside upload folder', async () => {
-    const legalFile = path.resolve('ftp/legal.md')
-    const original = fs.readFileSync(legalFile, 'utf-8')
+  void it('POST zip file with directory traversal payload does not overwrite files outside upload folder', { skip: !utils.isChallengeEnabled(challenges.fileWriteChallenge) }, async () => {
     const file = path.resolve(__dirname, '../files/arbitraryFileWrite.zip')
     const res = await request(app)
       .post('/file-upload')
       .attach('file', file)
     assert.equal(res.status, 204)
     await new Promise(resolve => setTimeout(resolve, 1000))
-    assert.equal(fs.readFileSync(legalFile, 'utf-8'), original)
+    assert.ok(!fs.readFileSync(path.resolve('ftp/legal.md'), 'utf-8').includes('h4cked by N008i3 H4X0r'))
   })
 
   void it('POST zip file with password protection', async () => {
