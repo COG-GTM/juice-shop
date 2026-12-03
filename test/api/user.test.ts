@@ -163,6 +163,41 @@ void describe('/api/Users', () => {
     assert.equal(res.body.data.role, 'customer')
   })
 
+  void it('POST new user ignores privileged and internal fields', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set(jsonHeader)
+      .send({
+        id: 999999,
+        email: 'horst6@horstma.nn',
+        password: 'hooooorst',
+        deluxeToken: 'forged',
+        totpSecret: 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH',
+        isActive: false
+      })
+    assert.equal(res.status, 201)
+    assert.notEqual(res.body.data.id, 999999)
+    assert.equal(res.body.data.role, 'customer')
+    assert.equal(res.body.data.deluxeToken, '')
+    assert.equal(res.body.data.isActive, true)
+
+    const login = await request(app)
+      .post('/rest/user/login')
+      .set(jsonHeader)
+      .send({ email: 'horst6@horstma.nn', password: 'hooooorst' })
+    assert.equal(login.status, 200)
+    assert.equal(typeof login.body.authentication.token, 'string')
+  })
+
+  void it('POST new user with plain-text body does not echo the body', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set('content-type', 'text/plain')
+      .send('secret-plaintext-password')
+    assert.ok(!JSON.stringify(res.body).includes('secret-plaintext-password'))
+    assert.ok(!res.text.includes('secret-plaintext-password'))
+  })
+
   void it('POST new user with invalid role is registered as customer', async () => {
     const res = await request(app)
       .post('/api/Users')
