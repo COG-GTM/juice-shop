@@ -27,7 +27,7 @@ void describe('/rest/app-info', () => {
     assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.deepEqual(Object.keys(res.body).sort(), ['environment', 'name', 'version'])
     assert.equal(res.body.name, config.get<string>('application.name'))
-    assert.equal(res.body.version, utils.version())
+    assert.equal(res.body.version, config.get<boolean>('application.showVersionNumber') ? utils.version() : '')
     assert.equal(res.body.environment, process.env.NODE_ENV ?? '')
   })
 })
