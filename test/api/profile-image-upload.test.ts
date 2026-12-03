@@ -9,6 +9,8 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import path from 'node:path'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 
@@ -98,6 +100,43 @@ void describe('/profile/image/url', () => {
       .redirects(0)
 
     assert.equal(res.status, 302)
+  })
+
+  void it('POST profile image URL does not fetch from loopback or private addresses', async () => {
+    let internalRequests = 0
+    const internalServer = http.createServer((req, res) => {
+      internalRequests++
+      res.end('internal')
+    })
+    await new Promise<void>(resolve => internalServer.listen(0, '127.0.0.1', resolve))
+    const { port } = internalServer.address() as AddressInfo
+
+    try {
+      const { token } = await login(app, {
+        email: `jim@${config.get<string>('application.domain')}`,
+        password: 'ncc-1701'
+      })
+
+      for (const imageUrl of [
+        `http://127.0.0.1:${port}/image.png`,
+        `http://localhost:${port}/image.png`,
+        `http://[::ffff:127.0.0.1]:${port}/image.png`,
+        `http://0x7f000001:${port}/image.png`,
+        'http://169.254.169.254/latest/meta-data/',
+        'file:///etc/passwd'
+      ]) {
+        const res = await request(app)
+          .post('/profile/image/url')
+          .set('Cookie', `token=${token}`)
+          .field('imageUrl', imageUrl)
+          .redirects(0)
+
+        assert.equal(res.status, 302)
+      }
+      assert.equal(internalRequests, 0)
+    } finally {
+      internalServer.close()
+    }
   })
 
   void it('POST profile image URL forbidden for anonymous user', { skip: 'FIXME runs into "socket hang up"' }, async () => {

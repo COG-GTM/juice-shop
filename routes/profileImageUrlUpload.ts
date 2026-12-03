@@ -4,7 +4,10 @@
  */
 
 import fs from 'node:fs'
-import { Readable } from 'node:stream'
+import dns from 'node:dns'
+import http from 'node:http'
+import https from 'node:https'
+import net from 'node:net'
 import { finished } from 'node:stream/promises'
 import { type Request, type Response, type NextFunction } from 'express'
 
@@ -12,6 +15,60 @@ import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
 import logger from '../lib/logger'
+
+const MAX_REDIRECTS = 5
+
+const blockedIpv4Addresses = new net.BlockList()
+const blockedIpv6Addresses = new net.BlockList()
+for (const [network, prefix] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
+  ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]
+] as const) blockedIpv4Addresses.addSubnet(network, prefix, 'ipv4')
+for (const [network, prefix] of [
+  ['::', 96], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['100::', 64], ['2001:db8::', 32],
+  ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]
+] as const) blockedIpv6Addresses.addSubnet(network, prefix, 'ipv6')
+
+export function isBlockedAddress (address: string) {
+  const family = net.isIP(address)
+  if (family === 0) return true
+  return family === 6 ? blockedIpv6Addresses.check(address, 'ipv6') : blockedIpv4Addresses.check(address, 'ipv4')
+}
+
+const publicOnlyLookup = ((hostname: string, options: dns.LookupOptions, callback: (...args: any[]) => void) => {
+  dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) return callback(err)
+    if (addresses.length === 0 || addresses.some(({ address }) => isBlockedAddress(address))) {
+      return callback(new Error(`${hostname} resolves to a blocked address`))
+    }
+    if (options.all) return callback(null, addresses)
+    callback(null, addresses[0].address, addresses[0].family)
+  })
+}) as unknown as net.LookupFunction
+
+async function fetchFromPublicHost (url: string, redirectsLeft = MAX_REDIRECTS): Promise<http.IncomingMessage> {
+  const target = new URL(url)
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') throw new Error('only http(s) URLs are allowed')
+  const host = target.hostname.replace(/^\[(.*)\]$/, '$1')
+  if (net.isIP(host) !== 0 && isBlockedAddress(host)) throw new Error(`${host} is a blocked address`)
+
+  const client = target.protocol === 'https:' ? https : http
+  const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
+    client.get(target, { lookup: publicOnlyLookup }, resolve).on('error', reject)
+  })
+  const status = response.statusCode ?? 0
+  if (status >= 300 && status < 400 && response.headers.location) {
+    response.resume()
+    if (redirectsLeft <= 0) throw new Error('too many redirects')
+    return await fetchFromPublicHost(new URL(response.headers.location, target).href, redirectsLeft - 1)
+  }
+  if (status < 200 || status >= 300) {
+    response.resume()
+    throw new Error('url returned a non-OK status code')
+  }
+  return response
+}
 
 export function profileImageUrlUpload () {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -21,13 +78,10 @@ export function profileImageUrlUpload () {
       const loggedInUser = security.authenticatedUsers.get(req.cookies.token)
       if (loggedInUser) {
         try {
-          const response = await fetch(url)
-          if (!response.ok || !response.body) {
-            throw new Error('url returned a non-OK status code or an empty body')
-          }
+          const response = await fetchFromPublicHost(url)
           const ext = ['jpg', 'jpeg', 'png', 'svg', 'gif'].includes(url.split('.').slice(-1)[0].toLowerCase()) ? url.split('.').slice(-1)[0].toLowerCase() : 'jpg'
           const fileStream = fs.createWriteStream(`frontend/dist/frontend/assets/public/images/uploads/${loggedInUser.data.id}.${ext}`, { flags: 'w' })
-          await finished(Readable.fromWeb(response.body as any).pipe(fileStream))
+          await finished(response.pipe(fileStream))
           const user = await UserModel.findByPk(loggedInUser.data.id)
           await user?.update({ profileImage: `/assets/public/images/uploads/${loggedInUser.data.id}.${ext}` })
         } catch (error) {
