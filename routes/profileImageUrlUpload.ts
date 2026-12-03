@@ -16,17 +16,19 @@ import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
 import logger from '../lib/logger'
 
-const blockedAddresses = new net.BlockList()
+// Separate lists per family: a mixed BlockList matches every IPv4 address against the ::ffff:0:0/96 subnet
+const blockedIPv4 = new net.BlockList()
 for (const [network, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]] as const) {
-  blockedAddresses.addSubnet(network, prefix, 'ipv4')
+  blockedIPv4.addSubnet(network, prefix, 'ipv4')
 }
+const blockedIPv6 = new net.BlockList()
 for (const [network, prefix] of [['::', 128], ['::1', 128], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) {
-  blockedAddresses.addSubnet(network, prefix, 'ipv6')
+  blockedIPv6.addSubnet(network, prefix, 'ipv6')
 }
 
 function assertPublicAddress (address: string) {
   const family = net.isIP(address)
-  if (family === 0 || blockedAddresses.check(address, family === 4 ? 'ipv4' : 'ipv6')) {
+  if (family === 0 || (family === 4 ? blockedIPv4.check(address, 'ipv4') : blockedIPv6.check(address, 'ipv6'))) {
     throw new Error(`image URL resolves to a non-public address: ${address}`)
   }
 }

@@ -4,6 +4,8 @@
  */
 
 import http from 'node:http'
+import dns from 'node:dns'
+import { EventEmitter } from 'node:events'
 import { type AddressInfo } from 'node:net'
 import sinon from 'sinon'
 import chai from 'chai'
@@ -93,5 +95,28 @@ describe('profileImageUrlUpload', () => {
     const req = await upload('http://localhost:3000/solve/challenges/server-side?key=tRy_H4rd3r_n0thIng_iS_Imp0ssibl3')
     expect(req.app.locals.abused_ssrf_bug).to.equal(true)
     expect(receivedRequests).to.equal(0)
+  })
+
+  it('connects to public addresses', async () => {
+    sinon.stub(dns, 'lookup').callsFake(((hostname: string, options: any, callback: any) => {
+      callback(null, [{ address: hostname === 'public.test' ? '93.184.216.34' : '10.0.0.1', family: 4 }])
+    }) as any)
+    const lookups: Array<{ host: string, error: Error | null, address: string }> = []
+    sinon.stub(http, 'get').callsFake(((url: URL, options: any) => {
+      const request = new EventEmitter()
+      options.lookup(url.hostname, {}, (error: Error | null, address: string) => {
+        lookups.push({ host: url.hostname, error, address })
+        process.nextTick(() => request.emit('error', new Error('stop')))
+      })
+      return request
+    }) as any)
+
+    await upload('http://public.test/a.png')
+    await upload('http://private.test/a.png')
+    await upload('http://93.184.216.34/a.png')
+
+    expect(lookups[0]).to.deep.equal({ host: 'public.test', error: null, address: '93.184.216.34' })
+    expect(lookups[1].error?.message).to.match(/non-public address: 10\.0\.0\.1/)
+    expect(lookups[2].host).to.equal('93.184.216.34')
   })
 })
