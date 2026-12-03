@@ -235,6 +235,12 @@ void describe('/api/Users/:id', () => {
     assert.equal(res.body.data.email, 'jim@juice-sh.op')
   })
 
+  void it('GET own user by zero-padded id', async () => {
+    const res = await request(app).get('/api/Users/0' + customerId).set(customerAuthHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.email, 'jim@juice-sh.op')
+  })
+
   void it('GET other user by id is forbidden for non-admin users', async () => {
     const res = await request(app).get('/api/Users/1').set(customerAuthHeader)
     assert.equal(res.status, 403)
