@@ -31,12 +31,16 @@ const loadPrivateKey = (): string => {
     return fs.readFileSync(privateKeyFile, 'utf8')
   }
   const generatedKey = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+  const tempFile = `${privateKeyFile}.${process.pid}.tmp`
   try {
-    fs.writeFileSync(privateKeyFile, generatedKey, { flag: 'wx', mode: 0o600 })
+    fs.writeFileSync(tempFile, generatedKey, { mode: 0o600 })
+    fs.linkSync(tempFile, privateKeyFile) // atomic publish; fails with EEXIST if another process won the race
   } catch (error: any) {
     if (error?.code === 'EEXIST') {
       return fs.readFileSync(privateKeyFile, 'utf8')
     }
+  } finally {
+    fs.rmSync(tempFile, { force: true })
   }
   return generatedKey
 }
