@@ -215,9 +215,19 @@ describe('SearchResultComponent', () => {
         expect(component.dataSource.filter).toEqual('product search')
     })
 
-    it('should pass the search query as trusted HTML', () => {
+    it('should not pass the search query as trusted HTML', () => {
         activatedRoute.setQueryParameter('<script>scripttag</script>')
         component.filterTable()
-        expect(sanitizer.bypassSecurityTrustHtml).toHaveBeenCalledWith('<script>scripttag</script>')
+        expect(sanitizer.bypassSecurityTrustHtml).not.toHaveBeenCalledWith('<script>scripttag</script>')
+        expect(component.searchValue).toBe('<script>scripttag</script>')
+    })
+
+    it('should render the search query as plain text', () => {
+        activatedRoute.setQueryParameter('<iframe src="javascript:alert(`xss`)">')
+        component.filterTable()
+        fixture.detectChanges()
+        const searchValue: HTMLElement = fixture.nativeElement.querySelector('#searchValue')
+        expect(searchValue.textContent).toBe('<iframe src="javascript:alert(`xss`)">')
+        expect(searchValue.querySelector('iframe')).toBeNull()
     })
 })
