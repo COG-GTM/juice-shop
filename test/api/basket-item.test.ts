@@ -171,6 +171,14 @@ void describe('/api/BasketItems/:id', () => {
     assert.equal(res.status, 404)
   })
 
+  void it('PUT update basket item of another user does not reveal stock limits', async () => {
+    const res = await request(app)
+      .put('/api/BasketItems/1')
+      .set(authHeader)
+      .send({ quantity: 1000 })
+    assert.equal(res.status, 404)
+  })
+
   void it('DELETE basket item of another user is forbidden', async () => {
     const res = await request(app)
       .delete('/api/BasketItems/1')

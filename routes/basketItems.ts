@@ -58,12 +58,12 @@ export function addBasketItem () {
 
 export function getBasketItems () {
   return async (req: Request, res: Response) => {
-    const user = security.authenticatedUsers.from(req)
-    if (user?.data?.id === undefined) {
+    const userId = (security.verify(utils.jwtFrom(req)) && security.decode(utils.jwtFrom(req)))?.data?.id
+    if (userId === undefined) {
       res.status(401).json({ status: 'error', message: 'Unauthorized' })
       return
     }
-    const baskets = await BasketModel.findAll({ where: { UserId: user.data.id }, attributes: ['id'] })
+    const baskets = await BasketModel.findAll({ where: { UserId: userId }, attributes: ['id'] })
     const basketItems = await BasketItemModel.findAll({ where: { BasketId: baskets.map(basket => basket.id) } })
     res.json({ status: 'success', data: basketItems })
   }
@@ -71,19 +71,25 @@ export function getBasketItems () {
 
 export function checkBasketItemOwnership () {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const user = security.authenticatedUsers.from(req)
-    if (user?.data?.id === undefined) {
-      res.status(401).json({ status: 'error', message: 'Unauthorized' })
-      return
-    }
-    const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
-    const basket = item?.BasketId != null ? await BasketModel.findOne({ where: { id: item.BasketId, UserId: user.data.id } }) : null
-    if (basket != null) {
+    if (await isOwnBasketItem(req, res)) {
       next()
-    } else {
-      res.status(404).json({ status: 'error', message: 'Not found' })
     }
   }
+}
+
+async function isOwnBasketItem (req: Request, res: Response) {
+  const userId = (security.verify(utils.jwtFrom(req)) && security.decode(utils.jwtFrom(req)))?.data?.id
+  if (userId === undefined) {
+    res.status(401).json({ status: 'error', message: 'Unauthorized' })
+    return false
+  }
+  const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
+  const basket = item?.BasketId != null ? await BasketModel.findOne({ where: { id: item.BasketId, UserId: userId } }) : null
+  if (basket == null) {
+    res.status(404).json({ status: 'error', message: 'Not found' })
+    return false
+  }
+  return true
 }
 
 export function quantityCheckBeforeBasketItemAddition () {
@@ -99,6 +105,9 @@ export function quantityCheckBeforeBasketItemUpdate () {
       const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
       const user = security.authenticatedUsers.from(req)
       challengeUtils.solveIf(challenges.basketManipulateChallenge, () => { return user && req.body.BasketId && user.bid != req.body.BasketId }) // eslint-disable-line eqeqeq
+      if (!(await isOwnBasketItem(req, res))) {
+        return
+      }
       if (req.body.quantity) {
         if (item == null) {
           throw new Error('No such item found!')
