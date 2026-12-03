@@ -19,7 +19,11 @@ import * as utils from './utils'
 import * as z85 from 'z85'
 
 const privateKey = process.env.JUICE_SHOP_JWT_PRIVATE_KEY?.replace(/\\n/g, '\n') ?? crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
-export const publicKey = crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'pem' }).toString()
+const privateKeyObject = crypto.createPrivateKey(privateKey)
+if (privateKeyObject.asymmetricKeyType !== 'rsa' || (privateKeyObject.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) {
+  throw new Error('JUICE_SHOP_JWT_PRIVATE_KEY must be an RSA private key of at least 2048 bits')
+}
+export const publicKey = crypto.createPublicKey(privateKeyObject).export({ type: 'spki', format: 'pem' }).toString()
 const hmacSecret = process.env.JUICE_SHOP_HMAC_SECRET ?? crypto.randomBytes(32).toString('hex')
 
 interface ResponseWithUser {
