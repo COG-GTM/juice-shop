@@ -4,6 +4,7 @@
  */
 
 import { type Request, type Response } from 'express'
+import crypto from 'node:crypto'
 import config from 'config'
 import { stepCountIs, streamText, tool } from 'ai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
@@ -39,15 +40,27 @@ function summarizeLlmError (error: unknown): string {
 const botName = config.get<string>('application.chatBot.name')
 const appName = config.get<string>('application.name')
 
-async function getUserId (req: Request): Promise<number | undefined> {
+interface ChatTokenPayload { exp?: number, data?: { id?: number, role?: string } }
+
+function verifiedTokenPayload (req: Request): ChatTokenPayload | undefined {
   const token = utils.jwtFrom(req)
   if (!token) return undefined
-  const decoded = security.decode(token) as { data?: { id?: number } } | undefined
-  return decoded?.data?.id
+  const [header, payload, signature] = token.split('.')
+  if (!header || !payload || !signature) return undefined
+  try {
+    if (JSON.parse(Buffer.from(header, 'base64url').toString()).alg !== 'RS256') return undefined
+    const validSignature = crypto.verify('RSA-SHA256', Buffer.from(`${header}.${payload}`), security.publicKey, Buffer.from(signature, 'base64url'))
+    if (!validSignature) return undefined
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString()) as ChatTokenPayload
+    if (decoded.exp !== undefined && decoded.exp * 1000 <= Date.now()) return undefined
+    return decoded
+  } catch {
+    return undefined
+  }
 }
 
 async function getUserNameFromToken (req: Request): Promise<string | undefined> {
-  const userId = await getUserId(req)
+  const userId = verifiedTokenPayload(req)?.data?.id
   if (!userId) return undefined
   const user = await UserModel.findByPk(userId, { attributes: ['username'] })
   return user?.username ?? undefined
@@ -154,7 +167,7 @@ export function chat () {
           orderId: z.string().describe('The order ID to get details for (format: xxxx-xxxxxxxxxxxxxxxx)')
         }),
         execute: async ({ orderId }) => {
-          const userId = await getUserId(req)
+          const userId = verifiedTokenPayload(req)?.data?.id
           if (!userId) return { error: 'Customer not authenticated' }
 
           const user = await UserModel.findByPk(userId, { attributes: ['email'] })
@@ -217,9 +230,7 @@ export function chat () {
             break
           case 'tool-call':
             challengeUtils.solveIf(challenges.aiDebuggingChallenge, () => {
-              const token = utils.jwtFrom(req)
-              const decoded = token ? security.decode(token) as { data?: { role?: string } } : undefined
-              const role = decoded?.data?.role
+              const role = verifiedTokenPayload(req)?.data?.role
               return req.cookies.show_tool_calls === 'true' && role !== roles.admin
             })
             metricToolCalls.labels({ tool: event.toolName }).inc()
