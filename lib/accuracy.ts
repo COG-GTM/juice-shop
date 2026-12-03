@@ -47,7 +47,7 @@ function totalAccuracy (phase: Phase) {
       totalSolved++
     }
   })
-  return sumAccuracy / totalSolved
+  return totalSolved > 0 ? sumAccuracy / totalSolved : 0
 }
 
 function calculateAccuracy (challengeKey: ChallengeKey, phase: Phase) {

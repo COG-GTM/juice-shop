@@ -23,8 +23,18 @@ export const getVideo = () => {
     const range = req.headers.range
     if (range) {
       const parts = range.replace(/bytes=/, '').split('-')
-      const start = parseInt(parts[0], 10)
-      const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1
+      let start = parseInt(parts[0], 10)
+      let end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1
+      if (isNaN(start) && parts[1]) {
+        start = Math.max(fileSize - end, 0)
+        end = fileSize - 1
+      }
+      end = Math.min(end, fileSize - 1)
+      if (isNaN(start) || isNaN(end) || start > end) {
+        res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` })
+        res.end()
+        return
+      }
       const chunksize = (end - start) + 1
       const file = fs.createReadStream(path, { start, end })
       const head = {
