@@ -252,12 +252,11 @@ jobs:
         run: npm install
       - name: "Generate ephemeral JWT signing key and deluxe token secret"
         run: |
-          {
-            echo "JWT_PRIVATE_KEY<<EOF"
-            openssl genrsa 2048
-            echo "EOF"
-            echo "DELUXE_TOKEN_SECRET=$(openssl rand -hex 32)"
-          } >> "$GITHUB_ENV"
+          openssl genrsa -out "$RUNNER_TEMP/jwt.key" 2048
+          DELUXE_TOKEN_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$DELUXE_TOKEN_SECRET"
+          echo "JWT_PRIVATE_KEY_FILE=$RUNNER_TEMP/jwt.key" >> "$GITHUB_ENV"
+          echo "DELUXE_TOKEN_SECRET=$DELUXE_TOKEN_SECRET" >> "$GITHUB_ENV"
       - name: "Execute end-to-end tests on Ubuntu"
         if: ${{ matrix.os == 'ubuntu-latest' }}
         uses: cypress-io/github-action@57b70560982e6a11d23d4b8bec7f8a487cdbb71b #v6.7.8
@@ -319,12 +318,11 @@ jobs:
           tar -zxf juice-shop-*.tgz
       - name: "Generate ephemeral JWT signing key and deluxe token secret"
         run: |
-          {
-            echo "JWT_PRIVATE_KEY<<EOF"
-            openssl genrsa 2048
-            echo "EOF"
-            echo "DELUXE_TOKEN_SECRET=$(openssl rand -hex 32)"
-          } >> "$GITHUB_ENV"
+          openssl genrsa -out "$RUNNER_TEMP/jwt.key" 2048
+          DELUXE_TOKEN_SECRET="$(openssl rand -hex 32)"
+          echo "::add-mask::$DELUXE_TOKEN_SECRET"
+          echo "JWT_PRIVATE_KEY_FILE=$RUNNER_TEMP/jwt.key" >> "$GITHUB_ENV"
+          echo "DELUXE_TOKEN_SECRET=$DELUXE_TOKEN_SECRET" >> "$GITHUB_ENV"
       - name: "Execute smoke test"
         run: |
           cd dist/juice-shop_*
@@ -337,16 +335,10 @@ jobs:
     steps:
       - name: "Check out Git repository"
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4.2.2
-      - name: "Generate ephemeral JWT signing key and deluxe token secret"
-        run: |
-          {
-            echo "JWT_PRIVATE_KEY<<EOF"
-            openssl genrsa 2048
-            echo "EOF"
-            echo "DELUXE_TOKEN_SECRET=$(openssl rand -hex 32)"
-          } >> "$GITHUB_ENV"
       - name: "Execute smoke test on Docker"
-        run: docker compose -f docker-compose.test.yml up --exit-code-from sut
+        run: |
+          JWT_PRIVATE_KEY="$(openssl genrsa 2048)" DELUXE_TOKEN_SECRET="$(openssl rand -hex 32)" \
+            docker compose -f docker-compose.test.yml up --exit-code-from sut
   docker:
     if: github.repository == 'juice-shop/juice-shop' && github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')
     needs: [frontend-test, server-test, api-test, e2e-test, custom-config-test, docker-test]
