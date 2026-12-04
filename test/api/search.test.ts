@@ -11,6 +11,7 @@ import config from 'config'
 import type { Product as ProductConfig } from '../../lib/config.types'
 import { createTestApp } from './helpers/setup'
 import * as models from '../../models/index'
+import logger from '../../lib/logger'
 
 const christmasProduct = config.get<ProductConfig[]>('products').filter(({ useForChristmasSpecialChallenge }) => useForChristmasSpecialChallenge)[0]
 const pastebinLeakProduct = config.get<ProductConfig[]>('products').filter(({ keywordsForPastebinDataLeakChallenge }) => keywordsForPastebinDataLeakChallenge)[0]
@@ -122,21 +123,25 @@ void describe('/rest/products/search', () => {
     assert.equal(res.body.data.length, 0)
   })
 
-  void it('GET product search returns generic error without database details when query fails', async () => {
+  void it('GET product search returns generic error and logs single-line message when query fails', async () => {
     const originalQuery = models.sequelize.query.bind(models.sequelize)
     const queryMock = mock.method(models.sequelize, 'query', async (sql: string, ...args: any[]) => {
       if (typeof sql === 'string' && sql.startsWith('SELECT * FROM Products WHERE ((name LIKE :pattern')) {
-        throw new Error('SQLITE_ERROR: no such table: Products')
+        throw new Error('SQLITE_ERROR: no such table: Products\nerror: forged log entry')
       }
       return await (originalQuery as any)(sql, ...args)
     })
+    const errorLogMock = mock.method(logger, 'error', () => logger)
     try {
       const res = await request(app)
         .get('/rest/products/search')
         .query({ q: 'apple' })
       assert.equal(res.status, 500)
       assert.deepEqual(res.body, { error: 'Search failed' })
+      assert.equal(errorLogMock.mock.callCount(), 1)
+      assert.ok(!String(errorLogMock.mock.calls[0].arguments[0]).includes('\n'))
     } finally {
+      errorLogMock.mock.restore()
       queryMock.mock.restore()
     }
   })
