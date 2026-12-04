@@ -1,6 +1,9 @@
 tasks:
   - init: npm install
-    command: npm start
+    command: |
+      export JWT_PRIVATE_KEY="${JWT_PRIVATE_KEY:-$(openssl genrsa 2048)}"
+      export DELUXE_TOKEN_SECRET="${DELUXE_TOKEN_SECRET:-$(openssl rand -hex 32)}"
+      npm start
 
 ports:
   - name: OWASP Juice Shop
