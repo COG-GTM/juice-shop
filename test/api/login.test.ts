@@ -10,6 +10,8 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { googleTokenInfo, loginWithGoogle, mockGoogleTokenInfo } from './helpers/auth'
+import { UserModel } from '../../models/user'
+import { WalletModel } from '../../models/wallet'
 
 let app: Express
 
@@ -163,6 +165,29 @@ void describe('/rest/user/login', () => {
       })
 
     assert.equal(res.status, 401)
+  })
+
+  void it('POST login fails for a Google account even when it has a matching stored password', async () => {
+    const { umail } = await loginWithGoogle(app, 'google.with.password@gmail.com')
+    const user = await UserModel.findOne({ where: { email: umail } })
+    assert.ok(user)
+    user.set('password', 'S3cretPassw0rd!')
+    await user.save()
+
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: umail, password: 'S3cretPassw0rd!' })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST with Google access token creates a wallet for a new Google account', async () => {
+    const { umail } = await loginWithGoogle(app, 'google.wallet@gmail.com')
+    const user = await UserModel.findOne({ where: { email: umail } })
+    assert.ok(user)
+
+    assert.equal(await WalletModel.count({ where: { UserId: user.id } }), 1)
   })
 
   void it('POST login with WHERE-clause disabling SQL injection attack', async () => {
@@ -334,6 +359,20 @@ void describe('/rest/user/oauth/google', () => {
       .post('/rest/user/oauth/google')
       .set({ 'content-type': 'application/json' })
       .send({ email: 'bjoern.kimminich@gmail.com' })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST with Google access token for a different Google subject with the same email is rejected', async () => {
+    await loginWithGoogle(app, 'reassigned@gmail.com')
+
+    const res = await postGoogleLogin(googleTokenInfo('reassigned@gmail.com', { sub: 'another-google-subject' }))
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST with Google access token without subject is rejected', async () => {
+    const res = await postGoogleLogin(googleTokenInfo('bjoern.kimminich@gmail.com', { sub: undefined }))
 
     assert.equal(res.status, 401)
   })

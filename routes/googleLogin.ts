@@ -8,6 +8,8 @@ import config from 'config'
 import { BasketModel } from '../models/basket'
 import { UserModel } from '../models/user'
 import { OAuthAccountModel } from '../models/oauthAccount'
+import { WalletModel } from '../models/wallet'
+import * as models from '../models/index'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 import * as challengeUtils from '../lib/challengeUtils'
@@ -21,13 +23,24 @@ interface GoogleTokenInfo {
   email?: string
   email_verified?: string | boolean
   expires_in?: string | number
+  sub?: string
 }
 
-export async function verifyGoogleAccessToken (accessToken: string): Promise<string | null> {
+interface GoogleIdentity {
+  email: string
+  subject: string
+}
+
+export async function verifyGoogleAccessToken (accessToken: string): Promise<GoogleIdentity | null> {
   const clientId = config.get<string>('application.googleOauth.clientId')
   if (!clientId) return null
 
-  const response = await fetch(`${tokenInfoUrl}?access_token=${encodeURIComponent(accessToken)}`, { signal: AbortSignal.timeout(5000) })
+  const response = await fetch(tokenInfoUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ access_token: accessToken }),
+    signal: AbortSignal.timeout(5000)
+  })
   if (!response.ok) return null
 
   const tokenInfo = await response.json() as GoogleTokenInfo
@@ -35,8 +48,9 @@ export async function verifyGoogleAccessToken (accessToken: string): Promise<str
   if (tokenInfo.email_verified !== true && tokenInfo.email_verified !== 'true') return null
   if (!(Number(tokenInfo.expires_in) > 0)) return null
   if (typeof tokenInfo.email !== 'string' || tokenInfo.email.length === 0) return null
+  if (typeof tokenInfo.sub !== 'string' || tokenInfo.sub.length === 0) return null
 
-  return tokenInfo.email
+  return { email: tokenInfo.email, subject: tokenInfo.sub }
 }
 
 export function googleLogin () {
@@ -47,17 +61,26 @@ export function googleLogin () {
     }
 
     try {
-      const email = await verifyGoogleAccessToken(accessToken).catch(() => null)
-      if (!email) {
+      const identity = await verifyGoogleAccessToken(accessToken).catch(() => null)
+      if (identity == null) {
         return res.status(401).send(res.__('Invalid email or password.'))
       }
+      const { email, subject } = identity
 
       let user = await UserModel.findOne({ where: { email } })
       if (user == null) {
-        user = await UserModel.create({ email })
-        await OAuthAccountModel.create({ UserId: user.id, provider: 'google' })
-      } else if (await OAuthAccountModel.count({ where: { UserId: user.id, provider: 'google' } }) === 0) {
-        return res.status(401).send(res.__('Invalid email or password.'))
+        user = await models.sequelize.transaction(async (transaction) => {
+          const newUser = await UserModel.create({ email }, { transaction })
+          await OAuthAccountModel.create({ UserId: newUser.id, provider: 'google', subject }, { transaction })
+          await WalletModel.create({ UserId: newUser.id }, { transaction })
+          return newUser
+        })
+      } else {
+        const account = await OAuthAccountModel.findOne({ where: { UserId: user.id, provider: 'google' } })
+        if (account == null || (account.subject != null && account.subject !== subject)) {
+          return res.status(401).send(res.__('Invalid email or password.'))
+        }
+        if (account.subject == null) await account.update({ subject })
       }
 
       challengeUtils.solveIf(challenges.oauthUserPasswordChallenge, () => { return email === 'bjoern.kimminich@gmail.com' })

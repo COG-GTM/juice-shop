@@ -19,6 +19,7 @@ InferCreationAttributes<OAuthAccount>
   declare id: CreationOptional<number>
   declare UserId: number
   declare provider: string
+  declare subject: CreationOptional<string | null>
 }
 
 const OAuthAccountModelInit = (sequelize: Sequelize) => {
@@ -38,6 +39,10 @@ const OAuthAccountModelInit = (sequelize: Sequelize) => {
         validate: {
           isIn: [['google']]
         }
+      },
+      subject: {
+        type: DataTypes.STRING,
+        allowNull: true
       }
     },
     {

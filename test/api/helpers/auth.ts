@@ -59,6 +59,7 @@ export function googleTokenInfo (email: string, overrides: Record<string, unknow
     aud: config.get<string>('application.googleOauth.clientId'),
     azp: config.get<string>('application.googleOauth.clientId'),
     email,
+    sub: `google-${email}`,
     email_verified: 'true',
     expires_in: '3599',
     ...overrides
