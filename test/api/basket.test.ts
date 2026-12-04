@@ -65,16 +65,25 @@ void describe('/rest/basket/:id', () => {
       .get('/rest/basket/1')
       .set({ Authorization: 'Bearer ' + unsignedToken, 'content-type': 'application/json' })
     assert.equal(res.status, 401)
+    const jwtGateRes = await request(app)
+      .get('/api/Users')
+      .set({ Authorization: 'Bearer ' + unsignedToken, 'content-type': 'application/json' })
+    assert.equal(jwtGateRes.status, 401)
   })
 
   void it('GET basket rejects JWT HMAC-signed with the public RSA key', async () => {
     const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
     const payload = Buffer.from(JSON.stringify({ data: { id: 1, email: 'rsa_lord@juice-sh.op' }, iat: 1508639612, exp: 9999999999 })).toString('base64url')
     const signature = crypto.createHmac('sha256', security.publicKey).update(`${header}.${payload}`).digest('base64url')
+    const forgedToken = `${header}.${payload}.${signature}`
     const res = await request(app)
       .get('/rest/basket/1')
-      .set({ Authorization: `Bearer ${header}.${payload}.${signature}`, 'content-type': 'application/json' })
+      .set({ Authorization: `Bearer ${forgedToken}`, 'content-type': 'application/json' })
     assert.equal(res.status, 401)
+    const jwtGateRes = await request(app)
+      .get('/api/Users')
+      .set({ Authorization: `Bearer ${forgedToken}`, 'content-type': 'application/json' })
+    assert.equal(jwtGateRes.status, 401)
   })
 })
 
