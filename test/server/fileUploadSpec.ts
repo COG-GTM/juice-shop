@@ -6,7 +6,7 @@
 import chai from 'chai'
 import { challenges } from '../../data/datacache'
 import { type Challenge } from 'data/types'
-import { checkUploadSize, checkFileType } from '../../routes/fileUpload'
+import { checkUploadSize, checkFileType, handleYamlUpload } from '../../routes/fileUpload'
 
 const expect = chai.expect
 
@@ -62,5 +62,40 @@ describe('fileUpload', () => {
     checkFileType(req, res, () => {})
 
     expect(challenges.uploadTypeChallenge.solved).to.equal(false)
+  })
+
+  describe('handleYamlUpload', () => {
+    beforeEach(() => {
+      challenges.deprecatedInterfaceChallenge = { solved: true, save } as unknown as Challenge
+      challenges.yamlBombChallenge = { solved: true, save } as unknown as Challenge
+      res = { status: () => res, end: () => {} }
+    })
+
+    afterEach(() => {
+      delete (global as any).yamlFunctionExecuted
+    })
+
+    it('should reject a !!js/function toJSON payload without executing it', () => {
+      req.file = {
+        originalname: 'order.yml',
+        buffer: Buffer.from('toJSON: !!js/function "function () { global.yamlFunctionExecuted = true; return [\'yaml\', \'executed\'].join(\'-\') }"')
+      }
+      let error: Error | undefined
+
+      handleYamlUpload(req, res, (err?: Error) => { error = err })
+
+      expect((global as any).yamlFunctionExecuted).to.equal(undefined)
+      expect(error?.message).to.contain('unknown tag')
+      expect(error?.message).to.not.contain('yaml-executed')
+    })
+
+    it('should still echo plain YAML content in the deprecation error', () => {
+      req.file = { originalname: 'order.yaml', buffer: Buffer.from('complaint: broken juicer') }
+      let error: Error | undefined
+
+      handleYamlUpload(req, res, (err?: Error) => { error = err })
+
+      expect(error?.message).to.contain('{"complaint":"broken juicer"}')
+    })
   })
 })
