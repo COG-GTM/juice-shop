@@ -5,9 +5,13 @@
 
 import crypto from 'node:crypto'
 
-process.env.JWT_PRIVATE_KEY ??= crypto.generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
-  publicKeyEncoding: { type: 'pkcs1', format: 'pem' }
-}).privateKey
-process.env.DELUXE_TOKEN_SECRET ??= crypto.randomBytes(32).toString('hex')
+if (!process.env.JWT_PRIVATE_KEY && !process.env.JWT_PRIVATE_KEY_FILE) {
+  process.env.JWT_PRIVATE_KEY = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+    publicKeyEncoding: { type: 'pkcs1', format: 'pem' }
+  }).privateKey
+}
+if (!process.env.DELUXE_TOKEN_SECRET && !process.env.DELUXE_TOKEN_SECRET_FILE) {
+  process.env.DELUXE_TOKEN_SECRET = crypto.randomBytes(32).toString('hex')
+}
