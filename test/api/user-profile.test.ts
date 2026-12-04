@@ -51,4 +51,24 @@ void describe('/profile', () => {
 
     assert.equal(res.status, 302)
   })
+
+  for (const username of ['a#{7*7}', '#{7*7}', 'a!{7*7}']) {
+    void it(`GET user profile renders username ${username} literally instead of evaluating it`, async () => {
+      await request(app)
+        .post('/profile')
+        .set('Cookie', authHeader.Cookie)
+        .type('form')
+        .send({ username })
+        .redirects(0)
+        .expect(302)
+
+      const res = await request(app)
+        .get('/profile')
+        .set(authHeader)
+
+      assert.equal(res.status, 200)
+      assert.ok(res.text.includes(`>${username}</p>`))
+      assert.ok(!res.text.includes('>a49</p>') && !res.text.includes('>49</p>'))
+    })
+  }
 })
