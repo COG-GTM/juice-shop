@@ -4,6 +4,8 @@
  */
 
 import { describe, it, before } from 'node:test'
+import fs from 'node:fs'
+import path from 'node:path'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
@@ -201,10 +203,27 @@ void describe('Hidden URL', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('GET folder containing access log files for "Access Log" challenge', async () => {
+  void it('GET access log file is not served', async () => {
     const res = await request(app)
       .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.headers['content-type']?.includes('application/octet-stream'))
+    assert.ok(!res.text.includes('HTTP/1.1"'))
+  })
+
+  void it('GET access log folder listing is not served', async () => {
+    const res = await request(app)
+      .get('/support/logs')
+    assert.ok(!res.text.includes('access.log'))
+  })
+
+  void it('access log omits query strings of request URL and referrer', async () => {
+    await request(app)
+      .get('/rest/products/search?q=urlQueryProbe')
+      .set('Referer', 'http://localhost:3000/search?q=referrerQueryProbe')
+    await new Promise(resolve => setTimeout(resolve, 500))
+    const log = fs.readFileSync(path.resolve('logs/access.log.' + utils.toISO8601(new Date())), 'utf8')
+    assert.ok(log.includes('"GET /rest/products/search HTTP/1.1"'))
+    assert.ok(!log.includes('urlQueryProbe'))
+    assert.ok(!log.includes('referrerQueryProbe'))
   })
 })
