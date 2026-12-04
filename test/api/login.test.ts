@@ -9,6 +9,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
+import { googleTokenInfo, loginWithGoogle, mockGoogleTokenInfo } from './helpers/auth'
 
 let app: Express
 
@@ -138,7 +139,7 @@ void describe('/rest/user/login', () => {
     assert.equal(res.body.status, 'totp_token_required')
   })
 
-  void it('POST login as bjoern.kimminich@gmail.com with known password', async () => {
+  void it('POST login as Google account bjoern.kimminich@gmail.com with base64-encoded reversed email as password fails', async () => {
     const res = await request(app)
       .post('/rest/user/login')
       .set({ 'content-type': 'application/json' })
@@ -147,9 +148,21 @@ void describe('/rest/user/login', () => {
         password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
       })
 
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.authentication.token, 'string')
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST login with password fails for an account created via Google sign-in', async () => {
+    await loginWithGoogle(app, 'new.google.user@gmail.com')
+
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'new.google.user@gmail.com',
+        password: Buffer.from('new.google.user@gmail.com'.split('').reverse().join('')).toString('base64')
+      })
+
+    assert.equal(res.status, 401)
   })
 
   void it('POST login with WHERE-clause disabling SQL injection attack', async () => {
@@ -237,20 +250,12 @@ void describe('/rest/user/login', () => {
 
 void describe('/rest/saveLoginIp', () => {
   void it('GET last login IP will be saved as True-Client-IP header value', async () => {
-    const loginRes = await request(app)
-      .post('/rest/user/login')
-      .set({ 'content-type': 'application/json' })
-      .send({
-        email: 'bjoern.kimminich@gmail.com',
-        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
-      })
-
-    assert.equal(loginRes.status, 200)
+    const authentication = await loginWithGoogle(app, 'bjoern.kimminich@gmail.com')
 
     const res = await request(app)
       .get('/rest/saveLoginIp')
       .set({
-        Authorization: 'Bearer ' + loginRes.body.authentication.token,
+        Authorization: 'Bearer ' + authentication.token,
         'true-client-ip': '1.2.3.4'
       })
 
@@ -259,23 +264,83 @@ void describe('/rest/saveLoginIp', () => {
   })
 
   void it('GET last login IP will be saved as remote IP when True-Client-IP is not present', { skip: 'FIXME Started to fail regularly on CI under Linux' }, async () => {
-    const loginRes = await request(app)
-      .post('/rest/user/login')
-      .set({ 'content-type': 'application/json' })
-      .send({
-        email: 'bjoern.kimminich@gmail.com',
-        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
-      })
-
-    assert.equal(loginRes.status, 200)
+    const authentication = await loginWithGoogle(app, 'bjoern.kimminich@gmail.com')
 
     const res = await request(app)
       .get('/rest/saveLoginIp')
       .set({
-        Authorization: 'Bearer ' + loginRes.body.authentication.token
+        Authorization: 'Bearer ' + authentication.token
       })
 
     assert.equal(res.status, 200)
     assert.equal(res.body.lastLoginIp, '127.0.0.1')
+  })
+})
+
+void describe('/rest/user/oauth/google', () => {
+  const postGoogleLogin = async (tokenInfo: Record<string, unknown> | null) => {
+    const fetchMock = mockGoogleTokenInfo(tokenInfo)
+    try {
+      return await request(app)
+        .post('/rest/user/oauth/google')
+        .set({ 'content-type': 'application/json' })
+        .send({ accessToken: 'test-access-token' })
+    } finally {
+      fetchMock.mock.restore()
+    }
+  }
+
+  void it('POST with verified Google access token logs in existing Google account', async () => {
+    const res = await postGoogleLogin(googleTokenInfo('bjoern.kimminich@gmail.com'))
+
+    assert.equal(res.status, 200)
+    assert.equal(typeof res.body.authentication.token, 'string')
+    assert.equal(res.body.authentication.umail, 'bjoern.kimminich@gmail.com')
+  })
+
+  void it('POST with verified Google access token creates a new account without password', async () => {
+    const res = await postGoogleLogin(googleTokenInfo('first.time.google@gmail.com'))
+
+    assert.equal(res.status, 200)
+    assert.equal(res.body.authentication.umail, 'first.time.google@gmail.com')
+  })
+
+  void it('POST with Google access token issued to another client is rejected', async () => {
+    const res = await postGoogleLogin(googleTokenInfo('bjoern.kimminich@gmail.com', { aud: 'attacker-client.apps.googleusercontent.com' }))
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST with Google access token for unverified email is rejected', async () => {
+    const res = await postGoogleLogin(googleTokenInfo('bjoern.kimminich@gmail.com', { email_verified: 'false' }))
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST with expired Google access token is rejected', async () => {
+    const res = await postGoogleLogin(googleTokenInfo('bjoern.kimminich@gmail.com', { expires_in: '0' }))
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST with invalid Google access token is rejected', async () => {
+    const res = await postGoogleLogin(null)
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST without access token is rejected', async () => {
+    const res = await request(app)
+      .post('/rest/user/oauth/google')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'bjoern.kimminich@gmail.com' })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST with Google access token for an existing password account is rejected', async () => {
+    const res = await postGoogleLogin(googleTokenInfo(`jim@${config.get<string>('application.domain')}`))
+
+    assert.equal(res.status, 401)
   })
 })

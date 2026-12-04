@@ -17,6 +17,7 @@ import { HintModelInit } from './hint'
 import { ImageCaptchaModelInit } from './imageCaptcha'
 import { MemoryModelInit } from './memory'
 import { PrivacyRequestModelInit } from './privacyRequests'
+import { OAuthAccountModelInit } from './oauthAccount'
 import { ProductModelInit } from './product'
 import { QuantityModelInit } from './quantity'
 import { RecycleModelInit } from './recycle'
@@ -58,6 +59,7 @@ function initModels (seq: Sequelize) {
   ImageCaptchaModelInit(seq)
   MemoryModelInit(seq)
   PrivacyRequestModelInit(seq)
+  OAuthAccountModelInit(seq)
   ProductModelInit(seq)
   QuantityModelInit(seq)
   RecycleModelInit(seq)

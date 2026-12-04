@@ -15,6 +15,7 @@ import { DeliveryModel } from '../models/delivery'
 import { FeedbackModel } from '../models/feedback'
 import { HintModel } from '../models/hint'
 import { MemoryModel } from '../models/memory'
+import { OAuthAccountModel } from '../models/oauthAccount'
 import { ProductModel } from '../models/product'
 import { QuantityModel } from '../models/quantity'
 import { RecycleModel } from '../models/recycle'
@@ -186,13 +187,13 @@ async function createUsers () {
   const users = await loadStaticUserData()
 
   await Promise.all(
-    users.map(async ({ username, email, password, customDomain, key, role, deletedFlag, profileImage, securityQuestion, feedback, address, card, totpSecret, lastLoginIp = '' }) => {
+    users.map(async ({ username, email, password, customDomain, key, role, deletedFlag, profileImage, securityQuestion, feedback, address, card, totpSecret, lastLoginIp = '', authProvider = 'local' }) => {
       try {
         const completeEmail = customDomain ? email : `${email}@${config.get<string>('application.domain')}`
         const user = await UserModel.create({
           username,
           email: completeEmail,
-          password,
+          ...(password !== undefined ? { password } : {}),
           role,
           deluxeToken: role === security.roles.deluxe ? security.deluxeToken(completeEmail) : '',
           profileImage: `assets/public/images/uploads/${profileImage ?? (role === security.roles.admin ? 'defaultAdmin.png' : 'default.svg')}`,
@@ -200,6 +201,7 @@ async function createUsers () {
           lastLoginIp
         })
         datacache.users[key] = user
+        if (authProvider !== 'local') await OAuthAccountModel.create({ UserId: user.id, provider: authProvider })
         if (securityQuestion != null) await createSecurityAnswer(user.id, securityQuestion.id, securityQuestion.answer)
         if (feedback != null) await createFeedback(user.id, feedback.comment, feedback.rating, user.email)
         if (deletedFlag) await deleteUser(user.id)

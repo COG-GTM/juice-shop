@@ -35,13 +35,12 @@ describe('OAuthComponent', () => {
             login: vi.fn().mockName("UserService.login"),
             save: vi.fn().mockName("UserService.save")
         }
-        userService.oauthLogin.mockReturnValue(of({ email: '' }))
-        userService.login.mockReturnValue(of({}))
-        userService.save.mockReturnValue(of({}))
+        userService.oauthLogin.mockReturnValue(of({ token: 'TOKEN', bid: 1 }))
         userService.isLoggedIn = {
             next: vi.fn().mockName("userService.isLoggedIn.next")
         }
         userService.isLoggedIn.next.mockReturnValue({})
+        sessionStorage.setItem('oauth_state', 'STATE')
 
         TestBed.configureTestingModule({
             imports: [RouterTestingModule.withRoutes([
@@ -58,7 +57,7 @@ describe('OAuthComponent', () => {
                 MatTooltipModule,
                 OAuthComponent, LoginComponent],
             providers: [
-                { provide: ActivatedRoute, useValue: { snapshot: { data: { params: '?alt=json&access_token=TEST' } } } },
+                { provide: ActivatedRoute, useValue: { snapshot: { data: { params: '#access_token=TEST&state=STATE' } } } },
                 { provide: UserService, useValue: userService },
                 provideHttpClient(withInterceptorsFromDi()),
                 provideHttpClientTesting()
@@ -77,32 +76,35 @@ describe('OAuthComponent', () => {
         expect(component).toBeTruthy()
     })
 
+    it('sends the Google access token to the server and never creates or uses a password', () => {
+        expect(userService.oauthLogin).toHaveBeenCalledWith('TEST')
+        expect(userService.save).not.toHaveBeenCalled()
+        expect(userService.login).not.toHaveBeenCalled()
+        expect(localStorage.getItem('token')).toBe('TOKEN')
+    })
+
     it('removes authentication token and basket id on failed OAuth login attempt', () => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
+        sessionStorage.setItem('oauth_state', 'STATE')
         userService.oauthLogin.mockReturnValue(throwError({ error: 'Error' }))
         component.ngOnInit()
         expect(localStorage.getItem('token')).toBeNull()
         expect(sessionStorage.getItem('bid')).toBeNull()
     })
 
-    it('will create regular user account with base64 encoded reversed email as password', () => {
-        userService.oauthLogin.mockReturnValue(of({ email: 'test@test.com' }))
-        component.ngOnInit()
-        expect(userService.save).toHaveBeenCalledWith({ email: 'test@test.com', password: 'bW9jLnRzZXRAdHNldA==', passwordRepeat: 'bW9jLnRzZXRAdHNldA==' })
-    })
-
-    it('logs in user even after failed account creation as account might already have existed from previous OAuth login', () => {
-        userService.oauthLogin.mockReturnValue(of({ email: 'test@test.com' }))
-        userService.save.mockReturnValue(throwError({ error: 'Account already exists' }))
-        component.ngOnInit()
-        expect(userService.login).toHaveBeenCalledWith({ email: 'test@test.com', password: 'bW9jLnRzZXRAdHNldA==', oauth: true })
-    })
-
-    it('removes authentication token and basket id on failed subsequent regular login attempt', () => {
+    it('rejects the OAuth redirect when the state does not match', () => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
-        userService.login.mockReturnValue(throwError({ error: 'Error' }))
-        component.login({ email: '' })
+        userService.oauthLogin.mockClear()
+        sessionStorage.setItem('oauth_state', 'OTHER')
+        component.ngOnInit()
+        expect(userService.oauthLogin).not.toHaveBeenCalled()
         expect(localStorage.getItem('token')).toBeNull()
-        expect(sessionStorage.getItem('bid')).toBeNull()
+    })
+
+    it('rejects the OAuth redirect when no state was stored', () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {})
+        userService.oauthLogin.mockClear()
+        component.ngOnInit()
+        expect(userService.oauthLogin).not.toHaveBeenCalled()
     })
 })
