@@ -82,7 +82,7 @@ describe('fileUpload', () => {
       }
       let error: Error | undefined
 
-      handleYamlUpload(req, res, (err?: Error) => { error = err })
+      handleYamlUpload(req, res, (err?: any) => { error = err })
 
       expect((global as any).yamlFunctionExecuted).to.equal(undefined)
       expect(error?.message).to.contain('unknown tag')
@@ -93,7 +93,7 @@ describe('fileUpload', () => {
       req.file = { originalname: 'order.yaml', buffer: Buffer.from('complaint: broken juicer') }
       let error: Error | undefined
 
-      handleYamlUpload(req, res, (err?: Error) => { error = err })
+      handleYamlUpload(req, res, (err?: any) => { error = err })
 
       expect(error?.message).to.contain('{"complaint":"broken juicer"}')
     })
