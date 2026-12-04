@@ -17,7 +17,7 @@ import { RouterTestingModule } from '@angular/router/testing'
 import { OAuthComponent } from './oauth.component'
 import { LoginComponent } from '../login/login.component'
 import { ReactiveFormsModule } from '@angular/forms'
-import { ActivatedRoute } from '@angular/router'
+import { ActivatedRoute, Router } from '@angular/router'
 import { MatTooltipModule } from '@angular/material/tooltip'
 import { of, throwError } from 'rxjs'
 import { UserService } from '../Services/user.service'
@@ -106,5 +106,23 @@ describe('OAuthComponent', () => {
         userService.oauthLogin.mockClear()
         component.ngOnInit()
         expect(userService.oauthLogin).not.toHaveBeenCalled()
+    })
+
+    it('replaces the OAuth callback history entry after successful sign-in', () => {
+        const router = TestBed.inject(Router)
+        const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true)
+        sessionStorage.setItem('oauth_state', 'STATE')
+        component.ngOnInit()
+        expect(navigateSpy).toHaveBeenCalledWith(['/'], { replaceUrl: true })
+    })
+
+    it('hands over to two-factor authentication when the server requires a TOTP token', () => {
+        const router = TestBed.inject(Router)
+        const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true)
+        sessionStorage.setItem('oauth_state', 'STATE')
+        userService.oauthLogin.mockReturnValue(throwError(() => ({ error: { status: 'totp_token_required', data: { tmpToken: 'TMP' } } })))
+        component.ngOnInit()
+        expect(localStorage.getItem('totp_tmp_token')).toBe('TMP')
+        expect(navigateSpy).toHaveBeenCalledWith(['/2fa/enter'], { replaceUrl: true })
     })
 })
