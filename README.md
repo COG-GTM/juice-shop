@@ -63,6 +63,26 @@ For a detailed introduction, full list of features and architecture overview ple
 > [_Setting up external dependencies_ documentation](https://pwning.owasp-juice.shop/companion-guide/snapshot/part1/running.html#_setting_up_external_dependencies)
 > for instructions on configuring local or cloud-based AI providers.
 
+### Required secrets
+
+The server refuses to start unless these secrets are provided as environment variables (or as files referenced by the
+`*_FILE` variant, e.g. `JWT_PRIVATE_KEY_FILE=/run/secrets/jwt.key`):
+
+| Variable              | Purpose                                                                 |
+|:----------------------|:------------------------------------------------------------------------|
+| `JWT_PRIVATE_KEY`     | PEM-encoded RSA private key (2048 bits or more) used to sign login JWTs |
+| `DELUXE_TOKEN_SECRET` | Random secret used to derive deluxe membership tokens                   |
+
+For a local setup you can generate them with:
+
+```bash
+export JWT_PRIVATE_KEY="$(openssl genrsa 2048)"
+export DELUXE_TOKEN_SECRET="$(openssl rand -hex 32)"
+```
+
+The matching public key is derived from `JWT_PRIVATE_KEY` at startup and served at `/encryptionkeys/jwt.pub`. Pass
+both variables to Docker with `docker run -e JWT_PRIVATE_KEY -e DELUXE_TOKEN_SECRET ...`.
+
 ### From Sources
 
 ![GitHub repo size](https://img.shields.io/github/repo-size/juice-shop/juice-shop.svg)
@@ -105,7 +125,7 @@ For a detailed introduction, full list of features and architecture overview ple
 
 1. Install [Docker](https://www.docker.com)
 2. Run `docker pull bkimminich/juice-shop`
-3. Run `docker run --rm -p 127.0.0.1:3000:3000 bkimminich/juice-shop`
+3. Run `docker run --rm -e JWT_PRIVATE_KEY -e DELUXE_TOKEN_SECRET -p 127.0.0.1:3000:3000 bkimminich/juice-shop`
 4. Browse to <http://localhost:3000> (on macOS and Windows browse to
    <http://192.168.99.100:3000> if you are using docker-machine instead of the native docker installation)
 

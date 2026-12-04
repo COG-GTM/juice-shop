@@ -6,12 +6,36 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import crypto from 'node:crypto'
+import jwt from 'jsonwebtoken'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
 const expect = chai.expect
 
 describe('insecurity', () => {
+  describe('signing keys', () => {
+    it('derives the public key from the configured JWT_PRIVATE_KEY', () => {
+      const expected = crypto.createPublicKey(process.env.JWT_PRIVATE_KEY as string).export({ type: 'pkcs1', format: 'pem' }).toString()
+      expect(security.publicKey).to.equal(expected)
+    })
+
+    it('accepts tokens issued by authorize()', () => {
+      expect(security.verify(security.authorize({ data: { email: 'test@juice-sh.op' } }))).to.equal(true)
+    })
+
+    it('rejects RS256 tokens signed with any other private key', () => {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+      const forged = jwt.sign({ data: { id: 1, role: 'admin' } }, privateKey.export({ type: 'pkcs1', format: 'pem' }).toString(), { algorithm: 'RS256' })
+      expect(security.verify(forged)).to.equal(false)
+    })
+
+    it('derives deluxe tokens from DELUXE_TOKEN_SECRET', () => {
+      const expected = crypto.createHmac('sha256', process.env.DELUXE_TOKEN_SECRET as string).update('test@juice-sh.op' + security.roles.deluxe).digest('hex')
+      expect(security.deluxeToken('test@juice-sh.op')).to.equal(expected)
+    })
+  })
+
   describe('cutOffPoisonNullByte', () => {
     it('returns string unchanged if it contains no null byte', () => {
       expect(security.cutOffPoisonNullByte('file.exe.pdf')).to.equal('file.exe.pdf')
