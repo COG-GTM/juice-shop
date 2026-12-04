@@ -3,13 +3,14 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { describe, it, before } from 'node:test'
+import { describe, it, before, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import type { Product as ProductConfig } from '../../lib/config.types'
 import { createTestApp } from './helpers/setup'
+import * as models from '../../models/index'
 
 const christmasProduct = config.get<ProductConfig[]>('products').filter(({ useForChristmasSpecialChallenge }) => useForChristmasSpecialChallenge)[0]
 const pastebinLeakProduct = config.get<ProductConfig[]>('products').filter(({ keywordsForPastebinDataLeakChallenge }) => keywordsForPastebinDataLeakChallenge)[0]
@@ -119,6 +120,25 @@ void describe('/rest/products/search', () => {
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.equal(res.body.data.length, 0)
+  })
+
+  void it('GET product search returns generic error without database details when query fails', async () => {
+    const originalQuery = models.sequelize.query.bind(models.sequelize)
+    const queryMock = mock.method(models.sequelize, 'query', async (sql: string, ...args: any[]) => {
+      if (typeof sql === 'string' && sql.startsWith('SELECT * FROM Products WHERE ((name LIKE :pattern')) {
+        throw new Error('SQLITE_ERROR: no such table: Products')
+      }
+      return await (originalQuery as any)(sql, ...args)
+    })
+    try {
+      const res = await request(app)
+        .get('/rest/products/search')
+        .query({ q: 'apple' })
+      assert.equal(res.status, 500)
+      assert.deepEqual(res.body, { error: 'Search failed' })
+    } finally {
+      queryMock.mock.restore()
+    }
   })
 
   void it('GET product search with empty search parameter returns all products', async () => {
