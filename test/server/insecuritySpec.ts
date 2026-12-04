@@ -14,7 +14,7 @@ import type { UserModel } from 'models/user'
 import type { Request } from 'express'
 const expect = chai.expect
 
-const configuredSecret = (name: string) => process.env[name] ?? fs.readFileSync(process.env[`${name}_FILE`] as string, 'utf8')
+const configuredSecret = (name: string) => process.env[name]?.trim() ? process.env[name] as string : fs.readFileSync(process.env[`${name}_FILE`] as string, 'utf8')
 
 describe('insecurity', () => {
   describe('signing keys', () => {
