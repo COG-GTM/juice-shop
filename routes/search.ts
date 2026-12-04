@@ -10,6 +10,7 @@ import * as models from '../models/index'
 import { UserModel } from '../models/user'
 import { challenges } from '../data/datacache'
 import * as challengeUtils from '../lib/challengeUtils'
+import logger from '../lib/logger'
 
 // vuln-code-snippet start unionSqlInjectionChallenge dbSchemaChallenge
 export function searchProducts () {
@@ -70,7 +71,8 @@ export function searchProducts () {
           products[i].description = req.__(products[i].description)
         }
         res.json(utils.queryResultToJson(products))
-      }).catch(() => {
+      }).catch((error: Error) => {
+        logger.error('Product search failed: ' + utils.getErrorMessage(error))
         res.status(500).json({ error: 'Search failed' })
       })
   }
