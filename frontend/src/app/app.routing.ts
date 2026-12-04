@@ -283,7 +283,7 @@ export function oauthMatcher (url: UrlSegment[]): UrlMatchResult {
     return null as unknown as UrlMatchResult
   }
   const path = window.location.href
-  if (/[#&]access_token=/.test(path)) {
+  if (/#(.*&)?access_token=/.test(path)) {
     return ({ consumed: url })
   }
 
