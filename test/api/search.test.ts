@@ -112,6 +112,15 @@ void describe('/rest/products/search', () => {
     assert.equal(res.body.data.length, 0)
   })
 
+  void it('GET product search cannot select logically deleted unsafe product by its name', async () => {
+    const res = await request(app)
+      .get('/rest/products/search')
+      .query({ q: pastebinLeakProduct.name })
+    assert.equal(res.status, 200)
+    assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.equal(res.body.data.length, 0)
+  })
+
   void it('GET product search with empty search parameter returns all products', async () => {
     const productsRes = await request(app)
       .get('/api/Products')
