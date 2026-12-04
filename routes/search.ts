@@ -72,7 +72,7 @@ export function searchProducts () {
         }
         res.json(utils.queryResultToJson(products))
       }).catch((error: Error) => {
-        logger.error('Product search failed: ' + utils.getErrorMessage(error))
+        logger.error('Product search failed: ' + utils.getErrorMessage(error).replace(/[\r\n]+/g, ' '))
         res.status(500).json({ error: 'Search failed' })
       })
   }
