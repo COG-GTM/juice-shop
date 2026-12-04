@@ -1,8 +1,8 @@
 tasks:
   - init: npm install
     command: |
-      export JWT_PRIVATE_KEY="${JWT_PRIVATE_KEY:-$(openssl genrsa 2048)}"
-      export DELUXE_TOKEN_SECRET="${DELUXE_TOKEN_SECRET:-$(openssl rand -hex 32)}"
+      [ -n "$JWT_PRIVATE_KEY$JWT_PRIVATE_KEY_FILE" ] || export JWT_PRIVATE_KEY="$(openssl genrsa 2048)"
+      [ -n "$DELUXE_TOKEN_SECRET$DELUXE_TOKEN_SECRET_FILE" ] || export DELUXE_TOKEN_SECRET="$(openssl rand -hex 32)"
       npm start
 
 ports:
