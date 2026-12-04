@@ -118,7 +118,8 @@ void describe('/file-upload', () => {
     const res = await request(app)
       .post('/file-upload')
       .attach('file', Buffer.from(payload), 'order.yml')
-    assert.ok(res.status >= 410)
+    assert.equal(res.status, 410)
+    assert.ok(res.text.includes('unknown tag'))
     assert.ok(!res.text.includes('yaml-executed'))
   })
 
