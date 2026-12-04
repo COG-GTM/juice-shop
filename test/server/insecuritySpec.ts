@@ -6,12 +6,58 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import crypto from 'node:crypto'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
 const expect = chai.expect
 
 describe('insecurity', () => {
+  describe('verify', () => {
+    const encode = (obj: object) => Buffer.from(JSON.stringify(obj)).toString('base64url')
+    const payload = encode({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' }, iat: 1508639612, exp: 9999999999 })
+
+    it('accepts tokens issued by authorize()', () => {
+      expect(security.verify(security.authorize({ data: { id: 1 } }))).to.equal(true)
+    })
+
+    it('rejects unsigned tokens with alg none', () => {
+      expect(security.verify(`${encode({ alg: 'none', typ: 'JWT' })}.${payload}.`)).to.equal(false)
+    })
+
+    it('rejects tokens HMAC-signed with the public RSA key', () => {
+      const header = encode({ alg: 'HS256', typ: 'JWT' })
+      const signature = crypto.createHmac('sha256', security.publicKey).update(`${header}.${payload}`).digest('base64url')
+      expect(security.verify(`${header}.${payload}.${signature}`)).to.equal(false)
+    })
+
+    it('rejects empty tokens', () => {
+      expect(security.verify('')).to.equal(false)
+    })
+  })
+
+  describe('updateAuthenticatedUsers', () => {
+    const run = (token: string) => {
+      const req = { cookies: { token }, headers: {} } as unknown as Request
+      const res = { cookie: () => {} } as any
+      security.updateAuthenticatedUsers()(req, res, () => {})
+    }
+
+    it('stores tokens issued by authorize() in the session map', () => {
+      const token = security.authorize({ data: { id: 4711, email: 'session@juice-sh.op' } })
+      run(token)
+      expect(security.authenticatedUsers.get(token)?.data.id).to.equal(4711)
+    })
+
+    it('does not store unsigned tokens in the session map', () => {
+      const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
+      const body = Buffer.from(JSON.stringify({ data: { id: 4712 } })).toString('base64url')
+      const token = `${header}.${body}.`
+      run(token)
+      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+    })
+  })
+
   describe('cutOffPoisonNullByte', () => {
     it('returns string unchanged if it contains no null byte', () => {
       expect(security.cutOffPoisonNullByte('file.exe.pdf')).to.equal('file.exe.pdf')
