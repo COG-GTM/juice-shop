@@ -7,16 +7,19 @@
 import z85 from 'z85'
 import chai from 'chai'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import jwt from 'jsonwebtoken'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
 const expect = chai.expect
 
+const configuredSecret = (name: string) => process.env[name] ?? fs.readFileSync(process.env[`${name}_FILE`] as string, 'utf8')
+
 describe('insecurity', () => {
   describe('signing keys', () => {
     it('derives the public key from the configured JWT_PRIVATE_KEY', () => {
-      const expected = crypto.createPublicKey(process.env.JWT_PRIVATE_KEY as string).export({ type: 'pkcs1', format: 'pem' }).toString()
+      const expected = crypto.createPublicKey(configuredSecret('JWT_PRIVATE_KEY').replace(/\\n/g, '\n')).export({ type: 'pkcs1', format: 'pem' }).toString()
       expect(security.publicKey).to.equal(expected)
     })
 
@@ -31,7 +34,7 @@ describe('insecurity', () => {
     })
 
     it('derives deluxe tokens from DELUXE_TOKEN_SECRET', () => {
-      const expected = crypto.createHmac('sha256', process.env.DELUXE_TOKEN_SECRET as string).update('test@juice-sh.op' + security.roles.deluxe).digest('hex')
+      const expected = crypto.createHmac('sha256', configuredSecret('DELUXE_TOKEN_SECRET')).update('test@juice-sh.op' + security.roles.deluxe).digest('hex')
       expect(security.deluxeToken('test@juice-sh.op')).to.equal(expected)
     })
   })
