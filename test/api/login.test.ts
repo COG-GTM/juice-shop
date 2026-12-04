@@ -69,6 +69,18 @@ void describe('/rest/user/login', () => {
     assert.equal(res.status, 401)
   })
 
+  void it('POST login without password', async () => {
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'admin@' + config.get<string>('application.domain'),
+        password: undefined
+      })
+
+    assert.equal(res.status, 401)
+  })
+
   void it('POST login with admin credentials', async () => {
     const res = await request(app)
       .post('/rest/user/login')
