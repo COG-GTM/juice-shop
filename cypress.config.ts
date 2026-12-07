@@ -76,7 +76,7 @@ export default defineConfig({
           return utils.isWindows()
         },
         isJwtKeyConfigured () {
-          return Boolean(process.env.JWT_PRIVATE_KEY ?? process.env.JWT_PRIVATE_KEY_FILE)
+          return Boolean(process.env.JWT_PRIVATE_KEY) || Boolean(process.env.JWT_PRIVATE_KEY_FILE)
         },
         ForgeHs256Token ({ payload, secret }: { payload: object, secret: string }) {
           const unsigned = `${Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'HS256' })).toString('base64url')}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}`
