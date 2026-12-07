@@ -32,20 +32,22 @@ describe('/#/search', () => {
 
 describe('/rest/products/search', () => {
   describe('challenge "unionSqlInjection"', () => {
-    it('query param in product search endpoint should be susceptible to UNION SQL injection attacks', () => {
+    it('query param in product search endpoint should not expose user credentials', () => {
       cy.request(
         "/rest/products/search?q=')) union select id,'2','3',email,password,'6','7','8','9' from users--"
-      )
-      cy.expectChallengeSolved({ challenge: 'User Credentials' })
+      ).then(({ body }) => {
+        expect(body.data).to.be.an('array').and.to.have.length(0)
+      })
     })
   })
 
   describe('challenge "dbSchema"', () => {
-    it('query param in product search endpoint should be susceptible to UNION SQL injection attacks', () => {
+    it('query param in product search endpoint should not expose the database schema', () => {
       cy.request(
         "/rest/products/search?q=')) union select sql,'2','3','4','5','6','7','8','9' from sqlite_master--"
-      )
-      cy.expectChallengeSolved({ challenge: 'Database Schema' })
+      ).then(({ body }) => {
+        expect(body.data).to.be.an('array').and.to.have.length(0)
+      })
     })
   })
 
@@ -57,7 +59,7 @@ describe('/rest/products/search', () => {
       })
     })
 
-    it('search query should logically reveal the special product', () => {
+    it('search query should not reveal the soft-deleted special product', () => {
       cy.request("/rest/products/search?q='))--")
         .its('body')
         .then((sourceContent) => {
@@ -69,8 +71,7 @@ describe('/rest/products/search', () => {
                 foundProduct = true
               }
             })
-            // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-            expect(foundProduct).to.be.true
+            expect(foundProduct).to.equal(false)
           })
         })
     })
@@ -84,7 +85,7 @@ describe('/rest/products/search', () => {
       })
     })
 
-    it('search query should reveal logically deleted christmas special product on SQL injection attack', () => {
+    it('search query should not reveal the soft-deleted christmas special product', () => {
       cy.request("/rest/products/search?q='))--")
         .its('body')
         .then((sourceContent) => {
@@ -96,8 +97,7 @@ describe('/rest/products/search', () => {
                 foundProduct = true
               }
             })
-            // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-            expect(foundProduct).to.be.true
+            expect(foundProduct).to.equal(false)
           })
         })
     })
