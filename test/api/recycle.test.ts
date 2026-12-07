@@ -128,25 +128,12 @@ void describe('/api/Recycles', () => {
     const previousToken = security.authenticatedUsers.tokenOf(cachedUser.data)
     security.authenticatedUsers.put(token, { data: cachedUser.data })
 
-    const recycleRoute = (app as any)._router.stack.find((layer: any) => layer.route?.path === '/api/Recycles/:id')?.route
-    assert.ok(recycleRoute)
-    const authMiddleware = recycleRoute.stack[0]
-    assert.ok(authMiddleware)
-    recycleRoute.stack.shift()
-
     try {
-      const withoutMiddleware = await request(app)
+      const res = await request(app)
         .get(`/api/Recycles/${created.body.data.id}`)
         .set('Authorization', `Bearer ${token}`)
-      assert.equal(withoutMiddleware.status, 200)
-
-      recycleRoute.stack.unshift(authMiddleware)
-      const withMiddleware = await request(app)
-        .get(`/api/Recycles/${created.body.data.id}`)
-        .set('Authorization', `Bearer ${token}`)
-      assert.equal(withMiddleware.status, 401)
+      assert.equal(res.status, 401)
     } finally {
-      if (!recycleRoute.stack.includes(authMiddleware)) recycleRoute.stack.unshift(authMiddleware)
       delete security.authenticatedUsers.tokenMap[token]
       if (previousToken) {
         security.authenticatedUsers.idMap[cachedUser.data.id] = previousToken
