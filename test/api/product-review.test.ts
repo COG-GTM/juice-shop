@@ -57,6 +57,16 @@ void describe('/rest/products/:id/reviews', () => {
     assert.equal(res.status, 201)
     assert.ok(res.headers['content-type']?.includes('application/json'))
   })
+
+  void it('PUT rejects an alphanumeric product id', async () => {
+    const res = await request(app)
+      .put('/rest/products/kaboom/reviews')
+      .send({
+        message: 'Lorem Ipsum',
+        author: 'Anonymous'
+      })
+    assert.equal(res.status, 400)
+  })
 })
 
 void describe('/rest/products/reviews', () => {
