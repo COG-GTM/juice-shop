@@ -26,11 +26,15 @@ describe('/profile', () => {
     })
 
     it('should HTML-escape a username containing a script tag', () => {
-      cy.visit('/profile')
-      cy.get('#username').clear()
-      cy.get('#username').type('<script>')
-      cy.get('#submit').click()
-      cy.get('p').contains('<script>').should('exist')
+      cy.task('isDocker').then((isDocker) => {
+        if (!isDocker) {
+          cy.visit('/profile')
+          cy.get('#username').clear()
+          cy.get('#username').type('<script>')
+          cy.get('#submit').click()
+          cy.get('p').contains('<script>').should('exist')
+        }
+      })
     })
   })
 

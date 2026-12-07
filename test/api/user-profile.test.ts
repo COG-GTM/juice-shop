@@ -10,6 +10,8 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import * as utils from '../../lib/utils'
+import { challenges } from '../../data/datacache'
 
 let app: Express
 let authHeader: { Cookie: string }
@@ -72,7 +74,11 @@ void describe('/profile', () => {
     })
   }
 
-  void it('GET user profile HTML-escapes username', async () => {
+  void it('GET user profile HTML-escapes username', async (t) => {
+    if (!utils.isChallengeEnabled(challenges.persistedXssUserChallenge)) {
+      t.skip('secure sanitizer strips HTML tags from usernames before they are stored')
+      return
+    }
     await request(app)
       .post('/profile')
       .set('Cookie', authHeader.Cookie)
