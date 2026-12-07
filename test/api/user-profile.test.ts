@@ -51,4 +51,42 @@ void describe('/profile', () => {
 
     assert.equal(res.status, 302)
   })
+
+  for (const username of ['#{7*7}', 'a#{7*7}', '#{global.process.mainModule.require(\'os\').hostname()}']) {
+    void it(`GET user profile renders username ${username} as literal text`, async () => {
+      await request(app)
+        .post('/profile')
+        .set('Cookie', authHeader.Cookie)
+        .type('form')
+        .send({ username })
+        .redirects(0)
+        .expect(302)
+
+      const res = await request(app)
+        .get('/profile')
+        .set(authHeader)
+
+      assert.equal(res.status, 200)
+      assert.ok(res.text.includes(`text-align: center;">${username}</p>`))
+      assert.ok(!res.text.includes('>49</p>'))
+    })
+  }
+
+  void it('GET user profile HTML-escapes username', async () => {
+    await request(app)
+      .post('/profile')
+      .set('Cookie', authHeader.Cookie)
+      .type('form')
+      .send({ username: '<script>' })
+      .redirects(0)
+      .expect(302)
+
+    const res = await request(app)
+      .get('/profile')
+      .set(authHeader)
+
+    assert.equal(res.status, 200)
+    assert.ok(res.text.includes('text-align: center;">&lt;script&gt;</p>'))
+    assert.ok(!res.text.includes('text-align: center;"><script>'))
+  })
 })
