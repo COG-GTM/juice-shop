@@ -26,6 +26,11 @@ export const variableDependencies: Record<string, Dependency> = {
     dependency: 'Alchemy API Key',
     documentation: 'https://howto-web3.owasp-juice.shop',
     dependentChallenges: ['"Mint the Honey Pot" challenge', '"Wallet Depletion" challenge']
+  },
+  JWT_PRIVATE_KEY: {
+    dependency: 'JWT signing key matching encryptionkeys/jwt.pub (or JWT_PRIVATE_KEY_FILE); a random key is generated per start otherwise',
+    documentation: 'https://pwning.owasp-juice.shop',
+    dependentChallenges: ['"Forged Signed JWT" challenge']
   }
 }
 
@@ -73,6 +78,9 @@ const validatePreconditions = async ({ exitOnFailure = true } = {}) => {
   preconditionResults.ALCHEMY_API_KEY = alchemyEnvVarExists
   if (!alchemyDomainReachable || !alchemyEnvVarExists) {
     logger.info(`Check ${colors.bold('https://howto-web3.owasp-juice.shop')} for instructions on how to set up and configure the Alchemy API`)
+  }
+  if (!process.env.JWT_PRIVATE_KEY_FILE) {
+    preconditionResults.JWT_PRIVATE_KEY = checkIfEnvironmentVariableExists('JWT_PRIVATE_KEY')
   }
   const llmApiUrl = config.get<string>('application.chatBot.llmApiUrl')
   const llmApiReachable = await checkIfDomainReachable(llmApiUrl)
