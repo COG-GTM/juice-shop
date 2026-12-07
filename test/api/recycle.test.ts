@@ -53,10 +53,14 @@ void describe('/api/Recycles', () => {
   })
 
   void it('Will GET the logged-in user’s own recycle from this endpoint', async () => {
+    const userToken = authHeader.Authorization.slice('Bearer '.length)
+    const user = security.authenticatedUsers.get(userToken)
+    assert.ok(user)
     const created = await request(app)
       .post('/api/Recycles')
       .set(authHeader)
       .send({
+        UserId: user.data.id,
         quantity: 100,
         AddressId: '1',
         isPickup: false,
@@ -70,6 +74,8 @@ void describe('/api/Recycles', () => {
     assert.ok(res.headers['content-type']?.includes('application/json'))
     const items = res.body.data
     assert.ok(Array.isArray(items))
+    assert.equal(items.length, 1)
+    assert.equal(items[0].id, created.body.data.id)
     for (const item of items) {
       assert.equal(typeof item.id, 'number')
       assert.equal(typeof item.UserId, 'number')
