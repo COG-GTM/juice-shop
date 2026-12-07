@@ -250,6 +250,8 @@ jobs:
         run: npm install -g @angular/cli
       - name: "Install application"
         run: npm install
+      - name: "Generate ephemeral JWT signing key"
+        run: node -e "const c=require('node:crypto'),fs=require('node:fs');const k=c.generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'pkcs1',format:'pem'},privateKeyEncoding:{type:'pkcs1',format:'pem'}});fs.writeFileSync(require('node:path').join(process.env.RUNNER_TEMP,'jwt.key'),k.privateKey,{mode:0o600});fs.writeFileSync('encryptionkeys/jwt.pub',k.publicKey)"
       - name: "Execute end-to-end tests on Ubuntu"
         if: ${{ matrix.os == 'ubuntu-latest' }}
         uses: cypress-io/github-action@57b70560982e6a11d23d4b8bec7f8a487cdbb71b #v6.7.8
@@ -263,7 +265,7 @@ jobs:
         env:
           SOLUTIONS_WEBHOOK: ${{ secrets.E2E_SOLUTIONS_WEBHOOK }}
           ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
-          JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY }}
+          JWT_PRIVATE_KEY_FILE: ${{ runner.temp }}/jwt.key
           CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: "Execute end-to-end tests on Mac"
@@ -279,7 +281,7 @@ jobs:
         env:
           CYPRESS_CACHE_FOLDER: /Users/runner/Library/Caches/Cypress
           ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
-          JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY }}
+          JWT_PRIVATE_KEY_FILE: ${{ runner.temp }}/jwt.key
           CYPRESS_RECORD_KEY: ${{ secrets.CYPRESS_RECORD_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   smoke-test:
