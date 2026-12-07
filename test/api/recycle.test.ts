@@ -85,6 +85,10 @@ void describe('/api/Recycles', () => {
     assert.equal(res.status, 401)
   })
 
+  void it('Will reject a cached expired recycle token', { skip: 'The RS256 private key is not exported or available under encryptionkeys/' }, async () => {
+    assert.fail('The test requires access to the RS256 private key')
+  })
+
   void it('Will reject an array recycle id', async () => {
     const res = await request(app)
       .get('/api/Recycles/%5B1%2C2%2C3%5D')
