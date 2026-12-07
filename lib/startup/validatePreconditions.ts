@@ -79,9 +79,7 @@ const validatePreconditions = async ({ exitOnFailure = true } = {}) => {
   if (!alchemyDomainReachable || !alchemyEnvVarExists) {
     logger.info(`Check ${colors.bold('https://howto-web3.owasp-juice.shop')} for instructions on how to set up and configure the Alchemy API`)
   }
-  if (!process.env.JWT_PRIVATE_KEY_FILE) {
-    preconditionResults.JWT_PRIVATE_KEY = checkIfEnvironmentVariableExists('JWT_PRIVATE_KEY')
-  }
+  preconditionResults.JWT_PRIVATE_KEY = Boolean(process.env.JWT_PRIVATE_KEY_FILE) || checkIfEnvironmentVariableExists('JWT_PRIVATE_KEY')
   const llmApiUrl = config.get<string>('application.chatBot.llmApiUrl')
   const llmApiReachable = await checkIfDomainReachable(llmApiUrl)
   let llmApiKeyEnvVarExists = true
