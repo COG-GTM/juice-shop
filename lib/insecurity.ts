@@ -4,6 +4,7 @@
  */
 
 import fs from 'node:fs'
+import path from 'node:path'
 import crypto from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 import { type UserModel } from 'models/user'
@@ -19,16 +20,20 @@ import * as utils from './utils'
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import * as z85 from 'z85'
 
+const jwtPrivateKeyFile = process.env.JWT_PRIVATE_KEY ? undefined : process.env.JWT_PRIVATE_KEY_FILE
+if (jwtPrivateKeyFile && fs.realpathSync(jwtPrivateKeyFile).startsWith(fs.realpathSync('encryptionkeys') + path.sep)) {
+  throw new Error('JWT_PRIVATE_KEY_FILE must not be inside the publicly served encryptionkeys/ directory')
+}
 const configuredPrivateKey = process.env.JWT_PRIVATE_KEY
   ? process.env.JWT_PRIVATE_KEY.replace(/\\n/g, '\n')
-  : (process.env.JWT_PRIVATE_KEY_FILE ? fs.readFileSync(process.env.JWT_PRIVATE_KEY_FILE, 'utf8') : undefined)
-const jwtKeyPair = configuredPrivateKey
+  : (jwtPrivateKeyFile ? fs.readFileSync(jwtPrivateKeyFile, 'utf8') : undefined)
+const jwtKeyPair = configuredPrivateKey !== undefined
   ? { privateKey: configuredPrivateKey, publicKey: fs.readFileSync('encryptionkeys/jwt.pub', 'utf8') }
   : crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'pkcs1', format: 'pem' }, privateKeyEncoding: { type: 'pkcs1', format: 'pem' } })
 const privateKey = jwtKeyPair.privateKey
 export const publicKey = jwtKeyPair.publicKey
 
-if (configuredPrivateKey && !crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'der' }).equals(crypto.createPublicKey(publicKey).export({ type: 'spki', format: 'der' }))) {
+if (configuredPrivateKey !== undefined && !crypto.createPublicKey(crypto.createPrivateKey(privateKey)).export({ type: 'spki', format: 'der' }).equals(crypto.createPublicKey(publicKey).export({ type: 'spki', format: 'der' }))) {
   throw new Error('JWT private key from JWT_PRIVATE_KEY/JWT_PRIVATE_KEY_FILE does not match encryptionkeys/jwt.pub')
 }
 
