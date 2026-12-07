@@ -6,6 +6,12 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -201,6 +207,57 @@ describe('insecurity', () => {
       expect(security.hmac('admin123')).to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
       expect(security.hmac('password')).to.equal('da28fc4354f4a458508a461fbae364720c4249c27f10fccf68317fc4bf6531ed')
       expect(security.hmac('')).to.equal('f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')
+    })
+  })
+
+  describe('authorize', () => {
+    const loadInsecurityWith = (env: Record<string, string>, cwd = process.cwd()) => {
+      const script = `const s = require(${JSON.stringify(path.resolve('lib/insecurity.ts'))}); process.exit(s.verify(s.authorize({ data: { email: 'a@b.c' } })) ? 0 : 2)`
+      return spawnSync(process.execPath, ['--import', pathToFileURL(path.resolve('node_modules/tsx/dist/loader.mjs')).href, '-e', script], { cwd, env: { ...process.env, JWT_PRIVATE_KEY: '', JWT_PRIVATE_KEY_FILE: '', SUPPRESS_NO_CONFIG_WARNING: 'true', ...env }, encoding: 'utf8' })
+    }
+
+    it('issues RS256 tokens that verify against the exported public key', () => {
+      const token = security.authorize({ data: { email: 'a@b.c' } })
+      expect(JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString()).alg).to.equal('RS256')
+      expect(security.verify(token)).to.equal(true)
+    })
+
+    it('does not contain a private key in its source', () => {
+      expect(fs.readFileSync('lib/insecurity.ts', 'utf8')).to.not.match(/PRIVATE KEY-----/)
+    })
+
+    it('signs with JWT_PRIVATE_KEY_FILE when it matches encryptionkeys/jwt.pub', function () {
+      this.timeout(30000)
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jwt-'))
+      const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'pkcs1', format: 'pem' }, privateKeyEncoding: { type: 'pkcs1', format: 'pem' } })
+      fs.mkdirSync(path.join(dir, 'encryptionkeys'))
+      fs.writeFileSync(path.join(dir, 'encryptionkeys/jwt.pub'), publicKey)
+      fs.writeFileSync(path.join(dir, 'jwt.key'), privateKey)
+      expect(loadInsecurityWith({ JWT_PRIVATE_KEY_FILE: path.join(dir, 'jwt.key') }, dir).status).to.equal(0)
+      expect(loadInsecurityWith({ JWT_PRIVATE_KEY: privateKey.replace(/\n/g, '\\n') }, dir).status).to.equal(0)
+    })
+
+    it('refuses to start when JWT_PRIVATE_KEY does not match encryptionkeys/jwt.pub', function () {
+      this.timeout(30000)
+      const result = loadInsecurityWith({ JWT_PRIVATE_KEY: crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'pkcs1', format: 'pem' }, privateKeyEncoding: { type: 'pkcs1', format: 'pem' } }).privateKey })
+      expect(result.status).to.not.equal(0)
+      expect(result.stderr).to.contain('does not match encryptionkeys/jwt.pub')
+    })
+
+    it('refuses to start with an empty, public or publicly served JWT_PRIVATE_KEY_FILE', function () {
+      this.timeout(30000)
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jwt-'))
+      const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'pkcs1', format: 'pem' }, privateKeyEncoding: { type: 'pkcs1', format: 'pem' } })
+      fs.mkdirSync(path.join(dir, 'encryptionkeys'))
+      fs.writeFileSync(path.join(dir, 'encryptionkeys/jwt.pub'), publicKey)
+      fs.writeFileSync(path.join(dir, 'encryptionkeys/jwt.key'), privateKey)
+      fs.writeFileSync(path.join(dir, 'empty.key'), '')
+      fs.writeFileSync(path.join(dir, 'public.key'), publicKey)
+      expect(loadInsecurityWith({ JWT_PRIVATE_KEY_FILE: path.join(dir, 'empty.key') }, dir).status).to.not.equal(0)
+      expect(loadInsecurityWith({ JWT_PRIVATE_KEY_FILE: path.join(dir, 'public.key') }, dir).status).to.not.equal(0)
+      const served = loadInsecurityWith({ JWT_PRIVATE_KEY_FILE: path.join(dir, 'encryptionkeys/jwt.key') }, dir)
+      expect(served.status).to.not.equal(0)
+      expect(served.stderr).to.contain('must not be inside the publicly served encryptionkeys/ directory')
     })
   })
 })

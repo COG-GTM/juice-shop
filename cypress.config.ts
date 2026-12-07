@@ -4,6 +4,7 @@ import config from 'config'
 import type { Memory as MemoryConfig, Product as ProductConfig } from './lib/config.types'
 import * as utils from './lib/utils'
 import { generateSync } from 'otplib'
+import crypto from 'node:crypto'
 
 export default defineConfig({
   projectId: '3hrkhu',
@@ -73,6 +74,13 @@ export default defineConfig({
         },
         isWindows () {
           return utils.isWindows()
+        },
+        isJwtKeyConfigured () {
+          return Boolean(process.env.JWT_PRIVATE_KEY) || Boolean(process.env.JWT_PRIVATE_KEY_FILE)
+        },
+        ForgeHs256Token ({ payload, secret }: { payload: object, secret: string }) {
+          const unsigned = `${Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'HS256' })).toString('base64url')}.${Buffer.from(JSON.stringify(payload)).toString('base64url')}`
+          return `${unsigned}.${crypto.createHmac('sha256', secret).update(unsigned).digest('base64url')}`
         }
       })
     }
