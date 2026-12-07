@@ -62,6 +62,15 @@ describe('oauthLogin', () => {
     expect(res.status).to.have.been.calledWith(401)
   })
 
+  it('should refuse a Google token without a valid expiry', async () => {
+    for (const expires of [undefined, '', 'soon', '0', '-5']) {
+      res.status.resetHistory()
+      fetchStub.resolves(tokenInfo({ aud: clientId, sub: '1234567890', email: 'alice@example.com', email_verified: 'true', expires_in: expires }))
+      await oauthLogin()(req, res)
+      expect(res.status).to.have.been.calledWith(401)
+    }
+  })
+
   it('should refuse to sign into an existing password account', async () => {
     fetchStub.resolves(tokenInfo({ aud: clientId, sub: '1234567890', email: 'alice@example.com', email_verified: 'true', expires_in: '3599' }))
     sinon.stub(OAuthAccountModel, 'findOne').resolves(null)

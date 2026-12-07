@@ -43,7 +43,8 @@ async function verifyGoogleAccessToken (accessToken: string): Promise<GoogleIden
   const clientId = config.get<string>('application.googleOauth.clientId')
   const issuedForThisApp = tokenInfo.aud === clientId || tokenInfo.azp === clientId
   const emailVerified = tokenInfo.email_verified === true || tokenInfo.email_verified === 'true'
-  if (!issuedForThisApp || !emailVerified || !tokenInfo.sub || !tokenInfo.email || Number(tokenInfo.expires_in) <= 0) return null
+  const expiresIn = Number(tokenInfo.expires_in ?? NaN)
+  if (!issuedForThisApp || !emailVerified || !tokenInfo.sub || !tokenInfo.email || !Number.isFinite(expiresIn) || expiresIn <= 0) return null
 
   return { subject: tokenInfo.sub, email: tokenInfo.email }
 }
