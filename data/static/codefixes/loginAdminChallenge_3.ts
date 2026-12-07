@@ -12,6 +12,8 @@ export function login () {
   }
 
   return (req: Request, res: Response, next: NextFunction) => {
+    const email = String(req.body.email ?? '')
+    const password = String(req.body.password ?? '')
     models.sequelize.query(`SELECT * FROM Users WHERE email = $1 AND password = $2 AND deletedAt IS NULL`,
       { bind: [ req.body.email, req.body.password ], model: models.User, plain: true })
       .then((authenticatedUser) => {

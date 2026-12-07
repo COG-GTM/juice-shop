@@ -4,47 +4,24 @@ describe('/rest/products/reviews', () => {
   })
 
   describe('challenge "NoSQL DoS"', () => {
-    beforeEach(() => {
-      cy.login({ email: 'admin', password: 'admin123' })
-    })
-    it('should be possible to inject a command into the get route', () => {
-      cy.task('isDocker').then((isDocker) => {
-        if (!isDocker) {
-          cy.window().then(() => {
-            void fetch(
-              `${Cypress.config('baseUrl')}/rest/products/sleep(1000)/reviews`,
-              {
-                method: 'GET',
-                headers: {
-                  'Content-type': 'text/plain'
-                }
-              }
-            )
-          })
-          cy.expectChallengeSolved({ challenge: 'NoSQL DoS' })
-        }
+    it('should reject an injected command in the get route', () => {
+      cy.request({
+        method: 'GET',
+        url: '/rest/products/sleep(1000)/reviews',
+        failOnStatusCode: false
+      }).then(({ status }) => {
+        expect(status).to.equal(400)
       })
     })
   })
 
   describe('challenge "NoSQL Exfiltration"', () => {
-    it('should be possible to inject and get all the orders', () => {
-      cy.task('isDocker').then((isDocker) => {
-        if (!isDocker) {
-          cy.window().then(async () => {
-            await fetch(
-              `${Cypress.config('baseUrl')}/rest/track-order/%27%20%7C%7C%20true%20%7C%7C%20%27`,
-              {
-                method: 'GET',
-                headers: {
-                  'Content-type': 'text/plain'
-                }
-              }
-            )
-          })
-          cy.expectChallengeSolved({ challenge: 'NoSQL Exfiltration' })
-        }
-      })
+    it('should only return the placeholder for an injected order id', () => {
+      cy.request('/rest/track-order/%27%20%7C%7C%20true%20%7C%7C%20%27')
+        .then(({ status, body }) => {
+          expect(status).to.equal(200)
+          expect(body.data).to.deep.equal([{ orderId: 'true' }])
+        })
     })
   })
 
@@ -53,21 +30,24 @@ describe('/rest/products/reviews', () => {
       cy.login({ email: 'admin', password: 'admin123' })
     })
 
-    it('should be possible to inject a selector into the update route', () => {
-      cy.window().then(async () => {
-        await fetch(`${Cypress.config('baseUrl')}/rest/products/reviews`, {
+    it('should reject an injected selector in the update route', () => {
+      cy.window().then((window) => {
+        cy.request({
           method: 'PATCH',
+          url: '/rest/products/reviews',
           headers: {
-            'Content-type': 'application/json',
-            Authorization: `Bearer ${localStorage.getItem('token')}`
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${window.localStorage.getItem('token')}`
           },
-          body: JSON.stringify({
+          body: {
             id: { $ne: -1 },
             message: 'NoSQL Injection!'
-          })
+          },
+          failOnStatusCode: false
+        }).then(({ status }) => {
+          expect(status).to.equal(400)
         })
       })
-      cy.expectChallengeSolved({ challenge: 'NoSQL Manipulation' })
     })
   })
 
@@ -76,42 +56,30 @@ describe('/rest/products/reviews', () => {
       cy.login({ email: 'mc.safesearch', password: 'Mr. N00dles' })
     })
 
-    it('should be possible to edit any existing review', () => {
+    it('should not edit another user’s review', () => {
       cy.visit('/')
-      cy.window().then(async () => {
-        const response = await fetch(
-          `${Cypress.config('baseUrl')}/rest/products/1/reviews`,
-          {
-            method: 'GET',
-            headers: {
-              'Content-type': 'text/plain'
-            }
-          }
-        )
-        if (response.status === 200) {
-          const responseJson = await response.json()
-          const reviewId = responseJson.data[0]._id
-          await editReview(reviewId)
-        }
-
-        async function editReview (reviewId: string) {
-          const response = await fetch(
-            `${Cypress.config('baseUrl')}/rest/products/reviews`,
-            {
+      cy.task<string>('GetFromConfig', 'application.domain').then((appDomain) => {
+        cy.request('/rest/products/1/reviews').then(({ body }) => {
+          const review = body.data.find((item: { author: string }) => item.author !== `mc.safesearch@${appDomain}`)
+          expect(review).not.to.equal(undefined)
+          cy.window().then((window) => {
+            cy.request({
               method: 'PATCH',
+              url: '/rest/products/reviews',
               headers: {
-                'Content-type': 'application/json',
-                Authorization: `Bearer ${localStorage.getItem('token')}`
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${window.localStorage.getItem('token')}`
               },
-              body: JSON.stringify({ id: reviewId, message: 'injected' })
-            }
-          )
-          if (response.status === 200) {
-            console.log('Success')
-          }
-        }
+              body: {
+                id: review._id,
+                message: 'injected'
+              }
+            }).then(({ body }) => {
+              expect(body.modified).to.equal(0)
+            })
+          })
+        })
       })
-      cy.expectChallengeSolved({ challenge: 'Forged Review' })
     })
   })
 
