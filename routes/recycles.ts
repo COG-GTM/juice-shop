@@ -6,12 +6,19 @@
 import { type Request, type Response } from 'express'
 import { RecycleModel } from '../models/recycle'
 
+import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
 export const getRecycleItem = () => (req: Request, res: Response) => {
+  const user = security.authenticatedUsers.from(req)
+  if (!user) return res.status(401).json({ error: 'Unauthorized' })
+  const id = Number(req.params.id)
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Wrong Param' })
+
   RecycleModel.findAll({
     where: {
-      id: JSON.parse(req.params.id)
+      id,
+      UserId: user.data.id
     }
   }).then((Recycle) => {
     return res.send(utils.queryResultToJson(Recycle))

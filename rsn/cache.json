@@ -674,12 +674,12 @@
 	},
 	"dbSchemaChallenge_2_correct.ts": {
 		"added": [
-			6
+			7
 		],
 		"removed": [
-			6,
 			7,
-			8
+			8,
+			9
 		]
 	},
 	"dbSchemaChallenge_3.ts": {
@@ -687,9 +687,10 @@
 		"removed": [
 			1,
 			2,
-			6,
 			7,
-			8
+			8,
+			9,
+			10
 		]
 	},
 	"directoryListingChallenge_1_correct.ts": {
@@ -728,18 +729,33 @@
 	},
 	"forgedReviewChallenge_1.ts": {
 		"added": [
-			6
+			4,
+			5,
+			6,
+			7,
+			10
 		],
 		"removed": [
-			6
+			6,
+			7
 		]
 	},
 	"forgedReviewChallenge_2_correct.ts": {
-		"added": [],
-		"removed": []
+		"added": [
+			4,
+			5,
+			6,
+			7,
+			10
+		],
+		"removed": [
+			7
+		]
 	},
 	"forgedReviewChallenge_3.ts": {
 		"added": [
+			4,
+			5,
 			6,
 			7
 		],
@@ -766,8 +782,8 @@
 	"loginAdminChallenge_1.ts": {
 		"added": [],
 		"removed": [
-			17,
-			18
+			19,
+			20
 		]
 	},
 	"loginAdminChallenge_2.ts": {
@@ -785,8 +801,8 @@
 	"loginBenderChallenge_1.ts": {
 		"added": [],
 		"removed": [
-			17,
-			18
+			19,
+			20
 		]
 	},
 	"loginBenderChallenge_2_correct.ts": {
@@ -816,8 +832,8 @@
 	"loginJimChallenge_4.ts": {
 		"added": [],
 		"removed": [
-			17,
-			18
+			19,
+			20
 		]
 	},
 	"nftMintChallenge_1.sol": {
@@ -854,19 +870,20 @@
 	},
 	"noSqlReviewsChallenge_1.ts": {
 		"added": [
-			6
+			5
 		],
 		"removed": [
-			4,
+			5,
 			6,
-			8,
-			9,
-			6
+			7,
+			8
 		]
 	},
 	"noSqlReviewsChallenge_2.ts": {
 		"added": [
-			6
+			5,
+			6,
+			7
 		],
 		"removed": [
 			6
@@ -874,14 +891,13 @@
 	},
 	"noSqlReviewsChallenge_3_correct.ts": {
 		"added": [
-			6
+			5
 		],
 		"removed": [
-			4,
+			5,
 			6,
-			8,
-			9,
-			6
+			7,
+			8
 		]
 	},
 	"redirectChallenge_1.ts": {
@@ -1267,25 +1283,28 @@
 	},
 	"unionSqlInjectionChallenge_1.ts": {
 		"added": [],
-		"removed": []
+		"removed": [
+			7
+		]
 	},
 	"unionSqlInjectionChallenge_2_correct.ts": {
 		"added": [
-			6
+			7
 		],
 		"removed": [
-			6,
 			7,
-			8
+			8,
+			9
 		]
 	},
 	"unionSqlInjectionChallenge_3.ts": {
 		"added": [],
 		"removed": [
-			6,
 			7,
 			8,
-			9
+			9,
+			10,
+			11
 		]
 	},
 	"weakPasswordChallenge_1_correct.ts": {

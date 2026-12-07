@@ -12,6 +12,8 @@ export function login () {
   }
 
   return (req: Request, res: Response, next: NextFunction) => {
+    const email = String(req.body.email ?? '')
+    const password = String(req.body.password ?? '')
     if (req.body.email.match(/.*['-;].*/) || req.body.password.match(/.*['-;].*/)) {
       res.status(451).send(res.__('SQL Injection detected.'))
     }
