@@ -64,6 +64,13 @@ export const trunc = function (str: string, length: number) {
   return (str.length > length) ? str.substr(0, length - 1) + '...' : str
 }
 
+export const parseProductId = function (id: unknown): number | null {
+  if (typeof id !== 'string' || !/^\d{1,15}$/.test(id)) {
+    return null
+  }
+  return Number(id)
+}
+
 export const version = (module?: string) => {
   if (module) {
     // @ts-expect-error FIXME Ignoring any type issue on purpose
