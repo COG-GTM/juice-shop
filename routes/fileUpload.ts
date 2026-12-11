@@ -36,6 +36,7 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
           if (err != null) { next(err) }
           fs.close(fd, function () {
             fs.createReadStream(tempFile)
+              .on('close', function () { fs.unlink(tempFile, () => {}) })
               .pipe(unzipper.Parse())
               .on('entry', function (entry: any) {
                 const complaintsDir = path.resolve('uploads/complaints')
