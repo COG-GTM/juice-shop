@@ -21,6 +21,8 @@ env:
   NODE_DEFAULT_VERSION: 24
   NODE_OPTIONS: "--max_old_space_size=4096"
   CYCLONEDX_NPM_VERSION: '^2.0.0||^3.0.0||^4.0.0'   # keep in sync with package.json
+permissions:
+  contents: read
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -199,7 +201,7 @@ jobs:
         with:
           name: api-test-lcov
       - name: "Publish coverage to Coveralls"
-        uses: coverallsapp/github-action@v2
+        uses: coverallsapp/github-action@8d6379e14d29928660c4ba802d8e85393440b329 #v2.3.8
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           files: frontend-lcov.info server-lcov.info api-lcov.info
@@ -368,8 +370,17 @@ jobs:
     steps:
       - name: "Check out Git repository"
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4.2.2
+        with:
+          persist-credentials: false
       - name: "Install Heroku CLI"
-        run: curl https://cli-assets.heroku.com/install.sh | sh
+        env:
+          HEROKU_CLI_URL: https://cli-assets.heroku.com/versions/11.15.0/90f1456/heroku-v11.15.0-90f1456-linux-x64.tar.gz
+          HEROKU_CLI_SHA256: e0e1ad5f62e18a97052a23203e8938d4a97f01deacf5040fad484cf8018d2236
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/heroku.tar.gz" "$HEROKU_CLI_URL"
+          echo "$HEROKU_CLI_SHA256  $RUNNER_TEMP/heroku.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/heroku.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/heroku/bin" >> "$GITHUB_PATH"
       - name: "Set Heroku app & branch for ${{ github.ref }}"
         run: |
           if [ "$GITHUB_REF" == "refs/heads/master" ]; then
@@ -396,6 +407,9 @@ jobs:
       - smoke-test
       - coverage-report
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: "Slack workflow notification"
         uses: Gamesight/slack-workflow-status@68bf00d0dbdbcb206c278399aa1ef6c14f74347a #v1.3.0
