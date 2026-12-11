@@ -179,11 +179,11 @@ describe('LoginComponent', () => {
         expect((component as any).testingPassword).toBeUndefined()
     })
 
-    it('stores the authentication token cookie with SameSite=Strict', () => {
+    it('stores the authentication token cookie with SameSite=Strict and Secure on HTTPS', () => {
         const put = vi.spyOn(TestBed.inject(CookieService), 'put')
         userService.login.mockReturnValue(of({ token: 'token' }))
         component.login()
-        expect(put).toHaveBeenCalledWith('token', 'token', expect.objectContaining({ sameSite: 'strict' }))
+        expect(put).toHaveBeenCalledWith('token', 'token', expect.objectContaining({ sameSite: 'strict', secure: window.location.protocol === 'https:' }))
     })
 
     it('sends a random state with the Google sign-in request and remembers it', () => {
