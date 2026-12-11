@@ -339,6 +339,9 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   })
   app.use(morgan('combined', { stream: accessLogStream }))
 
+  const trustedProxies = Number.parseInt(process.env.JUICE_SHOP_TRUSTED_PROXIES ?? '0', 10)
+  if (trustedProxies > 0) app.set('trust proxy', trustedProxies)
+
   // vuln-code-snippet start resetPasswordMortyChallenge
   /* Rate limiting */
   app.use('/rest/user/reset-password', rateLimit({
