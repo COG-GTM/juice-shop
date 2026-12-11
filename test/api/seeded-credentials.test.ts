@@ -11,6 +11,8 @@ import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { loadStaticUserData } from '../../data/staticData'
 import { seededPassword } from '../../lib/seededCredentials'
+import { UserModel } from '../../models/user'
+import { WalletModel } from '../../models/wallet'
 
 let app: Express
 
@@ -79,6 +81,20 @@ void describe('OAuth accounts', () => {
       .post('/rest/user/login')
       .send({ email, password: emailDerivedPassword(email) })
     assert.equal(passwordLogin.status, 401)
+  })
+
+  void it('get a wallet when created on first OAuth login', async () => {
+    const email = 'oauth.wallet@example.com'
+    mockGoogleTokenInfo({ aud: config.get<string>('application.googleOauth.clientId'), email, email_verified: 'true' })
+
+    const res = await request(app)
+      .post('/rest/user/oauth-login')
+      .send({ accessToken: 'valid-google-token' })
+    assert.equal(res.status, 200)
+
+    const user = await UserModel.findOne({ where: { email } })
+    assert.ok(user)
+    assert.ok(await WalletModel.findOne({ where: { UserId: user.id } }))
   })
 
   void it('are not logged in when the access token was issued for another client', async () => {

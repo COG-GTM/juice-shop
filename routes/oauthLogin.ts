@@ -8,6 +8,7 @@ import { type Request, type Response, type NextFunction } from 'express'
 
 import { BasketModel } from '../models/basket'
 import { UserModel } from '../models/user'
+import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
@@ -25,10 +26,11 @@ export function oauthLogin () {
         res.status(401).send(res.__('Invalid email or password.'))
         return
       }
-      const [user] = await UserModel.findOrCreate({
+      const [user, created] = await UserModel.findOrCreate({
         where: { email: tokenInfo.email },
         defaults: { email: tokenInfo.email, password: crypto.randomBytes(32).toString('base64url') }
       })
+      if (created) await WalletModel.create({ UserId: user.id })
       if (user.totpSecret) {
         res.status(401).json({
           status: 'totp_token_required',
