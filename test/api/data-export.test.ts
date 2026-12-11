@@ -11,6 +11,8 @@ import config from 'config'
 import path from 'node:path'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import * as security from '../../lib/insecurity'
+import { ImageCaptchaModel } from '../../models/imageCaptcha'
 
 let app: Express
 
@@ -71,7 +73,7 @@ void describe('/rest/user/data-export', () => {
     const res = await request(app)
       .post('/rest/user/data-export')
       .set(authHeader)
-      .send({ answer: captchaRes.body.answer, format: 1 })
+      .send({ answer: (await ImageCaptchaModel.findOne({ where: { UserId: security.authenticatedUsers.get(token)?.data.id }, order: [['createdAt', 'DESC']] }))?.answer, format: 1 })
 
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
@@ -88,6 +90,7 @@ void describe('/rest/user/data-export', () => {
     await request(app)
       .post('/rest/basket/4/checkout')
       .set(authHeader)
+      .send({ orderDetails: { paymentId: 'wallet' } })
 
     const res = await request(app)
       .post('/rest/user/data-export')
@@ -136,7 +139,7 @@ void describe('/rest/user/data-export', () => {
     assert.equal(parsedData.reviews[1].likedBy[0], undefined)
   })
 
-  void it('Export data including memories without use of CAPTCHA', async () => {
+  void it('Export data including memories requires CAPTCHA after a recent export', async () => {
     const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
@@ -148,10 +151,20 @@ void describe('/rest/user/data-export', () => {
       .attach('image', file, 'Valid Image')
       .field('caption', 'Valid Image')
 
-    const res = await request(app)
+    const withoutCaptcha = await request(app)
       .post('/rest/user/data-export')
       .set(authHeader)
       .send({ format: '1' })
+    assert.equal(withoutCaptcha.status, 401)
+
+    await request(app)
+      .get('/rest/image-captcha')
+      .set(authHeader)
+
+    const res = await request(app)
+      .post('/rest/user/data-export')
+      .set(authHeader)
+      .send({ answer: (await ImageCaptchaModel.findOne({ where: { UserId: security.authenticatedUsers.get(token)?.data.id }, order: [['createdAt', 'DESC']] }))?.answer, format: '1' })
 
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
@@ -170,6 +183,7 @@ void describe('/rest/user/data-export', () => {
     await request(app)
       .post('/rest/basket/4/checkout')
       .set(authHeader)
+      .send({ orderDetails: { paymentId: 'wallet' } })
 
     const captchaRes = await request(app)
       .get('/rest/image-captcha')
@@ -181,7 +195,7 @@ void describe('/rest/user/data-export', () => {
     const res = await request(app)
       .post('/rest/user/data-export')
       .set(authHeader)
-      .send({ answer: captchaRes.body.answer, format: 1 })
+      .send({ answer: (await ImageCaptchaModel.findOne({ where: { UserId: security.authenticatedUsers.get(token)?.data.id }, order: [['createdAt', 'DESC']] }))?.answer, format: 1 })
 
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
@@ -212,7 +226,7 @@ void describe('/rest/user/data-export', () => {
     const res = await request(app)
       .post('/rest/user/data-export')
       .set(authHeader)
-      .send({ answer: captchaRes.body.answer, format: 1 })
+      .send({ answer: (await ImageCaptchaModel.findOne({ where: { UserId: security.authenticatedUsers.get(token)?.data.id }, order: [['createdAt', 'DESC']] }))?.answer, format: 1 })
 
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
@@ -254,7 +268,7 @@ void describe('/rest/user/data-export', () => {
     const res = await request(app)
       .post('/rest/user/data-export')
       .set(authHeader)
-      .send({ answer: captchaRes.body.answer, format: 1 })
+      .send({ answer: (await ImageCaptchaModel.findOne({ where: { UserId: security.authenticatedUsers.get(token)?.data.id }, order: [['createdAt', 'DESC']] }))?.answer, format: 1 })
 
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
