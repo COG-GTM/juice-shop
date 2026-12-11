@@ -1,5 +1,5 @@
-/* /ftp directory browsing and file download */
-  app.use('/ftp', serveIndexMiddleware, serveIndex('ftp', { icons: true }))
+/* /ftp file download; directory listing is not exposed */
+  app.get(['/ftp', '/ftp/quarantine'], security.denyAll())
   app.use('/ftp(?!/quarantine)/:file', servePublicFiles())
   app.use('/ftp/quarantine/:file', serveQuarantineFiles())
 

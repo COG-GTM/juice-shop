@@ -265,8 +265,8 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   }
 
   // vuln-code-snippet start directoryListingChallenge accessLogDisclosureChallenge
-  /* /ftp directory browsing and file download */ // vuln-code-snippet neutral-line directoryListingChallenge
-  app.use('/ftp', serveIndexMiddleware, serveIndex('ftp', { icons: true })) // vuln-code-snippet vuln-line directoryListingChallenge
+  /* /ftp file download; directory listing is not exposed */ // vuln-code-snippet neutral-line directoryListingChallenge
+  app.get(['/ftp', '/ftp/quarantine'], security.denyAll()) // vuln-code-snippet vuln-line directoryListingChallenge
   app.use('/ftp(?!/quarantine)/:file', servePublicFiles()) // vuln-code-snippet vuln-line directoryListingChallenge
   app.use('/ftp/quarantine/:file', serveQuarantineFiles()) // vuln-code-snippet neutral-line directoryListingChallenge
 
@@ -309,7 +309,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.post('/file-upload', uploadToMemory.single('file'), ensureFileIsPassed, metrics.observeFileUploadMetricsMiddleware(), checkUploadSize, checkFileType, handleZipFileUpload, handleXmlUpload, handleYamlUpload)
   app.post('/profile/image/file', uploadToMemory.single('file'), ensureFileIsPassed, metrics.observeFileUploadMetricsMiddleware(), utils.asyncHandler(profileImageFileUpload()))
   app.post('/profile/image/url', uploadToMemory.single('file'), utils.asyncHandler(profileImageUrlUpload()))
-  app.post('/rest/memories', uploadToDisk.single('image'), ensureFileIsPassed, security.appendUserId(), metrics.observeFileUploadMetricsMiddleware(), utils.asyncHandler(addMemory()))
+  app.post('/rest/memories', security.isAuthorized(), uploadToDisk.single('image'), ensureFileIsPassed, security.appendUserId(), metrics.observeFileUploadMetricsMiddleware(), utils.asyncHandler(addMemory()))
 
   app.use(bodyParser.text({ type: '*/*' }))
   app.use(function jsonParser (req: Request, res: Response, next: NextFunction) {
@@ -390,7 +390,8 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   /* SecurityQuestions: Only GET list of questions allowed. */
   app.post('/api/SecurityQuestions', security.denyAll())
   app.use('/api/SecurityQuestions/:id', security.denyAll())
-  /* SecurityAnswers: Only POST of answer allowed. */
+  /* SecurityAnswers: Answers are only created server-side during registration. */
+  app.post('/api/SecurityAnswers', security.denyAll())
   app.get('/api/SecurityAnswers', security.denyAll())
   app.use('/api/SecurityAnswers/:id', security.denyAll())
   /* REST API */
@@ -405,6 +406,9 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.post('/api/Feedbacks', verify.captchaBypassChallenge())
   /* User registration challenge verifications before finale takes over */
   app.post('/api/Users', (req: Request, res: Response, next: NextFunction) => {
+    const registrationFields = ['email', 'password', 'passwordRepeat', 'securityQuestion', 'securityAnswer']
+    const body = req.body !== null && typeof req.body === 'object' ? req.body : {}
+    req.body = Object.fromEntries(Object.entries(body).filter(([field]) => registrationFields.includes(field)))
     if (req.body.email !== undefined && req.body.password !== undefined && req.body.passwordRepeat !== undefined) {
       if (req.body.email.length !== 0 && req.body.password.length !== 0) {
         req.body.email = req.body.email.trim()
@@ -516,6 +520,34 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     } // vuln-code-snippet neutral-line registerAdminChallenge
     // vuln-code-snippet end registerAdminChallenge
 
+    // store the security answer together with the new user so it can never be set for someone else
+    if (name === 'User') {
+      resource.create.write.before(async (req: Request, res: Response, context: any) => {
+        const { securityQuestion, securityAnswer, ...attributes } = req.body
+        delete req.body.securityQuestion
+        delete req.body.securityAnswer
+        if (securityQuestion == null && securityAnswer == null) {
+          return context.continue
+        }
+        const SecurityQuestionId = Number(typeof securityQuestion === 'object' ? securityQuestion?.id : securityQuestion)
+        if (typeof securityAnswer !== 'string' || securityAnswer.length === 0 || !Number.isInteger(SecurityQuestionId) || (await SecurityQuestionModel.findByPk(SecurityQuestionId)) === null) {
+          return context.error(400, 'Invalid security question or answer')
+        }
+        const user = await seq.transaction(async (transaction) => {
+          const created = await UserModel.create(attributes, { transaction })
+          await SecurityAnswerModel.create({ UserId: created.id, SecurityQuestionId, answer: securityAnswer }, { transaction })
+          return created
+        })
+        context.instance = await user.reload()
+        for (const attribute of exclude) {
+          delete context.instance.dataValues[attribute]
+        }
+        res.header('Location', `/api/Users/${user.id}`)
+        res.status(201)
+        return context.skip
+      })
+    }
+
     // translate challenge descriptions on-the-fly
     if (name === 'Challenge') {
       resource.list.fetch.after((req: Request, res: Response, context: { instance: string | any[], continue: any }) => {
@@ -626,7 +658,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.put('/rest/wallet/balance', security.appendUserId(), utils.asyncHandler(addWalletBalance()))
   app.get('/rest/deluxe-membership', deluxeMembershipStatus())
   app.post('/rest/deluxe-membership', security.appendUserId(), utils.asyncHandler(upgradeToDeluxe()))
-  app.get('/rest/memories', utils.asyncHandler(getMemories()))
+  app.get('/rest/memories', security.isAuthorized(), utils.asyncHandler(getMemories()))
   /* NoSQL API endpoints */
   app.get('/rest/products/:id/reviews', showProductReviews())
   app.put('/rest/products/:id/reviews', utils.asyncHandler(createProductReviews()))
