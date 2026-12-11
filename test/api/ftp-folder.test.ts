@@ -173,6 +173,18 @@ void describe('/ftp', () => {
     assert.ok(res.text.includes('Error: File names cannot contain forward slashes!'))
   })
 
+  void it('GET a file whose name contains a backslash fails with a 403 error', async () => {
+    const res = await request(app)
+      .get('/ftp/..%5C..%5Cpackage.json%2500.md')
+    assert.equal(res.status, 403)
+  })
+
+  void it('GET a quarantine file whose name contains a backslash fails with a 403 error', async () => {
+    const res = await request(app)
+      .get('/ftp/quarantine/..%5C..%5Cpackage.json')
+    assert.equal(res.status, 403)
+  })
+
   void it('GET an accessible file directly from file system path on server', async () => {
     const res = await request(app)
       .get('/ftp/legal.md')
