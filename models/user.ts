@@ -51,7 +51,7 @@ const UserModelInit = (sequelize: Sequelize) => { // vuln-code-snippet start wea
         unique: true,
         validate: {
           isSafeEmail (email: string) {
-            if (/[<>"'`]/.test(email) || security.sanitizeSecure(email) !== email) {
+            if (/[<>"]/.test(email) || security.sanitizeSecure(email) !== email) {
               throw new Error('Invalid email address')
             }
           }
