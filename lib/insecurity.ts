@@ -21,6 +21,7 @@ import * as z85 from 'z85'
 
 const configuredPrivateKey = process.env.JWT_PRIVATE_KEY_FILE ? fs.readFileSync(process.env.JWT_PRIVATE_KEY_FILE, 'utf8') : process.env.JWT_PRIVATE_KEY?.replace(/\\n/g, '\n')
 const privateKey = configuredPrivateKey ? crypto.createPrivateKey(configuredPrivateKey) : crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
+if (privateKey.asymmetricKeyType !== 'rsa' || (privateKey.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) throw new Error('JWT private key must be an RSA key of at least 2048 bits')
 export const publicKey = crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'pem' }).toString()
 const hmacSecret = process.env.HMAC_SECRET ?? crypto.randomBytes(32).toString('hex')
 const deluxeTokenSecret = process.env.DELUXE_TOKEN_SECRET ?? crypto.randomBytes(32).toString('hex')
