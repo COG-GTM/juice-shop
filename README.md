@@ -111,7 +111,7 @@ For a detailed introduction, full list of features and architecture overview ple
 
 ### JWT and HMAC Keys
 
-Juice Shop signs its JWTs with RS256. Set `JWT_PRIVATE_KEY_FILE` (path to a PEM file) or `JWT_PRIVATE_KEY` (PEM string, `\n` allowed for line breaks) to an RSA private key of at least 2048 bits, e.g. `openssl genrsa -out jwt.key 2048`. Do not place it inside `encryptionkeys/`, which is served publicly. `HMAC_SECRET` and `DELUXE_TOKEN_SECRET` set the keys for `hmac()` and deluxe membership tokens. Any of these left unset is generated randomly at startup, so tokens and deluxe memberships do not survive a restart. The public key is written to `encryptionkeys/jwt.pub` on startup.
+Juice Shop signs its JWTs with RS256. Set `JWT_PRIVATE_KEY_FILE` (path to a PEM file) or `JWT_PRIVATE_KEY` (PEM string, `\n` allowed for line breaks) to an RSA private key of at least 2048 bits, e.g. `openssl genrsa -out ~/jwt.key 2048`. Keep it outside the checkout: `encryptionkeys/` is served publicly and the Docker build copies the whole checkout into the image. `HMAC_SECRET` and `DELUXE_TOKEN_SECRET` set the keys for `hmac()` and deluxe membership tokens. Any of these left unset is generated randomly at startup, so tokens and deluxe memberships do not survive a restart. The public key is written to `encryptionkeys/jwt.pub` on startup.
 
 ### Vagrant
 
