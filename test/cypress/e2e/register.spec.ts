@@ -11,38 +11,24 @@ describe('/#/register', () => {
       })
     })
 
-    it('should be possible to bypass validation by directly using Rest API', async () => {
-      cy.task('isDocker').then((isDocker) => {
-        if (!isDocker) {
-          cy.window().then(async () => {
-            const response = await fetch(
-              `${Cypress.config('baseUrl')}/api/Users/`,
-              {
-                method: 'POST',
-                cache: 'no-cache',
-                headers: {
-                  'Content-type': 'application/json'
-                },
-                body: JSON.stringify({
-                  email: '<iframe src="javascript:alert(`xss`)">',
-                  password: 'XSSed',
-                  passwordRepeat: 'XSSed',
-                  role: 'admin'
-                })
-              }
-            )
-            if (response.status === 201) {
-              console.log('Success')
-            }
-          })
+    it('should not be possible to register an email containing markup via the Rest API', () => {
+      cy.request({
+        method: 'POST',
+        url: '/api/Users/',
+        body: {
+          email: '<iframe src="javascript:alert(`xss`)">',
+          password: 'XSSed',
+          passwordRepeat: 'XSSed'
+        },
+        failOnStatusCode: false
+      }).its('status').should('eq', 400)
 
-          cy.visit('/#/administration')
-          cy.on('window:alert', (t) => {
-            expect(t).to.equal('xss')
-          })
-          cy.expectChallengeSolved({ challenge: 'Client-side XSS Protection' })
-        }
+      cy.on('window:alert', (t) => {
+        throw new Error(`Unexpected alert: ${t}`)
       })
+      cy.visit('/#/administration')
+      cy.get('mat-cell').should('not.contain', '<iframe')
+      cy.get('iframe[src^="javascript"]').should('not.exist')
     })
   })
 
