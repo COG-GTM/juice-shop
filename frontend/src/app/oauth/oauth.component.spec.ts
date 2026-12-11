@@ -17,7 +17,7 @@ import { RouterTestingModule } from '@angular/router/testing'
 import { OAuthComponent } from './oauth.component'
 import { LoginComponent } from '../login/login.component'
 import { ReactiveFormsModule } from '@angular/forms'
-import { ActivatedRoute } from '@angular/router'
+import { ActivatedRoute, Router } from '@angular/router'
 import { MatTooltipModule } from '@angular/material/tooltip'
 import { of, throwError } from 'rxjs'
 import { UserService } from '../Services/user.service'
@@ -93,5 +93,14 @@ describe('OAuthComponent', () => {
         expect(userService.login).not.toHaveBeenCalled()
         expect(localStorage.getItem('token')).toBe('serverToken')
         expect(sessionStorage.getItem('bid')).toBe('42')
+    })
+
+    it('continues to the second factor prompt when the account has 2FA enabled', () => {
+        const router = TestBed.inject(Router)
+        vi.spyOn(router, 'navigate').mockResolvedValue(true)
+        userService.oauthLogin.mockReturnValue(throwError(() => ({ error: { status: 'totp_token_required', data: { tmpToken: 'tmp' } } })))
+        component.ngOnInit()
+        expect(localStorage.getItem('totp_tmp_token')).toBe('tmp')
+        expect(router.navigate).toHaveBeenCalledWith(['/2fa/enter'])
     })
 })
