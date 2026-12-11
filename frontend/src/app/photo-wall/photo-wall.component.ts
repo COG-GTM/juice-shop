@@ -46,24 +46,11 @@ export class PhotoWallComponent implements OnInit {
 
   ngOnInit (): void {
     this.slideshowDataSource = []
-    this.photoWallService.get().pipe(catchError(err => {
-      console.log(err)
-
-      return EMPTY
-    })).subscribe((memories) => {
-      if (memories.length === 0) {
-        this.emptyState = true
-      } else {
-        this.emptyState = false
-      }
-      for (const memory of memories) {
-        if (memory.User?.username) {
-
-          memory.caption = `${memory.caption} (© ${memory.User.username})`
-        }
-        this.slideshowDataSource.push({ url: memory.imagePath, caption: memory.caption })
-      }
-    })
+    if (!this.isLoggedIn()) {
+      this.emptyState = true
+    } else {
+      this.loadMemories()
+    }
 
     this.configurationService.getApplicationConfiguration().pipe(catchError(err => {
       console.log(err)
@@ -99,6 +86,27 @@ export class PhotoWallComponent implements OnInit {
       error: (err) => {
         this.snackBarHelperService.open(err.error?.error, 'errorBar')
         console.log(err)
+      }
+    })
+  }
+
+  loadMemories () {
+    this.photoWallService.get().pipe(catchError(err => {
+      console.log(err)
+
+      return EMPTY
+    })).subscribe((memories) => {
+      if (memories.length === 0) {
+        this.emptyState = true
+      } else {
+        this.emptyState = false
+      }
+      for (const memory of memories) {
+        if (memory.User?.username) {
+
+          memory.caption = `${memory.caption} (© ${memory.User.username})`
+        }
+        this.slideshowDataSource.push({ url: memory.imagePath, caption: memory.caption })
       }
     })
   }

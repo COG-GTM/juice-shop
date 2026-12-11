@@ -21,12 +21,18 @@ function responseText (res: request.Response): string {
 }
 
 void describe('/ftp', () => {
-  void it('GET serves a directory listing', async () => {
+  void it('GET directory listing is forbidden', async () => {
     const res = await request(app)
       .get('/ftp')
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('text/html'))
-    assert.ok(res.text.includes('<title>listing directory /ftp</title>'))
+    assert.equal(res.status, 401)
+    assert.ok(!res.text.includes('listing directory'))
+  })
+
+  void it('GET directory listing of /ftp/quarantine is forbidden', async () => {
+    const res = await request(app)
+      .get('/ftp/quarantine/')
+    assert.equal(res.status, 401)
+    assert.ok(!res.text.includes('listing directory'))
   })
 
   void it('GET a non-existing Markdown file in /ftp will return a 404 error', async () => {
@@ -165,6 +171,18 @@ void describe('/ftp', () => {
       .get('/ftp/%2fetc%2fos-release%2500.md')
     assert.equal(res.status, 403)
     assert.ok(res.text.includes('Error: File names cannot contain forward slashes!'))
+  })
+
+  void it('GET a file whose name contains a backslash fails with a 403 error', async () => {
+    const res = await request(app)
+      .get('/ftp/..%5C..%5Cpackage.json%2500.md')
+    assert.equal(res.status, 403)
+  })
+
+  void it('GET a quarantine file whose name contains a backslash fails with a 403 error', async () => {
+    const res = await request(app)
+      .get('/ftp/quarantine/..%5C..%5Cpackage.json')
+    assert.equal(res.status, 403)
   })
 
   void it('GET an accessible file directly from file system path on server', async () => {

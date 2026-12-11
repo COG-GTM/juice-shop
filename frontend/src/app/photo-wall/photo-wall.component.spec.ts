@@ -89,10 +89,15 @@ describe('PhotoWallComponent', () => {
     })
 
     beforeEach(() => {
+        localStorage.setItem('token', 'token')
         fixture = TestBed.createComponent(PhotoWallComponent)
         component = fixture.componentInstance
         component.ngOnInit()
         fixture.detectChanges()
+    })
+
+    afterEach(() => {
+        localStorage.removeItem('token')
     })
 
     it('should create', () => {
@@ -102,6 +107,15 @@ describe('PhotoWallComponent', () => {
     it('should make emptyState true and hold no memories when get API gives empty response', () => {
         photoWallService.get.mockReturnValue(of([]))
         component.ngOnInit()
+        expect(component.emptyState).toBe(true)
+        expect(component.slideshowDataSource).toEqual([])
+    })
+
+    it('should not request memories and show empty state when not logged in', () => {
+        localStorage.removeItem('token')
+        photoWallService.get.mockClear()
+        component.ngOnInit()
+        expect(photoWallService.get).not.toHaveBeenCalled()
         expect(component.emptyState).toBe(true)
         expect(component.slideshowDataSource).toEqual([])
     })
