@@ -109,6 +109,10 @@ For a detailed introduction, full list of features and architecture overview ple
 4. Browse to <http://localhost:3000> (on macOS and Windows browse to
    <http://192.168.99.100:3000> if you are using docker-machine instead of the native docker installation)
 
+### JWT and HMAC Keys
+
+Juice Shop signs its JWTs with RS256. Set `JWT_PRIVATE_KEY_FILE` (path to a PEM file) or `JWT_PRIVATE_KEY` (PEM string, `\n` allowed for line breaks) to an RSA private key of at least 2048 bits, e.g. `openssl genrsa -out ~/jwt.key 2048`. Keep it outside the checkout: `encryptionkeys/` is served publicly and the Docker build copies the whole checkout into the image. `HMAC_SECRET` and `DELUXE_TOKEN_SECRET` set the keys for `hmac()` and deluxe membership tokens. Any of these left unset is generated randomly at startup, so tokens and deluxe memberships do not survive a restart. The public key is written to `encryptionkeys/jwt.pub` on startup.
+
 ### Vagrant
 
 1. Install [Vagrant](https://www.vagrantup.com/downloads.html) and
