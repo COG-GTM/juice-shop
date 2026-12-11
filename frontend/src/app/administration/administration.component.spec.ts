@@ -100,6 +100,8 @@ describe('AdministrationComponent', () => {
         const element: HTMLElement = fixture.nativeElement
         expect(element.querySelector('iframe')).toBeNull()
         expect(element.querySelector('mat-cell.cell-middle span')?.textContent).toBe(payload)
+        const emailCells = Array.from(element.querySelectorAll('mat-cell.cell-middle')).filter(cell => cell.textContent?.trim() === payload)
+        expect(emailCells.length).toBe(2)
         expect(component.userDataSource.data[0].email).toBe(payload)
     })
 
