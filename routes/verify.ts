@@ -17,6 +17,7 @@ import { ComplaintModel } from '../models/complaint'
 import { FeedbackModel } from '../models/feedback'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
+import logger from '../lib/logger'
 
 export const emptyUserRegistration = () => (req: Request, res: Response, next: NextFunction) => {
   challengeUtils.solveIf(challenges.emptyUserRegistration, () => {
@@ -145,8 +146,8 @@ async function checkPatternInFeedbackAndComplaints (
     if (count > 0) {
       challengeUtils.solve(challenge)
     }
-  }).catch(() => {
-    throw new Error('Unable to retrieve feedback details. Please try again')
+  }).catch((error: unknown) => {
+    logger.warn('Unable to retrieve feedback details: ' + utils.getErrorMessage(error))
   })
 
   const complaintCheck = ComplaintModel.findAndCountAll({
@@ -155,14 +156,23 @@ async function checkPatternInFeedbackAndComplaints (
     if (count > 0) {
       challengeUtils.solve(challenge)
     }
-  }).catch(() => {
-    throw new Error('Unable to retrieve complaint details. Please try again')
+  }).catch((error: unknown) => {
+    logger.warn('Unable to retrieve complaint details: ' + utils.getErrorMessage(error))
   })
 
   await Promise.all([feedbackCheck, complaintCheck])
 }
 
+const challengeRelevantDataModification = /^\/api\/(Feedbacks|Complaints|Products)(\/|$)/i
+
 export const databaseRelatedChallenges = () => (req: Request, res: Response, next: NextFunction) => {
+  if (req.method !== 'GET' && challengeRelevantDataModification.test(req.path ?? '')) {
+    res.on('finish', verifyDatabaseRelatedChallenges)
+  }
+  next()
+}
+
+function verifyDatabaseRelatedChallenges () {
   if (challengeUtils.notSolved(challenges.changeProductChallenge) && products.osaft) {
     changeProductChallenge(products.osaft)
   }
@@ -196,7 +206,6 @@ export const databaseRelatedChallenges = () => (req: Request, res: Response, nex
   if (challengeUtils.notSolved(challenges.leakedApiKeyChallenge)) {
     leakedApiKeyChallenge()
   }
-  next()
 }
 
 function changeProductChallenge (osaft: Product) {
@@ -215,6 +224,8 @@ function changeProductChallenge (osaft: Product) {
         }
       }
     }
+  }).catch((error: unknown) => {
+    logger.warn('Unable to reload product details: ' + utils.getErrorMessage(error))
   })
 }
 
@@ -223,8 +234,8 @@ function feedbackChallenge () {
     if (count === 0) {
       challengeUtils.solve(challenges.feedbackChallenge)
     }
-  }).catch(() => {
-    throw new Error('Unable to retrieve feedback details. Please try again')
+  }).catch((error: unknown) => {
+    logger.warn('Unable to retrieve feedback details: ' + utils.getErrorMessage(error))
   })
 }
 

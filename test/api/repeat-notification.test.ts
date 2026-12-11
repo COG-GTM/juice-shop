@@ -8,6 +8,8 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
+import { challenges, notifications } from '../../data/datacache'
+import * as challengeUtils from '../../lib/challengeUtils'
 
 let app: Express
 
@@ -34,6 +36,26 @@ void describe('/rest/repeat-notification', () => {
   void it('GET triggers repeating notification passing a solved challenge', async () => {
     const res = await request(app)
       .get('/rest/repeat-notification?challenge=Error%20Handling')
+
+    assert.equal(res.status, 200)
+  })
+})
+
+void describe('/rest/repeat-notification queue', () => {
+  void it('GET repeated for a solved challenge keeps a single queued notification', async () => {
+    challengeUtils.solve(challenges.privacyPolicyChallenge)
+    const challengeName = encodeURIComponent(challenges.privacyPolicyChallenge.name)
+
+    for (let i = 0; i < 25; i++) {
+      const res = await request(app).get(`/rest/repeat-notification?challenge=${challengeName}`)
+      assert.equal(res.status, 200)
+    }
+
+    assert.equal(notifications.filter(({ key }) => key === 'privacyPolicyChallenge').length, 1)
+  })
+
+  void it('GET with a repeated challenge parameter is ignored', async () => {
+    const res = await request(app).get('/rest/repeat-notification?challenge=a&challenge=b')
 
     assert.equal(res.status, 200)
   })

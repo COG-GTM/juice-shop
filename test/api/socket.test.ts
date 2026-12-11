@@ -8,8 +8,12 @@ import assert from 'node:assert/strict'
 import type { Express } from 'express'
 import * as http from 'http'
 import ioClient from 'socket.io-client'
+import crypto from 'node:crypto'
 import { createTestApp } from './helpers/setup'
+import { login, register } from './helpers/auth'
 import registerWebsocketEvents from '../../lib/startup/registerWebsocketEvents'
+import { challenges } from '../../data/datacache'
+import * as challengeUtils from '../../lib/challengeUtils'
 
 let app: Express
 let server: http.Server
@@ -81,5 +85,101 @@ void describe('WebSocket', () => {
   void it('server handles empty confirmation message', () => {
     socket.emit('notification received', undefined)
     assert.ok(true)
+  })
+})
+
+async function connect (options: object = {}): Promise<ReturnType<typeof ioClient>> {
+  return await new Promise((resolve) => {
+    const client = ioClient(`http://localhost:${serverPort}`, { reconnectionDelay: 0, forceNew: true, ...options })
+    client.on('connect', () => { resolve(client) })
+  })
+}
+
+const settle = async (ms = 200) => { await new Promise((resolve) => setTimeout(resolve, ms)) }
+
+void describe('WebSocket security', () => {
+  let token: string
+  const clients: Array<ReturnType<typeof ioClient>> = []
+
+  before(async () => {
+    const password = crypto.randomUUID()
+    await register(app, { email: 'websocket-tester@juice-sh.op', password })
+    token = (await login(app, { email: 'websocket-tester@juice-sh.op', password })).token
+  })
+
+  afterEach(() => {
+    clients.splice(0).forEach(client => client.disconnect())
+  })
+
+  void it('anonymous clients cannot mark challenges as solved', async () => {
+    const anonymous = await connect()
+    clients.push(anonymous)
+
+    anonymous.emit('verifyCloseNotificationsChallenge', [1, 2])
+    await settle()
+
+    assert.equal(challenges.closeNotificationsChallenge.solved, false)
+  })
+
+  void it('anonymous clients do not receive challenge flags', async () => {
+    const anonymous = await connect()
+    clients.push(anonymous)
+    const received: Array<{ key: string, flag?: string }> = []
+    anonymous.on('challenge solved', (notification: { key: string, flag?: string }) => received.push(notification))
+
+    challengeUtils.solve(challenges.privacyPolicyChallenge)
+    await settle()
+
+    const notification = received.find(({ key }) => key === 'privacyPolicyChallenge')
+    assert.ok(notification)
+    assert.equal(notification.flag, undefined)
+  })
+
+  void it('authenticated clients receive challenge flags and can verify challenges', async () => {
+    const authenticated = await connect({ auth: { token } })
+    clients.push(authenticated)
+    const received: Array<{ key: string, flag?: string }> = []
+    authenticated.on('challenge solved', (notification: { key: string, flag?: string }) => received.push(notification))
+
+    authenticated.emit('verifyCloseNotificationsChallenge', [1, 2])
+    await settle()
+
+    assert.equal(challenges.closeNotificationsChallenge.solved, true)
+    assert.equal(typeof received.find(({ key }) => key === 'closeNotificationsChallenge')?.flag, 'string')
+  })
+
+  void it('non-text payloads do not crash the server', async () => {
+    const authenticated = await connect({ auth: { token } })
+    clients.push(authenticated)
+    let crashed = false
+    const onCrash = () => { crashed = true }
+    process.once('uncaughtException', onCrash)
+
+    try {
+      authenticated.emit('verifyLocalXssChallenge', { not: 'text' })
+      authenticated.emit('verifySvgInjectionChallenge', 42)
+      authenticated.emit('notification received', { flag: 'x' })
+      await settle()
+    } finally {
+      process.removeListener('uncaughtException', onCrash)
+    }
+
+    assert.equal(crashed, false)
+  })
+
+  void it('oversized verification payloads do not block the event loop', async () => {
+    const anonymous = await connect()
+    const authenticated = await connect({ auth: { token } })
+    clients.push(anonymous, authenticated)
+    const payload = 'x'.repeat(60000)
+
+    const start = Date.now()
+    anonymous.emit('verifySvgInjectionChallenge', payload)
+    authenticated.emit('verifySvgInjectionChallenge', payload)
+    await settle(50)
+    await new Promise((resolve) => setImmediate(resolve))
+    const elapsed = Date.now() - start
+
+    assert.ok(elapsed < 1000, `event loop was blocked for ${elapsed} ms`)
   })
 })

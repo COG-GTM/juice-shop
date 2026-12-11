@@ -9,6 +9,8 @@ import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import * as security from '../../lib/insecurity'
+import * as challengeUtils from '../../lib/challengeUtils'
+import { challenges } from '../../data/datacache'
 import { ChallengeDependencyModelInit } from '../../models/challengeDependency'
 
 let app: Express
@@ -99,15 +101,25 @@ void describe('/rest/continue-code', () => {
     assert.equal(res.status, 404)
   })
 
-  void it('PUT continue code for more than one challenge is accepted', async () => {
+  void it('PUT unsigned continue code for more than one challenge is rejected', async () => {
     const res = await request(app)
       .put('/rest/continue-code/apply/yXjv6Z5jWJnzD6a3YvmwPRXK7roAyzHDde2Og19yEN84plqxkMBbLVQrDeoY')
-    assert.equal(res.status, 200)
+    assert.equal(res.status, 404)
   })
 
-  void it('PUT continue code for non-existent challenge #999 is accepted', async () => {
+  void it('PUT forged continue code for non-existent challenge #999 is rejected', async () => {
     const res = await request(app)
       .put('/rest/continue-code/apply/69OxrZ8aJEgxONZyWoz1Dw4BvXmRGkM6Ae9M7k2rK63YpqQLPjnlb5V5LvDj')
+    assert.equal(res.status, 404)
+    assert.equal(challenges.continueCodeChallenge.solved, false)
+  })
+
+  void it('PUT continue code issued by the server is accepted', async () => {
+    challengeUtils.solve(challenges.privacyPolicyChallenge)
+    const { body } = await request(app).get('/rest/continue-code')
+
+    const res = await request(app)
+      .put(`/rest/continue-code/apply/${body.continueCode}`)
     assert.equal(res.status, 200)
   })
 })
@@ -131,10 +143,10 @@ void describe('/rest/continue-code-findIt', () => {
     assert.equal(res.status, 404)
   })
 
-  void it('PUT continue code for more than one challenge is accepted', async () => {
+  void it('PUT unsigned continue code for more than one challenge is rejected', async () => {
     const res = await request(app)
       .put('/rest/continue-code-findIt/apply/Xg9oK0VdbW5g1KX9G7JYnqLpz3rAPBh6p4eRlkDM6EaBON2QoPmxjyvwMrP6')
-    assert.equal(res.status, 200)
+    assert.equal(res.status, 404)
   })
 })
 
@@ -157,9 +169,9 @@ void describe('/rest/continue-code-fixIt', () => {
     assert.equal(res.status, 404)
   })
 
-  void it('PUT continue code for more than one challenge is accepted', async () => {
+  void it('PUT unsigned continue code for more than one challenge is rejected', async () => {
     const res = await request(app)
       .put('/rest/continue-code-fixIt/apply/y28BEPE2k3yRrdz5p6DGqJONnj41n5UEWawYWgBMoVmL79bKZ8Qve0Xl5QLW')
-    assert.equal(res.status, 200)
+    assert.equal(res.status, 404)
   })
 })

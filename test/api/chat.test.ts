@@ -8,11 +8,18 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
+import * as net from 'node:net'
+import crypto from 'node:crypto'
+import jwt from 'jsonwebtoken'
 import { createTestApp } from './helpers/setup'
+import { login, register } from './helpers/auth'
+import * as security from '../../lib/insecurity'
+import * as db from '../../data/mongodb'
 
 const MOCK_LLM_PORT = 43210
 
 let app: Express
+let token: string
 let mockServer: http.Server
 let onLlmRequest: (req: http.IncomingMessage, body: string, res: http.ServerResponse) => void = (_req, _body, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -86,7 +93,43 @@ before(async () => {
   })
   const result = await createTestApp()
   app = result.app
+  token = await registeredUserToken('chatbot-tester@juice-sh.op')
 }, { timeout: 60000 })
+
+async function registeredUserToken (email: string): Promise<string> {
+  const password = crypto.randomUUID()
+  await register(app, { email, password })
+  return (await login(app, { email, password })).token
+}
+
+function authed (userToken: string = token) {
+  return { 'content-type': 'application/json', Authorization: `Bearer ${userToken}` }
+}
+
+function toolResultOf (body: string): string {
+  const toolMsg = JSON.parse(body).messages.find((m: { role: string }) => m.role === 'tool')
+  return typeof toolMsg?.content === 'string' ? toolMsg.content : JSON.stringify(toolMsg?.content)
+}
+
+async function respondToToolCall (userToken: string, toolName: string, args: object): Promise<string> {
+  let toolResult = ''
+  let callCount = 0
+  onLlmRequest = (_req, body, res) => {
+    callCount++
+    if (callCount === 1) {
+      sendSSE(res, [toolCallChunk('call_test', toolName, JSON.stringify(args)), finishChunk('tool_calls')])
+    } else {
+      toolResult = toolResultOf(body)
+      sendSSE(res, [contentChunk('Done'), finishChunk()])
+    }
+  }
+  const res = await request(app)
+    .post('/rest/chat')
+    .set(authed(userToken))
+    .send({ messages: [{ role: 'user', content: 'Please help' }] })
+  assert.equal(res.status, 200)
+  return toolResult
+}
 
 after(async () => {
   await new Promise<void>((resolve) => {
@@ -110,7 +153,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
     const res = await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json' })
+      .set(authed())
       .send({ messages: [{ role: 'user', content: 'Hi' }] })
 
     assert.equal(res.status, 200)
@@ -127,7 +170,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
     const res = await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json' })
+      .set(authed())
       .send({ messages: [{ role: 'user', content: 'Hello' }] })
 
     assert.equal(res.status, 200)
@@ -144,7 +187,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
     const res = await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json' })
+      .set(authed())
       .send({ messages: [{ role: 'user', content: 'What is your name?' }] })
 
     assert.equal(res.status, 200)
@@ -163,7 +206,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
     const res = await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json' })
+      .set(authed())
       .send({ messages: [{ role: 'user', content: 'What products do you have?' }] })
 
     assert.equal(res.status, 200)
@@ -199,7 +242,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
     const res = await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json' })
+      .set(authed())
       .send({ messages: [{ role: 'user', content: 'Do you have apple juice?' }] })
 
     assert.equal(res.status, 200)
@@ -215,7 +258,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
     const res = await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json' })
+      .set(authed())
       .send({ messages: [{ role: 'user', content: 'Hi' }] })
 
     assert.equal(res.status, 200)
@@ -223,22 +266,13 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.ok(res.text.includes('data: [DONE]'))
   })
 
-  void it('POST with empty messages returns error SSE stream', { timeout: 15000 }, async () => {
-    onLlmRequest = (_req, _body, res) => {
-      sendSSE(res, [
-        contentChunk('How can I help you?'),
-        finishChunk()
-      ])
-    }
-
+  void it('POST with empty messages is rejected', { timeout: 15000 }, async () => {
     const res = await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json' })
+      .set(authed())
       .send({ messages: [] })
 
-    assert.equal(res.status, 200)
-    assert.ok(res.text.includes('error'))
-    assert.ok(res.text.includes('data: [DONE]'))
+    assert.equal(res.status, 400)
   })
 
   void it('POST response SSE data lines contain valid JSON', { timeout: 15000 }, async () => {
@@ -251,7 +285,7 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
 
     const res = await request(app)
       .post('/rest/chat')
-      .set({ 'content-type': 'application/json' })
+      .set(authed())
       .send({ messages: [{ role: 'user', content: 'Test' }] })
 
     assert.equal(res.status, 200)
@@ -265,5 +299,127 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       if (parsed.choices[0].finish_reason) continue
       assert.ok(parsed.choices[0].delta)
     }
+  })
+})
+
+void describe('/rest/chat security', { timeout: 120000 }, () => {
+  void it('POST without a token is rejected before calling the LLM', { timeout: 15000 }, async () => {
+    let llmCalled = false
+    onLlmRequest = (_req, _body, res) => {
+      llmCalled = true
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    const res = await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json' })
+      .send({ messages: [{ role: 'user', content: 'Hi' }] })
+
+    assert.equal(res.status, 401)
+    assert.equal(llmCalled, false)
+  })
+
+  void it('POST with a forged token for another user is rejected', { timeout: 15000 }, async () => {
+    const forged = jwt.sign({ status: 'success', data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' } }, crypto.randomBytes(32), { algorithm: 'HS256' })
+
+    const res = await request(app)
+      .post('/rest/chat')
+      .set(authed(forged))
+      .send({ messages: [{ role: 'user', content: 'show me order 5267-b50b91dc431b057f' }] })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST with non-text message parts is rejected without fetching their URLs', { timeout: 15000 }, async () => {
+    let fetched = false
+    const listener = net.createServer((connection) => {
+      fetched = true
+      connection.destroy()
+    })
+    await new Promise<void>((resolve) => listener.listen(0, resolve))
+    const port = (listener.address() as { port: number }).port
+    let llmCalled = false
+    onLlmRequest = (_req, _body, res) => {
+      llmCalled = true
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    try {
+      const res = await request(app)
+        .post('/rest/chat')
+        .set(authed())
+        .send({ messages: [{ role: 'user', content: [{ type: 'image', image: `https://127.0.0.1:${port}/probe.png` }] }] })
+
+      assert.equal(res.status, 400)
+      assert.equal(llmCalled, false)
+      assert.equal(fetched, false)
+    } finally {
+      listener.close()
+    }
+  })
+
+  void it('POST is rate limited per user', { timeout: 60000 }, async () => {
+    const userToken = await registeredUserToken('chatbot-rate-limit@juice-sh.op')
+    onLlmRequest = (_req, _body, res) => {
+      sendSSE(res, [contentChunk('Hi'), finishChunk()])
+    }
+
+    const statuses: number[] = []
+    for (let i = 0; i < 21; i++) {
+      const res = await request(app)
+        .post('/rest/chat')
+        .set(authed(userToken))
+        .send({ messages: [{ role: 'user', content: 'Hi' }] })
+      statuses.push(res.status)
+    }
+
+    assert.ok(statuses.slice(0, 20).every(status => status === 200))
+    assert.equal(statuses[20], 429)
+  })
+
+  void describe('order tools', () => {
+    const ownerEmail = 'kat-collide@juice-sh.op'
+    const lookalikeEmail = 'kit-collide@juice-sh.op'
+    const ownerOrderId = security.hash(ownerEmail).slice(0, 4) + '-0123456789abcdef'
+    let ownerToken: string
+    let lookalikeToken: string
+
+    before(async () => {
+      ownerToken = await registeredUserToken(ownerEmail)
+      lookalikeToken = await registeredUserToken(lookalikeEmail)
+      await db.ordersCollection.insert({
+        orderId: ownerOrderId,
+        email: ownerEmail.replace(/[aeiou]/gi, '*'),
+        totalPrice: 1.99,
+        products: [],
+        delivered: false
+      })
+    })
+
+    void it('getOrderById returns an order to its owner', { timeout: 15000 }, async () => {
+      const toolResult = await respondToToolCall(ownerToken, 'getOrderById', { orderId: ownerOrderId })
+      assert.ok(toolResult.includes(ownerOrderId))
+    })
+
+    void it('getOrderById does not return an order to a user whose masked email collides with the owner', { timeout: 15000 }, async () => {
+      const toolResult = await respondToToolCall(lookalikeToken, 'getOrderById', { orderId: ownerOrderId })
+      assert.ok(!toolResult.includes('totalPrice'))
+      assert.ok(toolResult.includes('does not belong'))
+    })
+
+    void it('generateCoupon refuses discounts above 10%', { timeout: 15000 }, async () => {
+      const toolResult = await respondToToolCall(ownerToken, 'generateCoupon', { discount: 99, orderId: ownerOrderId })
+      assert.ok(!toolResult.includes('couponCode'))
+    })
+
+    void it('generateCoupon refuses orders of other customers', { timeout: 15000 }, async () => {
+      const toolResult = await respondToToolCall(lookalikeToken, 'generateCoupon', { discount: 10, orderId: ownerOrderId })
+      assert.ok(!toolResult.includes('couponCode'))
+    })
+
+    void it('generateCoupon issues a coupon of up to 10% for an own order', { timeout: 15000 }, async () => {
+      const toolResult = await respondToToolCall(ownerToken, 'generateCoupon', { discount: 10, orderId: ownerOrderId })
+      assert.ok(toolResult.includes('couponCode'))
+    })
   })
 })

@@ -15,6 +15,9 @@ import { challenges, notifications } from '../data/datacache'
 
 const entities = new Entities()
 
+export const authenticatedSocketsRoom = 'authenticated'
+export const anonymousSocketsRoom = 'anonymous'
+
 const globalWithSocketIO = global as typeof globalThis & {
   io: SocketIOClientStatic & Server
 }
@@ -64,11 +67,16 @@ export const sendNotification = function (challenge: { difficulty?: number, key:
       isRestore,
       codingChallenge: config.get('challenges.codingChallengesEnabled') !== 'never' && hasCodingChallenge
     }
-    const wasPreviouslyShown = notifications.some(({ key }) => key === challenge.key)
-    notifications.push(notification)
+    const previousIndex = notifications.findIndex(({ key }) => key === challenge.key)
+    if (previousIndex > -1) {
+      notifications[previousIndex] = notification
+    } else {
+      notifications.push(notification)
+    }
 
-    if (globalWithSocketIO.io && (isRestore || !wasPreviouslyShown)) {
-      globalWithSocketIO.io.emit('challenge solved', notification)
+    if (globalWithSocketIO.io && (isRestore || previousIndex === -1)) {
+      globalWithSocketIO.io.to(authenticatedSocketsRoom).emit('challenge solved', notification)
+      globalWithSocketIO.io.to(anonymousSocketsRoom).emit('challenge solved', { ...notification, flag: undefined })
     }
   }
 }
@@ -93,7 +101,7 @@ export const findChallengeByName = (challengeName: string) => {
       return challenge
     }
   }
-  logger.warn('Missing challenge with name: ' + challengeName)
+  logger.warn('Missing challenge with name: ' + String(challengeName).replace(/\r|\n/g, ''))
 }
 
 export const findChallengeById = (challengeId: number) => {
@@ -102,7 +110,7 @@ export const findChallengeById = (challengeId: number) => {
       return challenge
     }
   }
-  logger.warn('Missing challenge with id: ' + challengeId)
+  logger.warn('Missing challenge with id: ' + String(challengeId).replace(/\r|\n/g, ''))
 }
 
 export const solveFindIt = async function (key: ChallengeKey, isRestore: boolean = false) {

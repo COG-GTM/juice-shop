@@ -14,6 +14,10 @@ import * as security from '../../lib/insecurity'
 import { type UserModel } from 'models/user'
 import * as verify from '../../routes/verify'
 import { isWindows } from '../../lib/utils'
+import { EventEmitter } from 'node:events'
+import { FeedbackModel } from '../../models/feedback'
+import { ComplaintModel } from '../../models/complaint'
+import logger from '../../lib/logger'
 const expect = chai.expect
 
 chai.use(sinonChai)
@@ -213,26 +217,36 @@ describe('verify', () => {
     describe('"changeProductChallenge"', () => {
       beforeEach(() => {
         challenges.changeProductChallenge = { solved: false, save } as unknown as Challenge
-        products.osaft = { reload () { return { then (cb: any) { cb() } } } } as unknown as Product
+        products.osaft = { reload: async () => {} } as unknown as Product
       })
 
-      it(`is solved when the link in the O-Saft product goes to ${config.get<string>('challenges.overwriteUrlForProductTamperingChallenge')}`, () => {
+      it(`is solved when the link in the O-Saft product goes to ${config.get<string>('challenges.overwriteUrlForProductTamperingChallenge')}`, async () => {
         products.osaft.description = `O-Saft, yeah! <a href="${config.get<string>('challenges.overwriteUrlForProductTamperingChallenge')}" target="_blank">More...</a>`
 
+        req.method = 'PUT'
+        req.path = '/api/Products/1'
+        res = new EventEmitter()
         verify.databaseRelatedChallenges()(req, res, next)
+        res.emit('finish')
+        await new Promise(setImmediate)
 
         expect(challenges.changeProductChallenge.solved).to.equal(true)
       })
 
-      it('is not solved when the link in the O-Saft product is changed to an arbitrary URL', () => {
+      it('is not solved when the link in the O-Saft product is changed to an arbitrary URL', async () => {
         products.osaft.description = 'O-Saft, nooo! <a href="http://arbitrary.url" target="_blank">More...</a>'
 
+        req.method = 'PUT'
+        req.path = '/api/Products/1'
+        res = new EventEmitter()
         verify.databaseRelatedChallenges()(req, res, next)
+        res.emit('finish')
+        await new Promise(setImmediate)
 
         expect(challenges.changeProductChallenge.solved).to.equal(false)
       })
 
-      it('is not solved when the link in the O-Saft product remained unchanged', () => {
+      it('is not solved when the link in the O-Saft product remained unchanged', async () => {
         let urlForProductTamperingChallenge = null
         for (const product of config.get<ProductConfig[]>('products')) {
           if (product.urlForProductTamperingChallenge !== undefined) {
@@ -242,9 +256,70 @@ describe('verify', () => {
         }
         products.osaft.description = `Vanilla O-Saft! <a href="${urlForProductTamperingChallenge}" target="_blank">More...</a>`
 
+        req.method = 'PUT'
+        req.path = '/api/Products/1'
+        res = new EventEmitter()
         verify.databaseRelatedChallenges()(req, res, next)
+        res.emit('finish')
+        await new Promise(setImmediate)
 
         expect(challenges.changeProductChallenge.solved).to.equal(false)
+      })
+    })
+
+    describe('database searches', () => {
+      let feedbackSearch: sinon.SinonStub
+      let complaintSearch: sinon.SinonStub
+
+      beforeEach(() => {
+        challenges.changeProductChallenge = { solved: true } as unknown as Challenge
+        challenges.typosquattingNpmChallenge = { solved: false, save } as unknown as Challenge
+        feedbackSearch = sinon.stub(FeedbackModel, 'findAndCountAll')
+        complaintSearch = sinon.stub(ComplaintModel, 'findAndCountAll')
+      })
+
+      afterEach(() => {
+        sinon.restore()
+      })
+
+      it('are not run for read-only requests', () => {
+        feedbackSearch.resolves({ count: 0, rows: [] })
+        complaintSearch.resolves({ count: 0, rows: [] })
+        req.method = 'GET'
+        req.path = '/rest/products/search'
+        res = new EventEmitter()
+
+        verify.databaseRelatedChallenges()(req, res, next)
+        res.emit('finish')
+
+        expect(feedbackSearch.called).to.equal(false)
+        expect(next).to.have.been.calledWith()
+      })
+
+      it('log failures instead of leaving unhandled rejections', async () => {
+        feedbackSearch.rejects(new Error('database unavailable'))
+        complaintSearch.rejects(new Error('database unavailable'))
+        const warn = sinon.stub(logger, 'warn')
+        const unhandled: unknown[] = []
+        const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+        const mochaListeners = process.listeners('unhandledRejection')
+        process.removeAllListeners('unhandledRejection')
+        process.on('unhandledRejection', onUnhandled)
+        req.method = 'POST'
+        req.path = '/api/Feedbacks'
+        res = new EventEmitter()
+
+        try {
+          verify.databaseRelatedChallenges()(req, res, next)
+          res.emit('finish')
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        } finally {
+          process.removeListener('unhandledRejection', onUnhandled)
+          mochaListeners.forEach(listener => process.on('unhandledRejection', listener))
+        }
+
+        expect(unhandled).to.deep.equal([])
+        expect(warn.called).to.equal(true)
       })
     })
   })

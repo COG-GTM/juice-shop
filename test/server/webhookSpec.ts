@@ -7,6 +7,8 @@ import * as webhook from '../../lib/webhook'
 import { type AddressInfo } from 'node:net'
 import http from 'node:http'
 import chai from 'chai'
+import sinon from 'sinon'
+import logger from '../../lib/logger'
 const expect = chai.expect
 
 describe('webhook', () => {
@@ -51,5 +53,24 @@ describe('webhook', () => {
         server.close()
       }
     })
+  })
+
+  it('does not log the query string of the webhook URL', async () => {
+    const server = http.createServer((req, res) => {
+      res.statusCode = 200
+      res.end('OK')
+    })
+    await new Promise<void>((resolve) => server.listen(0, resolve))
+    const port = (server.address() as AddressInfo)?.port
+    const info = sinon.stub(logger, 'info')
+
+    try {
+      await webhook.notify(challenge, 0, 0, 0, `http://localhost:${port}/hook?token=webhook-query-secret`)
+      expect(info.called).to.equal(true)
+      expect(info.args.flat().join(' ')).to.not.include('webhook-query-secret')
+    } finally {
+      info.restore()
+      server.close()
+    }
   })
 })

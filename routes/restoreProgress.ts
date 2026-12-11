@@ -8,6 +8,7 @@ import { type Request, type Response } from 'express'
 
 import * as challengeUtils from '../lib/challengeUtils'
 import { challenges } from '../data/datacache'
+import { verifiedContinueCodePayload } from './continueCode'
 
 const hashidsAlphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890'
 const hashidRegexp = /^[a-zA-Z0-9]+$/
@@ -17,10 +18,11 @@ export function restoreProgress () {
   return ({ params }: Request, res: Response) => {
     const hashids = new Hashids('this is my salt', 60, hashidsAlphabet)
     const continueCode = params.continueCode
-    if (!hashidRegexp.test(continueCode)) {
+    const payload = hashidRegexp.test(continueCode) ? verifiedContinueCodePayload('challenges', continueCode) : undefined
+    if (!payload) {
       return res.status(404).send(invalidContinueCode)
     }
-    const ids = hashids.decode(continueCode)
+    const ids = hashids.decode(payload)
     if (challengeUtils.notSolved(challenges.continueCodeChallenge) && ids.includes(999)) {
       challengeUtils.solve(challenges.continueCodeChallenge)
       res.end()
@@ -41,10 +43,11 @@ export function restoreProgressFindIt () {
   return async ({ params }: Request, res: Response) => {
     const hashids = new Hashids('this is the salt for findIt challenges', 60, hashidsAlphabet)
     const continueCodeFindIt = params.continueCode
-    if (!hashidRegexp.test(continueCodeFindIt)) {
+    const payload = hashidRegexp.test(continueCodeFindIt) ? verifiedContinueCodePayload('findIt', continueCodeFindIt) : undefined
+    if (!payload) {
       return res.status(404).send(invalidContinueCode)
     }
-    const idsFindIt = hashids.decode(continueCodeFindIt)
+    const idsFindIt = hashids.decode(payload)
     if (idsFindIt.length > 0) {
       for (const challenge of Object.values(challenges)) {
         if (idsFindIt.includes(challenge.id)) {
@@ -62,10 +65,11 @@ export function restoreProgressFixIt () {
   const hashids = new Hashids('yet another salt for the fixIt challenges', 60, hashidsAlphabet)
   return async ({ params }: Request, res: Response) => {
     const continueCodeFixIt = params.continueCode
-    if (!hashidRegexp.test(continueCodeFixIt)) {
+    const payload = hashidRegexp.test(continueCodeFixIt) ? verifiedContinueCodePayload('fixIt', continueCodeFixIt) : undefined
+    if (!payload) {
       return res.status(404).send(invalidContinueCode)
     }
-    const idsFixIt = hashids.decode(continueCodeFixIt)
+    const idsFixIt = hashids.decode(payload)
     if (idsFixIt.length > 0) {
       for (const challenge of Object.values(challenges)) {
         if (idsFixIt.includes(challenge.id)) {

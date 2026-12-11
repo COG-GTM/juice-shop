@@ -3,11 +3,35 @@
  * SPDX-License-Identifier: MIT
  */
 
+import crypto from 'node:crypto'
 import Hashids from 'hashids/cjs'
 import { type Request, type Response } from 'express'
 import { ChallengeModel } from '../models/challenge'
 import { challenges } from '../data/datacache'
 import { Op } from 'sequelize'
+import logger from '../lib/logger'
+
+export type ContinueCodeScope = 'challenges' | 'findIt' | 'fixIt'
+
+const continueCodeSecret = process.env.CONTINUE_CODE_SECRET ?? (() => {
+  logger.warn('CONTINUE_CODE_SECRET is not set: continue codes issued now cannot be restored after a restart')
+  return crypto.randomBytes(32).toString('hex')
+})()
+
+const signatureLength = 64
+
+export function signContinueCode (scope: ContinueCodeScope, payload: string) {
+  const signature = crypto.createHmac('sha256', continueCodeSecret).update(`${scope}:${payload}`).digest('hex')
+  return payload + signature
+}
+
+export function verifiedContinueCodePayload (scope: ContinueCodeScope, continueCode: string): string | undefined {
+  if (continueCode.length <= signatureLength) return undefined
+  const payload = continueCode.slice(0, -signatureLength)
+  const expected = Buffer.from(signContinueCode(scope, payload))
+  const actual = Buffer.from(continueCode)
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected) ? payload : undefined
+}
 
 export function continueCode () {
   const hashids = new Hashids('this is my salt', 60, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890')
@@ -16,7 +40,7 @@ export function continueCode () {
     for (const challenge of Object.values(challenges)) {
       if (challenge.solved) ids.push(challenge.id)
     }
-    const continueCode = ids.length > 0 ? hashids.encode(ids) : undefined
+    const continueCode = ids.length > 0 ? signContinueCode('challenges', hashids.encode(ids)) : undefined
     res.json({ continueCode })
   }
 }
@@ -29,7 +53,7 @@ export function continueCodeFindIt () {
     for (const challenge of challenges) {
       ids.push(challenge.id)
     }
-    const continueCode = ids.length > 0 ? hashids.encode(ids) : undefined
+    const continueCode = ids.length > 0 ? signContinueCode('findIt', hashids.encode(ids)) : undefined
     res.json({ continueCode })
   }
 }
@@ -42,7 +66,7 @@ export function continueCodeFixIt () {
     for (const challenge of challenges) {
       ids.push(challenge.id)
     }
-    const continueCode = ids.length > 0 ? hashids.encode(ids) : undefined
+    const continueCode = ids.length > 0 ? signContinueCode('fixIt', hashids.encode(ids)) : undefined
     res.json({ continueCode })
   }
 }
