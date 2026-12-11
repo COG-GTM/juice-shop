@@ -93,6 +93,7 @@ For any code changes (unless only `REFERENCES.md` or `SOLUTIONS.md` were modifie
   npm run test:frontend       # Frontend unit tests (Vitest)
   npm run test:server         # Server unit tests only (Mocha/Chai/Sinon)
   npm run test:api            # API integration tests (Supertest)
+  export JUICE_SHOP_SEED_SECRET=$(openssl rand -hex 32)  # E2E server and Cypress must share it
   npm start & npm run test:e2e  # E2E tests (Cypress)
   npm run rsn                 # Refactoring Safety Net
   ```
