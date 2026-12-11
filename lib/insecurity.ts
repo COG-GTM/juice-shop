@@ -14,9 +14,6 @@ import * as utils from './utils'
 
 /* jslint node: true */
 
-// @ts-expect-error FIXME no typescript definitions for z85 :(
-import * as z85 from 'z85'
-
 const configuredPrivateKey = process.env.JUICE_SHOP_JWT_PRIVATE_KEY
 const keyPair = configuredPrivateKey
   ? { privateKey: configuredPrivateKey, publicKey: crypto.createPublicKey(configuredPrivateKey).export({ type: 'spki', format: 'pem' }).toString() }
@@ -180,15 +177,15 @@ const couponSignatureLength = 12
 export const generateCoupon = (discount: number, date = new Date()) => {
   const coupon = Buffer.from(utils.toMMMYY(date) + '-' + String(discount).padStart(2, '0'))
   const signature = crypto.createHmac('sha256', couponKey).update(coupon).digest().subarray(0, couponSignatureLength)
-  return z85.encode(Buffer.concat([coupon, signature]))
+  return Buffer.concat([coupon, signature]).toString('base64url')
 }
 
 export const discountFromCoupon = (coupon?: string) => {
   if (!coupon) {
     return undefined
   }
-  const decoded: Buffer | null = z85.decode(coupon)
-  if (!decoded || decoded.length <= couponSignatureLength) {
+  const decoded = Buffer.from(coupon, 'base64url')
+  if (decoded.length <= couponSignatureLength) {
     return undefined
   }
   const text = decoded.subarray(0, decoded.length - couponSignatureLength)

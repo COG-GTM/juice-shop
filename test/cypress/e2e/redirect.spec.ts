@@ -9,15 +9,16 @@ describe('/redirect', () => {
   })
 
   describe('challenge "redirect"', () => {
-    it('should redirect to target URL if allowlisted URL is contained in it as parameter', () => {
+    it('should not redirect to target URL if allowlisted URL is only contained in it as parameter', () => {
       cy.visit(
         '/redirect?to=https://owasp.org?trickIndexOf=https://github.com/juice-shop/juice-shop',
         {
           failOnStatusCode: false
         }
       )
-      cy.url().should('match', /https:\/\/owasp\.org/)
-      cy.expectChallengeSolved({ challenge: 'Allowlist Bypass' })
+      cy.contains('Unrecognized target URL for redirect: https://owasp.org?trickIndexOf=https://github.com/juice-shop/juice-shop')
+      cy.location('origin').should('equal', new URL(Cypress.config('baseUrl') as string).origin)
+      cy.request('/api/Challenges/?name=Allowlist Bypass').its('body.data.0.solved').should('equal', false)
     })
   })
 

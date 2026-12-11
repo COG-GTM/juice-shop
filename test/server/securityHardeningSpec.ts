@@ -178,6 +178,14 @@ describe('security hardening', () => {
       expect(security.discountFromCoupon(security.generateCoupon(10))).to.equal(10)
     })
 
+    it('issues URL-safe coupons that survive the coupon route decoding them again', () => {
+      for (let discount = 1; discount <= 99; discount++) {
+        const coupon = security.generateCoupon(discount)
+        expect(coupon).to.match(/^[A-Za-z0-9_-]+$/)
+        expect(security.discountFromCoupon(decodeURIComponent(coupon))).to.equal(discount)
+      }
+    })
+
     it('rejects coupons issued for another month', () => {
       expect(security.discountFromCoupon(security.generateCoupon(10, new Date(2001, 0, 1)))).to.equal(undefined)
     })
