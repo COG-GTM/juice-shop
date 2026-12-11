@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { seededPassword, seededSecurityAnswer } from '../../lib/seededCredentials'
 
 let app: Express
 
@@ -41,7 +42,7 @@ void describe('/rest/user/change-password', () => {
   void it('GET password change with passing wrong current password', async () => {
     const { token } = await login(app, {
       email: 'bjoern@' + config.get<string>('application.domain'),
-      password: 'monkey summer birthday are all bad passwords but work just fine in a long passphrase'
+      password: seededPassword('bjoern')
     })
 
     const res = await request(app)
@@ -92,7 +93,7 @@ void describe('/rest/user/change-password', () => {
   void it('GET password change for Bender without current password using GET request', async () => {
     const { token } = await login(app, {
       email: 'bender@' + config.get<string>('application.domain'),
-      password: 'OhG0dPlease1nsertLiquor!'
+      password: seededPassword('bender')
     })
 
     const res = await request(app)
@@ -110,9 +111,9 @@ void describe('/rest/user/reset-password', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: 'jim@' + config.get<string>('application.domain'),
-        answer: 'Samuel',
-        new: 'ncc-1701',
-        repeat: 'ncc-1701'
+        answer: seededSecurityAnswer('jim'),
+        new: seededPassword('jim'),
+        repeat: seededPassword('jim')
       })
 
     assert.equal(res.status, 200)
@@ -124,9 +125,9 @@ void describe('/rest/user/reset-password', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: 'bender@' + config.get<string>('application.domain'),
-        answer: 'Stop\'n\'Drop',
-        new: 'OhG0dPlease1nsertLiquor!',
-        repeat: 'OhG0dPlease1nsertLiquor!'
+        answer: seededSecurityAnswer('bender'),
+        new: seededPassword('bender'),
+        repeat: seededPassword('bender')
       })
 
     assert.equal(res.status, 200)
@@ -138,9 +139,9 @@ void describe('/rest/user/reset-password', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: 'bjoern@' + config.get<string>('application.domain'),
-        answer: 'West-2082',
-        new: 'monkey summer birthday are all bad passwords but work just fine in a long passphrase',
-        repeat: 'monkey summer birthday are all bad passwords but work just fine in a long passphrase'
+        answer: seededSecurityAnswer('bjoern'),
+        new: seededPassword('bjoern'),
+        repeat: seededPassword('bjoern')
       })
 
     assert.equal(res.status, 200)
@@ -152,9 +153,9 @@ void describe('/rest/user/reset-password', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: 'bjoern@owasp.org',
-        answer: 'Zaya',
-        new: 'kitten lesser pooch karate buffoon indoors',
-        repeat: 'kitten lesser pooch karate buffoon indoors'
+        answer: seededSecurityAnswer('bjoernOwasp'),
+        new: seededPassword('bjoernOwasp'),
+        repeat: seededPassword('bjoernOwasp')
       })
 
     assert.equal(res.status, 200)
@@ -166,7 +167,7 @@ void describe('/rest/user/reset-password', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: 'morty@' + config.get<string>('application.domain'),
-        answer: '5N0wb41L',
+        answer: seededSecurityAnswer('morty'),
         new: 'iBurri3dMySe1fInTheB4ckyard!',
         repeat: 'iBurri3dMySe1fInTheB4ckyard!'
       })

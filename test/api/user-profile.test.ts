@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { seededPassword } from '../../lib/seededCredentials'
 
 let app: Express
 let authHeader: { Cookie: string }
@@ -17,7 +18,7 @@ let authHeader: { Cookie: string }
 before(async () => {
   const result = await createTestApp()
   app = result.app
-  const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+  const { token } = await login(app, { email: 'jim@juice-sh.op', password: seededPassword('jim') })
   authHeader = { Cookie: `token=${token}` }
 }, { timeout: 60000 })
 

@@ -11,6 +11,7 @@ import config from 'config'
 import path from 'node:path'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { seededPassword } from '../../lib/seededCredentials'
 
 let app: Express
 
@@ -21,7 +22,7 @@ before(async () => {
 
 void describe('/rest/user/data-export', () => {
   void it('Export data without use of CAPTCHA', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: seededPassword('bjoernGoogle') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     const res = await request(app)
@@ -38,7 +39,7 @@ void describe('/rest/user/data-export', () => {
   })
 
   void it('Export data when CAPTCHA requested need right answer', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: seededPassword('bjoernGoogle') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     const captchaRes = await request(app)
@@ -58,7 +59,7 @@ void describe('/rest/user/data-export', () => {
   })
 
   void it('Export data using right answer to CAPTCHA', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: seededPassword('bjoernGoogle') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     const captchaRes = await request(app)
@@ -82,7 +83,7 @@ void describe('/rest/user/data-export', () => {
   })
 
   void it('Export data including orders without use of CAPTCHA', async () => {
-    const { token } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: 'K1f.....................' })
+    const { token } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: seededPassword('amy') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     await request(app)
@@ -110,7 +111,7 @@ void describe('/rest/user/data-export', () => {
   })
 
   void it('Export data including reviews without use of CAPTCHA', async () => {
-    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
+    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: seededPassword('jim') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     const res = await request(app)
@@ -137,7 +138,7 @@ void describe('/rest/user/data-export', () => {
   })
 
   void it('Export data including memories without use of CAPTCHA', async () => {
-    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
+    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: seededPassword('jim') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     const file = path.resolve(__dirname, '../files/validProfileImage.jpg')
@@ -164,7 +165,7 @@ void describe('/rest/user/data-export', () => {
   })
 
   void it('Export data including orders with use of CAPTCHA', async () => {
-    const { token } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: 'K1f.....................' })
+    const { token } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: seededPassword('amy') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     await request(app)
@@ -199,7 +200,7 @@ void describe('/rest/user/data-export', () => {
   })
 
   void it('Export data including reviews with use of CAPTCHA', async () => {
-    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
+    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: seededPassword('jim') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     const captchaRes = await request(app)
@@ -233,7 +234,7 @@ void describe('/rest/user/data-export', () => {
   })
 
   void it('Export data including memories with use of CAPTCHA', async () => {
-    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' })
+    const { token } = await login(app, { email: 'jim@' + config.get<string>('application.domain'), password: seededPassword('jim') })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
     const file = path.resolve(__dirname, '../files/validProfileImage.jpg')

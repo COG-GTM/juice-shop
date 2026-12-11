@@ -31,7 +31,7 @@ Cypress.Commands.add(
 
 Cypress.Commands.add(
   'login',
-  (context: { email: string, password: string, totpSecret?: string }) => {
+  (context: { email: string, password?: string, passwordOf?: string, totpSecret?: string }) => {
     cy.visit('/#/login')
     if (context.email.match(/\S+@\S+\.\S+/) != null) {
       cy.get('#email').type(context.email)
@@ -43,7 +43,13 @@ Cypress.Commands.add(
         }
       )
     }
-    cy.get('#password').type(context.password)
+    if (context.passwordOf != null) {
+      cy.task<string>('GetSeededPassword', context.passwordOf).then((password: string) => {
+        cy.get('#password').type(password)
+      })
+    } else {
+      cy.get('#password').type(context.password ?? '')
+    }
     cy.get('#loginButton').click()
     cy.wait(500)
   }
