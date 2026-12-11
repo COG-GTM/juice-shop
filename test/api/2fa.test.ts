@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import config from 'config'
 import jwt from 'jsonwebtoken'
-import { generateSync } from 'otplib'
+import crypto from 'node:crypto'
+import { generateSecret, generateSync } from 'otplib'
 import type { Express } from 'express'
 import * as security from '../../lib/insecurity'
 import { createTestApp } from './helpers/setup'
@@ -34,12 +35,14 @@ before(async () => {
 
 void describe('/rest/2fa/verify', () => {
   void it('POST should return a valid authentication when a valid tmp token is passed', async () => {
-    const tmpTokenWurstbrot = security.authorize({
-      userId: 10,
-      type: 'password_valid_needs_second_factor_token'
-    })
+    const email = `tmptoken.${crypto.randomBytes(6).toString('hex')}@bar.com`
+    const password = crypto.randomBytes(12).toString('hex')
+    const totpSecret = generateSecret()
+    await register(app, { email, password, totpSecret })
+    const loginRes = await request(app).post('/rest/user/login').set(jsonHeader).send({ email, password })
+    const tmpTokenWurstbrot = loginRes.body.data.tmpToken
 
-    const totpToken = generateSync({ secret: 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH' })
+    const totpToken = generateSync({ secret: totpSecret })
 
     const res = await request(app)
       .post('/rest/2fa/verify')
@@ -54,7 +57,7 @@ void describe('/rest/2fa/verify', () => {
     assert.equal(typeof res.body.authentication.token, 'string')
     assert.equal(typeof res.body.authentication.umail, 'string')
     assert.equal(typeof res.body.authentication.bid, 'number')
-    assert.equal(res.body.authentication.umail, `wurstbrot@${config.get<string>('application.domain')}`)
+    assert.equal(res.body.authentication.umail, email)
   })
 
   void it('POST should fail if a invalid totp token is used', async () => {
@@ -113,10 +116,10 @@ void describe('/rest/2fa/status', () => {
   })
 
   void it('GET should indicate 2fa is not setup for users with 2fa disabled', async () => {
-    const { token } = await login(app, {
-      email: `J12934@${config.get<string>('application.domain')}`,
-      password: '0Y8rMnww$*9VFYE§59-!Fg1L6t&6lB'
-    })
+    const email = `nototp.${crypto.randomBytes(6).toString('hex')}@bar.com`
+    const password = crypto.randomBytes(12).toString('hex')
+    await register(app, { email, password })
+    const { token } = await login(app, { email, password })
 
     const res = await getStatus(token)
 
@@ -127,7 +130,7 @@ void describe('/rest/2fa/status', () => {
     assert.equal(typeof res.body.email, 'string')
     assert.equal(typeof res.body.setupToken, 'string')
     assert.equal(res.body.setup, false)
-    assert.equal(res.body.email, `J12934@${config.get<string>('application.domain')}`)
+    assert.equal(res.body.email, email)
   })
 
   void it('GET should return 401 when not logged in', async () => {

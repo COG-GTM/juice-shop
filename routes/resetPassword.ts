@@ -3,15 +3,17 @@
  * SPDX-License-Identifier: MIT
  */
 
-import config from 'config'
 import { type Request, type Response, type NextFunction } from 'express'
 
-import type { Memory as MemoryConfig } from '../lib/config.types'
 import { SecurityAnswerModel } from '../models/securityAnswer'
 import * as challengeUtils from '../lib/challengeUtils'
 import { challenges, users } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
+
+const MAX_FAILED_RESET_ATTEMPTS = 5
+const RESET_LOCKOUT_WINDOW_MS = 15 * 60 * 1000
+const failedResetAttempts = new Map<string, { count: number, firstFailureAt: number }>()
 
 export function resetPassword () {
   return async ({ body, connection }: Request, res: Response, next: NextFunction) => {
@@ -31,21 +33,31 @@ export function resetPassword () {
       res.status(401).send(res.__('New and repeated password do not match.'))
       return
     }
+    const accountKey = String(email).toLowerCase()
+    const failures = failedResetAttempts.get(accountKey)
+    if (failures && Date.now() - failures.firstFailureAt > RESET_LOCKOUT_WINDOW_MS) {
+      failedResetAttempts.delete(accountKey)
+    } else if (failures && failures.count >= MAX_FAILED_RESET_ATTEMPTS) {
+      res.status(429).send('Too many failed attempts. Please try again later.')
+      return
+    }
     try {
       const data = await SecurityAnswerModel.findOne({
         include: [{
           model: UserModel,
-          where: { email }
+          where: { email: String(email) }
         }]
       })
-      if ((data != null) && security.hmac(answer) === data.answer) {
-        const user = await UserModel.findByPk(data.UserId)
-        if (user) {
-          const updatedUser = await user.update({ password: newPassword })
-          verifySecurityAnswerChallenges(updatedUser, answer)
-          res.json({ user: updatedUser })
-        }
+      const user = data != null && security.hmac(String(answer)) === data.answer ? await UserModel.findByPk(data.UserId) : null
+      if (user && user.role !== security.roles.admin) {
+        failedResetAttempts.delete(accountKey)
+        await user.update({ password: newPassword })
+        verifySecurityAnswerChallenges(user)
+        res.json({ user: { id: user.id, email: user.email } })
       } else {
+        const current = failedResetAttempts.get(accountKey) ?? { count: 0, firstFailureAt: Date.now() }
+        current.count++
+        failedResetAttempts.set(accountKey, current)
         res.status(401).send(res.__('Wrong answer to security question.'))
       }
     } catch (error) {
@@ -54,33 +66,12 @@ export function resetPassword () {
   }
 }
 
-function verifySecurityAnswerChallenges (user: UserModel, answer: string) {
-  challengeUtils.solveIf(challenges.resetPasswordJimChallenge, () => { return user.id === users.jim.id && answer === 'Samuel' })
-  challengeUtils.solveIf(challenges.resetPasswordBenderChallenge, () => { return user.id === users.bender.id && answer === 'Stop\'n\'Drop' })
-  challengeUtils.solveIf(challenges.resetPasswordBjoernChallenge, () => { return user.id === users.bjoern.id && answer === 'West-2082' })
-  challengeUtils.solveIf(challenges.resetPasswordMortyChallenge, () => { return user.id === users.morty.id && answer === '5N0wb41L' })
-  challengeUtils.solveIf(challenges.resetPasswordBjoernOwaspChallenge, () => { return user.id === users.bjoernOwasp.id && answer === 'Zaya' })
-  challengeUtils.solveIf(challenges.resetPasswordUvoginChallenge, () => { return user.id === users.uvogin.id && answer === 'Silence of the Lambs' })
-  challengeUtils.solveIf(challenges.geoStalkingMetaChallenge, () => {
-    const securityAnswer = ((() => {
-      const memories = config.get<MemoryConfig[]>('memories')
-      for (let i = 0; i < memories.length; i++) {
-        if (memories[i].geoStalkingMetaSecurityAnswer) {
-          return memories[i].geoStalkingMetaSecurityAnswer
-        }
-      }
-    })())
-    return user.id === users.john.id && answer === securityAnswer
-  })
-  challengeUtils.solveIf(challenges.geoStalkingVisualChallenge, () => {
-    const securityAnswer = ((() => {
-      const memories = config.get<MemoryConfig[]>('memories')
-      for (let i = 0; i < memories.length; i++) {
-        if (memories[i].geoStalkingVisualSecurityAnswer) {
-          return memories[i].geoStalkingVisualSecurityAnswer
-        }
-      }
-    })())
-    return user.id === users.emma.id && answer === securityAnswer
-  })
+function verifySecurityAnswerChallenges (user: UserModel) {
+  challengeUtils.solveIf(challenges.resetPasswordJimChallenge, () => { return user.id === users.jim.id })
+  challengeUtils.solveIf(challenges.resetPasswordBenderChallenge, () => { return user.id === users.bender.id })
+  challengeUtils.solveIf(challenges.resetPasswordMortyChallenge, () => { return user.id === users.morty.id })
+  challengeUtils.solveIf(challenges.resetPasswordBjoernOwaspChallenge, () => { return user.id === users.bjoernOwasp.id })
+  challengeUtils.solveIf(challenges.resetPasswordUvoginChallenge, () => { return user.id === users.uvogin.id })
+  challengeUtils.solveIf(challenges.geoStalkingMetaChallenge, () => { return user.id === users.john.id })
+  challengeUtils.solveIf(challenges.geoStalkingVisualChallenge, () => { return user.id === users.emma.id })
 }

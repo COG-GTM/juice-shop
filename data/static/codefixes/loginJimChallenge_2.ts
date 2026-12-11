@@ -19,10 +19,7 @@ export function login () {
           res.status(401).json({
             status: 'totp_token_required',
             data: {
-              tmpToken: security.authorize({
-                userId: user.data.id,
-                type: 'password_valid_needs_second_factor_token'
-              })
+              tmpToken: issueSecondFactorToken(user.data.id)
             }
           })
         } else if (user.data?.id) {

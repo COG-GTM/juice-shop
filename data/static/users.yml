@@ -112,7 +112,6 @@
     answer: 'Brd?j8sEMziOvvBf§Be?jFZ77H?hgm'
 -
   email: support
-  password: 'J6aVjTgOpRs@?5l!Zkq2AYnCE@RF$P'
   key: support
   role: 'admin'
   securityQuestion:
@@ -138,7 +137,6 @@
     answer: 'I even shared my pizza bagels with you!'
 -
   email: J12934
-  password: '0Y8rMnww$*9VFYE§59-!Fg1L6t&6lB'
   key: jannik
   role: 'admin'
   securityQuestion:
@@ -269,7 +267,6 @@
     answer: "Used Emporium"
 -
   email: testing
-  password: 'IamUsedForTesting'
   key: LetUsTest
   role: 'admin'
 -

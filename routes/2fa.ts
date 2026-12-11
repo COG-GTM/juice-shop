@@ -12,29 +12,35 @@ import * as utils from '../lib/utils'
 import { challenges } from '../data/datacache'
 import { generateSecret, verifySync } from 'otplib'
 import * as security from '../lib/insecurity'
+import { pendingSecondFactorLogins, MAX_SECOND_FACTOR_ATTEMPTS } from './login'
 
 export async function verify (req: Request, res: Response) {
   const { tmpToken, totpToken } = req.body
 
   try {
-    const { userId, type } = security.verify(tmpToken) && security.decode(tmpToken)
-
-    if (type !== 'password_valid_needs_second_factor_token') {
-      throw new Error('Invalid token type')
+    const pending = typeof tmpToken === 'string' ? pendingSecondFactorLogins.get(tmpToken) : undefined
+    if (pending == null || pending.expiresAt <= Date.now()) {
+      if (pending != null) pendingSecondFactorLogins.delete(tmpToken)
+      throw new Error('Invalid or expired temporary token')
     }
+    const userId = pending.userId
 
     const user = await UserModel.findByPk(userId)
-    if (user == null) {
-      throw new Error('No such user found!')
+    if (user == null || !user.totpSecret) {
+      pendingSecondFactorLogins.delete(tmpToken)
+      throw new Error('Two-factor authentication is not enabled for this user')
     }
 
-    const isValid = verifySync({ secret: user.totpSecret, token: totpToken, epochTolerance: 30 }).valid
-
-    const plainUser = utils.queryResultToJson(user)
+    const isValid = typeof totpToken === 'string' && verifySync({ secret: user.totpSecret, token: totpToken, epochTolerance: 30 }).valid
 
     if (!isValid) {
+      pending.failedAttempts++
+      if (pending.failedAttempts >= MAX_SECOND_FACTOR_ATTEMPTS) pendingSecondFactorLogins.delete(tmpToken)
       return res.status(401).send()
     }
+    pendingSecondFactorLogins.delete(tmpToken)
+
+    const plainUser = utils.queryResultToJson(user)
     challengeUtils.solveIf(challenges.twoFactorAuthUnsafeSecretStorageChallenge, () => { return user.email === 'wurstbrot@' + config.get<string>('application.domain') })
 
     const [basket] = await BasketModel.findOrCreate({ where: { UserId: userId } })
@@ -100,15 +106,18 @@ export async function setup (req: Request, res: Response) {
     if (!data) {
       throw new Error('Need to login before setting up 2FA')
     }
-    const { data: user } = data
-
     const { password, setupToken, initialToken } = req.body
 
-    if (user.password !== security.hash(password)) {
+    const userModel = await UserModel.findByPk(data.data.id)
+    if (userModel == null) {
+      throw new Error('No such user found!')
+    }
+
+    if (userModel.password !== security.hash(password)) {
       throw new Error('Password doesnt match stored password')
     }
 
-    if (user.totpSecret !== '') {
+    if (userModel.totpSecret !== '') {
       throw new Error('User has 2fa already setup')
     }
 
@@ -118,12 +127,6 @@ export async function setup (req: Request, res: Response) {
     }
     if (!verifySync({ secret, token: initialToken, epochTolerance: 30 }).valid) {
       throw new Error('Initial token doesnt match the secret from the setupToken')
-    }
-
-    // Update db model and cached object
-    const userModel = await UserModel.findByPk(user.id)
-    if (userModel == null) {
-      throw new Error('No such user found!')
     }
 
     userModel.totpSecret = secret
@@ -145,18 +148,15 @@ export async function disable (req: Request, res: Response) {
     if (!data) {
       throw new Error('Need to login before setting up 2FA')
     }
-    const { data: user } = data
-
     const { password } = req.body
 
-    if (user.password !== security.hash(password)) {
-      throw new Error('Password doesnt match stored password')
-    }
-
-    // Update db model and cached object
-    const userModel = await UserModel.findByPk(user.id)
+    const userModel = await UserModel.findByPk(data.data.id)
     if (userModel == null) {
       throw new Error('No such user found!')
+    }
+
+    if (userModel.password !== security.hash(password)) {
+      throw new Error('Password doesnt match stored password')
     }
 
     userModel.totpSecret = ''

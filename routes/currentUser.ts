@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: MIT
  */
 
-import * as challengeUtils from '../lib/challengeUtils'
 import { type Request, type Response } from 'express'
-import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
+
+const exposableFields = ['id', 'username', 'email', 'role', 'lastLoginIp', 'profileImage']
 
 export function retrieveLoggedInUser () {
   return (req: Request, res: Response) => {
@@ -17,10 +17,8 @@ export function retrieveLoggedInUser () {
       if (security.verify(req.cookies.token)) {
         user = security.authenticatedUsers.get(req.cookies.token)
 
-        // Parse the fields parameter into an array, splitting by comma.
-        // If not provided, both these variables will be undefined.
         const fieldsParam = req.query?.fields as string | undefined
-        const requestedFields = fieldsParam ? fieldsParam.split(',').map(f => f.trim()) : []
+        const requestedFields = typeof fieldsParam === 'string' ? fieldsParam.split(',').map(f => f.trim()).filter(f => exposableFields.includes(f)) : []
 
         let baseUser: any = {}
 
@@ -48,14 +46,6 @@ export function retrieveLoggedInUser () {
     } catch (err) {
       response = { user: emptyUser }
     }
-    // Solve passwordHashLeakChallenge when password field is included in response
-    challengeUtils.solveIf(challenges.passwordHashLeakChallenge, () => response?.user?.password)
-
-    if (req.query.callback === undefined) {
-      res.json(response)
-    } else {
-      challengeUtils.solveIf(challenges.emailLeakChallenge, () => { return true })
-      res.jsonp(response)
-    }
+    res.json(response)
   }
 }
