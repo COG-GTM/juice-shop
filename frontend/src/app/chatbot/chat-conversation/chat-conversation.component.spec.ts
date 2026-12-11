@@ -216,11 +216,22 @@ describe('ChatConversationComponent', () => {
 
         expect(chatInputComponent.focus).toHaveBeenCalledTimes(2)
     })
-    it('should initialize showToolCalls based on cookie only', () => {
+    it('should show tool calls when cookie is set and the server confirms an admin', () => {
         cookieService.get.mockReturnValue('true')
+        userService.whoAmI.mockReturnValue(of({ role: 'admin' }))
         component.ngOnInit()
         expect(component.showToolCalls()).toBe(true)
+        expect(userService.whoAmI).toHaveBeenCalledWith(['role'])
+    })
 
+    it('should not show tool calls to non-admins even when cookie is set', () => {
+        cookieService.get.mockReturnValue('true')
+        userService.whoAmI.mockReturnValue(of({ role: 'customer' }))
+        component.ngOnInit()
+        expect(component.showToolCalls()).toBe(false)
+    })
+
+    it('should not show tool calls when cookie is not set', () => {
         cookieService.get.mockReturnValue('false')
         component.ngOnInit()
         expect(component.showToolCalls()).toBe(false)

@@ -7,6 +7,9 @@ import { type CanActivate, Router } from '@angular/router'
 import { jwtDecode } from 'jwt-decode'
 import { roles } from './roles'
 import { Injectable, NgZone, inject } from '@angular/core'
+import { type Observable, of } from 'rxjs'
+import { catchError, map, tap } from 'rxjs/operators'
+import { UserService } from './Services/user.service'
 
 @Injectable()
 export class LoginGuard implements CanActivate {
@@ -47,16 +50,19 @@ export class LoginGuard implements CanActivate {
 @Injectable()
 export class AdminGuard implements CanActivate {
   private readonly loginGuard = inject(LoginGuard)
+  private readonly userService = inject(UserService)
 
-
-  canActivate () {
+  canActivate (): Observable<boolean> | boolean {
     const payload = this.loginGuard.tokenDecode()
-    if (payload?.data && payload.data.role === roles.admin) {
-      return true
-    } else {
+    if (payload?.data?.role !== roles.admin) {
       this.loginGuard.forbidRoute()
       return false
     }
+    return this.userService.whoAmI(['role']).pipe(
+      map((user: any) => user?.role === roles.admin),
+      catchError(() => of(false)),
+      tap((isAdmin) => { if (!isAdmin) this.loginGuard.forbidRoute() })
+    )
   }
 }
 

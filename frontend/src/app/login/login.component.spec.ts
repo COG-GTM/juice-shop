@@ -173,4 +173,25 @@ describe('LoginComponent', () => {
         component.login()
         expect(localStorage.getItem('email')).toBe('horst@juice-sh.op')
     })
+
+    it('does not ship credentials of a built-in account to the browser', () => {
+        expect((component as any).testingUsername).toBeUndefined()
+        expect((component as any).testingPassword).toBeUndefined()
+    })
+
+    it('stores the authentication token cookie with SameSite=Strict', () => {
+        const put = vi.spyOn(TestBed.inject(CookieService), 'put')
+        userService.login.mockReturnValue(of({ token: 'token' }))
+        component.login()
+        expect(put).toHaveBeenCalledWith('token', 'token', expect.objectContaining({ sameSite: 'strict' }))
+    })
+
+    it('sends a random state with the Google sign-in request and remembers it', () => {
+        const replace = vi.fn()
+        vi.spyOn(TestBed.inject(WindowRefService), 'nativeWindow', 'get').mockReturnValue({ location: { replace } })
+        component.googleLogin()
+        const state = sessionStorage.getItem('oauthState')
+        expect(state).toMatch(/^[0-9a-f]{32}$/)
+        expect(replace).toHaveBeenCalledWith(expect.stringContaining(`&state=${state}`))
+    })
 })

@@ -99,7 +99,7 @@ describe('DataExportComponent', () => {
 
     it('should show the confirmation and fetch user data and reset data export form on requesting data export', () => {
         dataSubjectService.dataExport.mockReturnValue(of({ confirmation: 'Data being exported', userData: '{ user data }' }))
-        vi.spyOn(window, 'open').mockReturnValue({ document: { write: vi.fn() } } as any)
+        vi.spyOn(window, 'open').mockReturnValue({ document: document.implementation.createHTMLDocument('') } as any)
         vi.spyOn(component, 'resetForm')
         vi.spyOn(component, 'ngOnInit')
         component.save()
@@ -117,5 +117,16 @@ describe('DataExportComponent', () => {
         expect(component.confirmation).toBeNull()
         expect(component.error).toBe('Error')
         expect(component.resetFormError).toHaveBeenCalled()
+    })
+
+    it('should show exported user data in the popup as text instead of writing it as HTML', () => {
+        const popupDocument = document.implementation.createHTMLDocument('')
+        const write = vi.spyOn(popupDocument, 'write')
+        dataSubjectService.dataExport.mockReturnValue(of({ confirmation: 'Data being exported', userData: '<iframe src="javascript:alert(`xss`)">' }))
+        vi.spyOn(window, 'open').mockReturnValue({ document: popupDocument } as any)
+        component.save()
+        expect(write).not.toHaveBeenCalled()
+        expect(popupDocument.querySelector('iframe')).toBeNull()
+        expect(popupDocument.querySelector('pre')?.textContent).toBe('<iframe src="javascript:alert(`xss`)">')
     })
 })

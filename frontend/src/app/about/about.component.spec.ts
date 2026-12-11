@@ -15,14 +15,21 @@ import { ConfigurationService } from '../Services/configuration.service'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 
 import { AboutComponent } from './about.component'
+import { FeedbackService } from '../Services/feedback.service'
+import { Gallery } from 'ng-gallery'
 
 describe('AboutComponent', () => {
     let component: AboutComponent
     let fixture: ComponentFixture<AboutComponent>
     let configurationService
     let translateService
+    let feedbackService
 
     beforeEach(async () => {
+        feedbackService = {
+            find: vi.fn().mockName("FeedbackService.find")
+        }
+        feedbackService.find.mockReturnValue(of([]))
         configurationService = {
             getApplicationConfiguration: vi.fn().mockName("ConfigurationService.getApplicationConfiguration")
         }
@@ -44,6 +51,7 @@ describe('AboutComponent', () => {
             providers: [
                 { provide: ConfigurationService, useValue: configurationService },
                 { provide: TranslateService, useValue: translateService },
+                { provide: FeedbackService, useValue: feedbackService },
                 provideHttpClient(withInterceptorsFromDi()),
                 provideHttpClientTesting()
             ]
@@ -115,5 +123,16 @@ describe('AboutComponent', () => {
         component.ngOnInit()
 
         expect(component.nftUrl).toBe('NFT')
+    })
+
+    it('should render feedback comments in the slideshow as escaped text', () => {
+        feedbackService.find.mockReturnValue(of([{ comment: '<iframe src="javascript:alert(`xss`)">', rating: 5 }]))
+        const addImage = vi.fn()
+        vi.spyOn(TestBed.inject(Gallery), 'ref').mockReturnValue({ addImage } as any)
+        component.ngOnInit()
+
+        const args = addImage.mock.calls[0][0].args
+        expect(typeof args).toBe('string')
+        expect(args).toContain('<p class="feedback-comment">&lt;iframe src="javascript:alert(`xss`)"&gt;</p>')
     })
 })

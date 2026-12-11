@@ -16,6 +16,7 @@ import { catchError, switchMap } from 'rxjs/operators'
 import { CodeSnippetService, type CodeSnippet } from '../Services/code-snippet.service'
 import { CodeFixesService } from '../Services/code-fixes.service'
 import { ChallengeService } from '../Services/challenge.service'
+import { type Challenge } from '../Models/challenge.model'
 import { CodingChallengeFindItComponent } from './components/coding-challenge-find-it/coding-challenge-find-it.component'
 import { CodingChallengeFixItComponent } from './components/coding-challenge-fix-it/coding-challenge-fix-it.component'
 
@@ -47,6 +48,9 @@ export class CodingChallengePageComponent implements OnInit {
       switchMap((params) => {
         this.challengeKey = params['challengeKey']
         this.isLoaded = false
+        if (!/^[A-Za-z0-9]+$/.test(this.challengeKey)) {
+          return of({ challenges: [] as Challenge[], snippet: null as CodeSnippet, fixes: null })
+        }
         return forkJoin({
           challenges: this.challengeService.find({ sort: 'name' }),
           snippet: this.codeSnippetService.get(this.challengeKey).pipe(

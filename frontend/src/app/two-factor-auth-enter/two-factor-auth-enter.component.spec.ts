@@ -128,4 +128,11 @@ describe('TwoFactorAuthEnterComponent', () => {
         expect(component.errored).toBe(true)
     })
 
+    it('should store authentication token cookie with SameSite=Strict', () => {
+        const put = vi.spyOn(cookieService, 'put')
+        twoFactorAuthService.verify.mockReturnValue(of({ token: 'TOKEN' }))
+        component.verify()
+
+        expect(put).toHaveBeenCalledWith('token', 'TOKEN', expect.objectContaining({ sameSite: 'strict' }))
+    })
 })

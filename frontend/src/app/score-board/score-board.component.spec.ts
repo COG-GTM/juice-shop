@@ -177,4 +177,10 @@ describe('ScoreBoardComponent', () => {
 
         expect(component.filteredChallenges.find((challenge) => challenge.key === 'challenge-2').codingChallengeStatus).toBe(2)
     })
+
+    it('should not mark challenge descriptions as trusted HTML', (): void => {
+        challengeService.find.mockReturnValue(of([createChallenge({ description: '<iframe src="javascript:alert(`xss`)">' })]))
+        component.ngOnInit()
+        expect(component.allChallenges[0].description).toBe('<iframe src="javascript:alert(`xss`)">')
+    })
 })

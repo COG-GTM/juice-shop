@@ -260,4 +260,12 @@ describe('CodingChallengePageComponent', () => {
             expect(component.challengeKey).toBe('anotherChallenge')
         })
     })
+
+    it('should not request snippet or fixes for a challenge key that is not a plain identifier', () => {
+        TestBed.overrideProvider(ActivatedRoute, { useValue: { params: of({ challengeKey: '../../rest/user/change-password?new=x&repeat=x' }) } })
+        const { component } = createComponent()
+        expect(codeSnippetService.get).not.toHaveBeenCalled()
+        expect(codeFixesService.get).not.toHaveBeenCalled()
+        expect(component.snippet).toBeNull()
+    })
 })
