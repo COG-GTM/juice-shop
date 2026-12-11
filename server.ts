@@ -531,7 +531,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
         }
         const SecurityQuestionId = Number(typeof securityQuestion === 'object' ? securityQuestion?.id : securityQuestion)
         if (typeof securityAnswer !== 'string' || securityAnswer.length === 0 || !Number.isInteger(SecurityQuestionId) || (await SecurityQuestionModel.findByPk(SecurityQuestionId)) === null) {
-          return context.error(400, 'Invalid security question or answer')
+          return context.error(400, 'Invalid security question or answer', [{ field: 'securityAnswer', message: 'Invalid security question or answer' }])
         }
         const user = await seq.transaction(async (transaction) => {
           const created = await UserModel.create(attributes, { transaction })

@@ -114,6 +114,7 @@ void describe('/api/Users registration with security answer', () => {
         securityAnswer: 'Horst'
       })
     assert.equal(res.status, 400)
+    assert.equal(res.body.errors[0].message, 'Invalid security question or answer')
 
     const retryRes = await request(app)
       .post('/api/Users')
