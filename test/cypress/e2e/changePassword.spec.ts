@@ -19,7 +19,7 @@ describe('/#/privacy-security/change-password', () => {
   })
 
   describe('challenge "changePasswordBenderChallenge"', () => {
-    it('should be able to change password via XSS-powered attack on password change without passing current password', () => {
+    it('should not be able to change password via XSS-powered attack on password change without passing current password', () => {
       cy.login({
         email: 'bender',
         password: 'OhG0dPlease1nsertLiquor!'
@@ -29,9 +29,8 @@ describe('/#/privacy-security/change-password', () => {
       )
       cy.wait(2000)
       cy.login({ email: 'bender', password: 'slurmCl4ssic' })
-      cy.url().should('match', /\/search/)
-
-      cy.expectChallengeSolved({ challenge: "Change Bender's Password" })
+      cy.url().should('match', /\/login/)
+      cy.request("/api/Challenges/?name=Change Bender's Password").its('body.data.0.solved').should('equal', false)
     })
   })
 })

@@ -49,7 +49,7 @@ describe('/#/forgot-password', () => {
 
   describe('as Bjoern', () => {
     describe('for his internal account', () => {
-      it('should be able to reset password with his security answer', () => {
+      it('should not be able to reset the admin password with his security answer', () => {
         cy.task<string>('GetFromConfig', 'application.domain').then(
           (appDomain: string) => {
             cy.get('#email').type(`bjoern@${appDomain}`)
@@ -57,13 +57,12 @@ describe('/#/forgot-password', () => {
         )
         cy.wait('@securityQuestion')
         cy.get('#securityAnswer').should('not.be.disabled').focus().type('West-2082')
-        // recordings to properly fix behavior during test
         cy.get('#newPassword').focus().type('monkey birthday ')
         cy.get('#newPasswordRepeat').focus().type('monkey birthday ')
         cy.get('#resetButton').click()
 
-        cy.get('.confirmation').should('not.be.hidden')
-        cy.expectChallengeSolved({ challenge: "Reset Bjoern's Password" })
+        cy.get('.error').should('not.be.hidden')
+        cy.request("/api/Challenges/?name=Reset Bjoern's Password").its('body.data.0.solved').should('equal', false)
       })
     })
 
