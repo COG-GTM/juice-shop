@@ -249,6 +249,18 @@ void describe('/rest/user/whoami', () => {
     assert.equal(res.body.user.email, 'bjoern.kimminich@gmail.com')
   })
 
+  void it('GET who-am-i request re-issues the token cookie as Secure and SameSite=Strict', async () => {
+    const token = security.authorize({ status: 'success', data: { id: 4713, email: 'cookie-flags@juice-sh.op', role: 'customer' } })
+    const res = await request(app)
+      .get('/rest/user/whoami')
+      .set({ Authorization: `Bearer ${token}` })
+    const setCookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find((cookie) => cookie.startsWith('token='))
+    assert.ok(setCookie, 'expected a token cookie')
+    assert.match(setCookie, /;\s*Secure/i)
+    assert.match(setCookie, /;\s*SameSite=Strict/i)
+    assert.match(setCookie, /;\s*Path=\//i)
+  })
+
   void it('GET who-am-i request returns nothing on missing auth token', async () => {
     const res = await request(app).get('/rest/user/whoami')
     assert.equal(res.status, 200)

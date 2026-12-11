@@ -273,8 +273,12 @@ export const updateAuthenticatedUsers = () => (req: Request, res: Response, next
   const token = req.cookies.token || utils.jwtFrom(req)
   if (token) {
     jwt.verify(token, publicKey, { algorithms: ['RS256'] }, (err: Error | null, decoded: any) => {
-      if (err === null && authenticatedUsers.get(token) === undefined) {
-        authenticatedUsers.put(token, decoded)
+      if (err === null) {
+        if (authenticatedUsers.get(token) === undefined) {
+          authenticatedUsers.put(token, decoded)
+        }
+        // The SPA reads and clears this cookie itself, so it cannot be HttpOnly
+        res.cookie('token', token, { secure: true, sameSite: 'strict', path: '/', expires: decoded?.exp ? new Date(decoded.exp * 1000) : undefined })
       }
     })
   }
