@@ -3,7 +3,7 @@ describe('/#/basket', () => {
     beforeEach(() => {
       cy.login({
         email: 'wurstbrot',
-        password: 'EinBelegtesBrotMitSchinkenSCHINKEN!',
+        passwordOf: 'timo',
         totpSecret: 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH'
       })
     })
@@ -17,7 +17,7 @@ describe('/#/basket', () => {
     beforeEach(() => {
       cy.login({
         email: 'amy',
-        password: 'K1f.....................'
+        passwordOf: 'amy'
       })
     })
 

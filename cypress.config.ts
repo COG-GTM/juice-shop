@@ -1,5 +1,6 @@
 import { defineConfig } from 'cypress'
 import * as security from './lib/insecurity'
+import { seededPassword, seededSecurityAnswer } from './lib/seededCredentials'
 import config from 'config'
 import type { Memory as MemoryConfig, Product as ProductConfig } from './lib/config.types'
 import * as utils from './lib/utils'
@@ -44,6 +45,12 @@ export default defineConfig({
         },
         GetFromConfig (variable: string) {
           return config.get(variable)
+        },
+        GetSeededPassword (userKey: string) {
+          return seededPassword(userKey)
+        },
+        GetSeededSecurityAnswer (userKey: string) {
+          return seededSecurityAnswer(userKey)
         },
         GetOverwriteUrl () {
           return config.get('challenges.overwriteUrlForProductTamperingChallenge')

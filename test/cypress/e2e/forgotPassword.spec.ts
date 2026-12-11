@@ -17,7 +17,9 @@ describe('/#/forgot-password', () => {
         }
       )
       cy.wait('@securityQuestion')
-      cy.get('#securityAnswer').should('not.be.disabled').focus().type('Samuel')
+      cy.task<string>('GetSeededSecurityAnswer', 'jim').then((answer: string) => {
+        cy.get('#securityAnswer').should('not.be.disabled').focus().type(answer)
+      })
       // recordings to properly fix behavior during test
       cy.get('#newPassword').focus().type('I <3 Spock')
       cy.get('#newPasswordRepeat').focus().type('I <3 Spock')
@@ -36,7 +38,9 @@ describe('/#/forgot-password', () => {
         }
       )
       cy.wait('@securityQuestion')
-      cy.get('#securityAnswer').should('not.be.disabled').focus().type("Stop'n'Drop")
+      cy.task<string>('GetSeededSecurityAnswer', 'bender').then((answer: string) => {
+        cy.get('#securityAnswer').should('not.be.disabled').focus().type(answer)
+      })
       // recordings to properly fix behavior during test
       cy.get('#newPassword').focus().type('Brannigan 8=o Leela')
       cy.get('#newPasswordRepeat').focus().type('Brannigan 8=o Leela')
@@ -56,7 +60,9 @@ describe('/#/forgot-password', () => {
           }
         )
         cy.wait('@securityQuestion')
-        cy.get('#securityAnswer').should('not.be.disabled').focus().type('West-2082')
+        cy.task<string>('GetSeededSecurityAnswer', 'bjoern').then((answer: string) => {
+          cy.get('#securityAnswer').should('not.be.disabled').focus().type(answer)
+        })
         // recordings to properly fix behavior during test
         cy.get('#newPassword').focus().type('monkey birthday ')
         cy.get('#newPasswordRepeat').focus().type('monkey birthday ')
@@ -71,7 +77,9 @@ describe('/#/forgot-password', () => {
       it('should be able to reset password with his security answer', () => {
         cy.get('#email').type('bjoern@owasp.org')
         cy.wait('@securityQuestion')
-        cy.get('#securityAnswer').should('not.be.disabled').focus().type('Zaya')
+        cy.task<string>('GetSeededSecurityAnswer', 'bjoernOwasp').then((answer: string) => {
+          cy.get('#securityAnswer').should('not.be.disabled').focus().type(answer)
+        })
         // recordings to properly fix behavior during test
         cy.get('#newPassword').focus().type('kitten lesser pooch')
         cy.get('#newPasswordRepeat').focus().type('kitten lesser pooch')
@@ -91,7 +99,9 @@ describe('/#/forgot-password', () => {
         }
       )
       cy.wait('@securityQuestion')
-      cy.get('#securityAnswer').should('not.be.disabled').focus().type('5N0wb41L')
+      cy.task<string>('GetSeededSecurityAnswer', 'morty').then((answer: string) => {
+        cy.get('#securityAnswer').should('not.be.disabled').focus().type(answer)
+      })
       // recordings to properly fix behavior during test
       cy.get('#newPassword').focus().type('iBurri3dMySe1f!')
       cy.get('#newPasswordRepeat').focus().type('iBurri3dMySe1f!')
@@ -110,7 +120,9 @@ describe('/#/forgot-password', () => {
         }
       )
       cy.wait('@securityQuestion')
-      cy.get('#securityAnswer').should('not.be.disabled').focus().type('Silence of the Lambs')
+      cy.task<string>('GetSeededSecurityAnswer', 'uvogin').then((answer: string) => {
+        cy.get('#securityAnswer').should('not.be.disabled').focus().type(answer)
+      })
       // Cypress recordings to properly fix behavior during test
       cy.get('#newPassword').focus().type('ora-ora > muda-muda')
       cy.get('#newPasswordRepeat').focus().type('ora-ora > muda-muda')

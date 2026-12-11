@@ -8,7 +8,8 @@ declare global {
       expectChallengeSolved: (value: { challenge: string }) => void
       login: (value: {
         email: string
-        password: string
+        password?: string
+        passwordOf?: string
         totpSecret?: string
       }) => void
       eachSeries: any

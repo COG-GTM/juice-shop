@@ -2,7 +2,7 @@ describe('/#/administration', () => {
   beforeEach(() => {
     cy.login({
       email: 'admin',
-      password: 'admin123'
+      passwordOf: 'admin'
     })
   })
   describe('challenge "adminSection"', () => {

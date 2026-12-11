@@ -2,7 +2,7 @@ describe('/#/complain', () => {
   beforeEach(() => {
     cy.login({
       email: 'admin',
-      password: 'admin123'
+      passwordOf: 'admin'
     })
 
     cy.visit('/#/complain')

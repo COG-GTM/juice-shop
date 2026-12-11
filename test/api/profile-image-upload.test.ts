@@ -11,6 +11,7 @@ import config from 'config'
 import path from 'node:path'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { seededPassword } from '../../lib/seededCredentials'
 
 let app: Express
 
@@ -25,7 +26,7 @@ void describe('/profile/image/file', () => {
 
     const { token } = await login(app, {
       email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
+      password: seededPassword('jim')
     })
 
     const res = await request(app)
@@ -42,7 +43,7 @@ void describe('/profile/image/file', () => {
 
     const { token } = await login(app, {
       email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
+      password: seededPassword('jim')
     })
 
     const res = await request(app)
@@ -73,7 +74,7 @@ void describe('/profile/image/url', () => {
   void it('POST profile image URL valid for image available online', async () => {
     const { token } = await login(app, {
       email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
+      password: seededPassword('jim')
     })
 
     const res = await request(app)
@@ -88,7 +89,7 @@ void describe('/profile/image/url', () => {
   void it('POST profile image URL redirects even for invalid image URL', async () => {
     const { token } = await login(app, {
       email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
+      password: seededPassword('jim')
     })
 
     const res = await request(app)
@@ -115,7 +116,7 @@ void describe('/profile/image/url', () => {
 
     const { token } = await login(app, {
       email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
+      password: seededPassword('jim')
     })
 
     const res = await request(app)

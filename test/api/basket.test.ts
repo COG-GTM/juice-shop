@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 import * as security from '../../lib/insecurity'
+import { seededPassword } from '../../lib/seededCredentials'
 
 let app: Express
 let authHeader: { Authorization: string, 'content-type': string }
@@ -25,7 +26,7 @@ before(
 
     const { token } = await login(app, {
       email: 'jim@juice-sh.op',
-      password: 'ncc-1701'
+      password: seededPassword('jim')
     })
     authHeader = {
       Authorization: 'Bearer ' + token,
@@ -107,7 +108,7 @@ void describe('/rest/basket/:id', () => {
   void it('GET existing basket of another user', async () => {
     const { token } = await login(app, {
       email: 'bjoern.kimminich@gmail.com',
-      password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+      password: seededPassword('bjoernGoogle')
     })
     const res = await request(app)
       .get('/rest/basket/2')

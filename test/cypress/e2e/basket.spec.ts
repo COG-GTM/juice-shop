@@ -1,7 +1,7 @@
 describe('/#/basket', () => {
   describe('as admin', () => {
     beforeEach(() => {
-      cy.login({ email: 'admin', password: 'admin123' })
+      cy.login({ email: 'admin', passwordOf: 'admin' })
     })
 
     describe('challenge "negativeOrder"', () => {
@@ -73,7 +73,7 @@ describe('/#/basket', () => {
 
   describe('as jim', () => {
     beforeEach(() => {
-      cy.login({ email: 'jim', password: 'ncc-1701' })
+      cy.login({ email: 'jim', passwordOf: 'jim' })
     })
     describe('challenge "manipulateClock"', () => {
       it('should be possible to enter WMNSDY2019 coupon & place order with this expired coupon', () => {

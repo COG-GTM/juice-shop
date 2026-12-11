@@ -1,6 +1,6 @@
 describe('/profile', () => {
   beforeEach(() => {
-    cy.login({ email: 'admin', password: 'admin123' })
+    cy.login({ email: 'admin', passwordOf: 'admin' })
   })
   describe('challenge "ssrf"', () => {
     it('should be possible to request internal resources using image upload URL', () => {

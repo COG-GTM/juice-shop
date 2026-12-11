@@ -13,7 +13,6 @@ export async function loadStaticData (file: string) {
 
 export interface StaticUser {
   email: string
-  password: string
   key: string
   role: 'admin' | 'customer' | 'deluxe' | 'accounting'
 
@@ -31,7 +30,6 @@ export interface StaticUser {
 }
 export interface StaticUserSecurityQuestion {
   id: number
-  answer: string
 }
 export interface StaticUserFeedback {
   comment: string

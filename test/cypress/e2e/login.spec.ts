@@ -53,7 +53,9 @@ describe('/#/login', () => {
       cy.task<string>('GetFromConfig', 'application.domain').then(
         (appDomain: string) => {
           cy.get('#email').type(`admin@${appDomain}`)
-          cy.get('#password').type('admin123')
+          cy.task<string>('GetSeededPassword', 'admin').then((password: string) => {
+            cy.get('#password').type(password)
+          })
           cy.get('#loginButton').click()
         }
       )
@@ -136,7 +138,9 @@ describe('/#/login', () => {
   describe('challenge "oauthUserPassword"', () => {
     it('should be able to log in as bjoern.kimminich@gmail.com with base64-encoded email as password', () => {
       cy.get('#email').type('bjoern.kimminich@gmail.com')
-      cy.get('#password').type('bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=')
+      cy.task<string>('GetSeededPassword', 'bjoernGoogle').then((password: string) => {
+        cy.get('#password').type(password)
+      })
       cy.get('#loginButton').click()
 
       cy.expectChallengeSolved({ challenge: 'Login Bjoern' })
@@ -178,7 +182,9 @@ describe('/#/login', () => {
       cy.task<string>('GetFromConfig', 'application.domain').then(
         (appDomain: string) => {
           cy.get('#email').type(`testing@${appDomain}`)
-          cy.get('#password').type('IamUsedForTesting')
+          cy.task<string>('GetSeededPassword', 'LetUsTest').then((password: string) => {
+            cy.get('#password').type(password)
+          })
           cy.get('#loginButton').click()
         }
       )

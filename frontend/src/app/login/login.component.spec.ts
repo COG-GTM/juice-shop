@@ -90,6 +90,11 @@ describe('LoginComponent', () => {
         expect(component).toBeTruthy()
     })
 
+    it('should not ship built-in account credentials to the browser', () => {
+        expect(component).not.toHaveProperty('testingUsername')
+        expect(component).not.toHaveProperty('testingPassword')
+    })
+
     it('should have email as compulsory', () => {
         component.emailControl.setValue('')
         expect(component.emailControl.valid).toBeFalsy()

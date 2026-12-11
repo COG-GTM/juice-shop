@@ -1,11 +1,9 @@
 -
   email: admin
-  password: 'admin123'
   key: admin
   role: 'admin'
   securityQuestion:
     id: 2
-    answer: '@xI98PxDO+06!'
   feedback:
     comment: 'I love this shop! Best products in town! Highly recommended!'
     rating: 5
@@ -28,13 +26,11 @@
       expYear: 2086
 -
   email: jim
-  password: 'ncc-1701'
   key: jim
   role: 'customer'
   walletBalance: 100
   securityQuestion:
     id: 1
-    answer: 'Samuel' # https://en.wikipedia.org/wiki/James_T._Kirk
   feedback:
     comment: 'Great shop! Awesome service!'
     rating: 4
@@ -60,12 +56,10 @@
       expYear: 2099
 -
   email: bender
-  password: 'OhG0dPlease1nsertLiquor!'
   key: bender
   role: 'customer'
   securityQuestion:
     id: 10
-    answer: "Stop'n'Drop" # http://futurama.wikia.com/wiki/Suicide_booth
   feedback:
     comment: 'Nothing useful available here!'
     rating: 1
@@ -85,7 +79,6 @@
 -
   email: bjoern.kimminich@gmail.com
   username: bkimminich
-  password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
   customDomain: true
   key: bjoernGoogle
   role: 'admin'
@@ -104,122 +97,96 @@
       expYear: 2092
 -
   email: ciso
-  password: 'mDLx?94T~1CfVfZMzw@sJ9f?s3L6lbMqE70FfI8^54jbNikY5fymx7c!YbJb'
   key: ciso
   role: 'deluxe'
   securityQuestion:
     id: 7
-    answer: 'Brd?j8sEMziOvvBf§Be?jFZ77H?hgm'
 -
   email: support
-  password: 'J6aVjTgOpRs@?5l!Zkq2AYnCE@RF$P'
   key: support
   role: 'admin'
   securityQuestion:
     id: 10
-    answer: 'SC OLEA SRL' # http://www.olea.com.ro/
 -
   email: morty
-  password: 'focusOnScienceMorty!focusOnScience'
   key: morty
   role: 'customer'
   walletBalance: 100
   securityQuestion:
     id: 7
-    answer: '5N0wb41L' # http://rickandmorty.wikia.com/wiki/Snuffles
 -
   email: mc.safesearch
-  password: 'Mr. N00dles'
   key: rapper
   role: 'customer'
   walletBalance: 13337
   securityQuestion:
     id: 8
-    answer: 'I even shared my pizza bagels with you!'
 -
   email: J12934
-  password: '0Y8rMnww$*9VFYE§59-!Fg1L6t&6lB'
   key: jannik
   role: 'admin'
   securityQuestion:
     id: 1
-    answer: 'azjTLprq2im6p86RbFrA41L'
 -
   email: wurstbrot
   username: wurstbrot
-  password: 'EinBelegtesBrotMitSchinkenSCHINKEN!'
   totpSecret: IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH
   key: timo
   role: 'admin'
   securityQuestion:
     id: 1
-    answer: 'NZMJLjEinU7TFElDIYW8'
 -
   email: amy
-  password: 'K1f.....................'
   key: amy
   role: 'customer'
   walletBalance: 48
   securityQuestion:
     id: 8
-    answer: 'Dr. Dr. Dr. Dr. Zoidberg'
 -
   email: bjoern
-  password: 'monkey summer birthday are all bad passwords but work just fine in a long passphrase'
   key: bjoern
   profileImage: '12.png'
   role: 'admin'
   isAdmin: true
   securityQuestion:
     id: 9
-    answer: 'West-2082' # http://www.alte-postleitzahlen.de/uetersen
 -
   email: bjoern@owasp.org
-  password: 'kitten lesser pooch karate buffoon indoors'
   customDomain: true
   key: bjoernOwasp
   role: 'deluxe'
   profileImage: '13.jpg'
   securityQuestion:
     id: 7
-    answer: 'Zaya' # https://www.youtube.com/watch?v=Lu0-kDdtVf4
 -
   email: chris.pike
-  password: 'uss enterprise'
   key: chris
   role: 'customer'
   deletedFlag: true
   securityQuestion:
     id: 1
-    answer: 'greenwood'
 -
   email: accountant
-  password: 'i am an awesome accountant'
   key: accountant
   role: 'accounting'
   lastLoginIp: '123.456.789'
   securityQuestion:
     id: 7
-    answer: 'sdAffsdfrefrbgreq3423'
 -
   email: uvogin
-  password: 'muda-muda > ora-ora' # https://www.youtube.com/watch?v=vnJv8IoLMwc
   key: uvogin
   role: 'customer'
   walletBalance: 100
   securityQuestion:
     id: 12
-    answer: 'Silence of the Lambs' # https://www.imdb.com/title/tt0102926/
 -
   email: demo
-  password: 'demo'
   customDomain: true
   key: test
   role: 'customer'
   walletBalance: 200
   securityQuestion:
     id: 10
-    answer: 'ACME Inc.'
   address:
     - fullName: 'Tim Tester'
       mobileNum: 4917000000
@@ -236,29 +203,24 @@
 -
   email: john
   username: j0hNny
-  password: 'y&x5Z#f6W532Z4445#Ae2HkwZVyDb7&oCUaDzFU'
   key: john
   role: 'customer'
 -
   email: emma
   username: E=ma²
-  password: 'y&x5Z#f6W532ZUf$q3DsdgfgfgxxUsvoCUaDzFU'
   key: emma
   role: 'customer'
 -
   email: stan
   username: SmilinStan
-  password: 'ship coffin krypt cross estate supply insurance asbestos souvenir'
   key: stan
   profileImage: '20.jpg'
   role: 'deluxe'
   securityQuestion:
     id: 10
-    answer: "Used Ship Emporium" # https://monkeyisland.fandom.com/wiki/Stan_S._Stanman
 -
   email: ethereum
   username: evmrox
-  password: 'private'
   key: evm
   role: 'deluxe'
   feedback:
@@ -266,18 +228,14 @@
     rating: 1
   securityQuestion:
     id: 10
-    answer: "Used Emporium"
 -
   email: testing
-  password: 'IamUsedForTesting'
   key: LetUsTest
   role: 'admin'
 -
   email: basil
-  password: 'my little nest of vipers'
   key: basil
   role: 'customer'
   walletBalance: 2
   securityQuestion:
     id: 14
-    answer: 'English Riviera'
