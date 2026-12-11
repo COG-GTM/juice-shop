@@ -8,8 +8,11 @@ import packageJson from '../package.json'
 import fs from 'node:fs'
 import logger from './logger'
 import config from 'config'
-import download from 'download'
 import crypto from 'node:crypto'
+import dns from 'node:dns'
+import http from 'node:http'
+import https from 'node:https'
+import net from 'node:net'
 import clarinet from 'clarinet'
 import type { Challenge } from 'data/types'
 
@@ -44,7 +47,7 @@ export const endsWith = (str?: string, suffix?: string) => (str && suffix) ? str
 export const contains = (str: string, element: string) => str ? str.includes(element) : false // TODO Inline all usages as this function is not adding any functionality to String.includes
 
 export const containsEscaped = function (str: string, element: string) {
-  return contains(str, element.replace(/"/g, '\\"'))
+  return contains(str, element.replace(/\\/g, '\\\\').replace(/"/g, '\\"'))
 }
 
 export const containsOrEscaped = function (str: string, element: string) {
@@ -79,8 +82,8 @@ const getCtfKey = () => {
     if (process.env.CTF_KEY !== undefined && process.env.CTF_KEY !== '') {
       cachedCtfKey = process.env.CTF_KEY
     } else {
-      const data = fs.readFileSync('ctf.key', 'utf8')
-      cachedCtfKey = data
+      logger.warn('CTF_KEY is not set, so a random key is used and CTF flags change with every restart')
+      cachedCtfKey = crypto.randomBytes(32).toString('hex')
     }
   }
   return cachedCtfKey
@@ -111,12 +114,102 @@ export const extractFilename = (url: string) => {
   if (contains(file, '?')) {
     file = file.substring(0, file.indexOf('?'))
   }
-  return file
+  file = file.substring(Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\')) + 1)
+  return file === '..' || file === '.' ? '' : file
+}
+
+const nonPublicAddresses = new net.BlockList()
+for (const [address, prefix] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]] as const) {
+  nonPublicAddresses.addSubnet(address, prefix, 'ipv4')
+}
+for (const [address, prefix] of [['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]] as const) {
+  nonPublicAddresses.addSubnet(address, prefix, 'ipv6')
+}
+
+export const isPublicIpAddress = (address: string) => {
+  const family = net.isIP(address)
+  return family !== 0 && !nonPublicAddresses.check(address, family === 4 ? 'ipv4' : 'ipv6')
+}
+
+const publicOnlyLookup = (hostname: string, options: dns.LookupOptions, callback: (...args: any[]) => void) => {
+  dns.lookup(hostname, options, (err: NodeJS.ErrnoException | null, address: string | dns.LookupAddress[], family?: number) => {
+    if (err != null) {
+      callback(err)
+      return
+    }
+    const addresses = Array.isArray(address) ? address.map(a => a.address) : [address]
+    if (addresses.length === 0 || !addresses.every(isPublicIpAddress)) {
+      callback(new Error(`${hostname} does not resolve to a public address`))
+      return
+    }
+    callback(null, address, family)
+  })
+}
+
+export const fetchFromPublicUrl = async (url: string, maxBytes: number, timeoutMs = 10000, redirectsLeft = 3): Promise<{ data: Buffer, contentType?: string }> => {
+  const target = new URL(url)
+  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+    throw new Error('Only http and https URLs can be fetched')
+  }
+  const host = target.hostname.replace(/^\[(.*)\]$/, '$1')
+  if (net.isIP(host) !== 0 && !isPublicIpAddress(host)) {
+    throw new Error(`${host} is not a public address`)
+  }
+  const client = target.protocol === 'https:' ? https : http
+  return await new Promise((resolve, reject) => {
+    const request = client.get(target, { lookup: publicOnlyLookup, signal: AbortSignal.timeout(timeoutMs) }, (response) => {
+      const status = response.statusCode ?? 0
+      if (status >= 300 && status < 400 && response.headers.location) {
+        response.resume()
+        if (redirectsLeft <= 0) {
+          reject(new Error('Too many redirects'))
+          return
+        }
+        fetchFromPublicUrl(new URL(response.headers.location, target).href, maxBytes, timeoutMs, redirectsLeft - 1).then(resolve, reject)
+        return
+      }
+      if (status < 200 || status >= 300) {
+        response.resume()
+        reject(new Error(`Unexpected status code ${status}`))
+        return
+      }
+      if (Number(response.headers['content-length']) > maxBytes) {
+        response.destroy()
+        reject(new Error(`Response is larger than ${maxBytes} bytes`))
+        return
+      }
+      const chunks: Buffer[] = []
+      let size = 0
+      response.on('data', (chunk: Buffer) => {
+        size += chunk.length
+        if (size > maxBytes) {
+          response.destroy()
+          reject(new Error(`Response is larger than ${maxBytes} bytes`))
+          return
+        }
+        chunks.push(chunk)
+      })
+      response.on('end', () => { resolve({ data: Buffer.concat(chunks), contentType: response.headers['content-type'] }) })
+      response.on('error', reject)
+      response.on('close', () => { if (!response.complete) reject(new Error('Download was interrupted')) })
+    })
+    request.on('error', reject)
+  })
+}
+
+export const isCrossSiteRequest = ({ headers }: { headers: Record<string, string | string[] | undefined> }) => {
+  const source = headers.origin ?? headers.referer
+  if (source === undefined) return false
+  try {
+    return new URL(String(source)).host !== headers.host
+  } catch {
+    return true
+  }
 }
 
 export const downloadToFile = async (url: string, dest: string) => {
   try {
-    const data = await download(url)
+    const { data } = await fetchFromPublicUrl(url, 10 * 1024 * 1024)
     fs.writeFileSync(dest, data)
   } catch (err) {
     logger.warn('Failed to download ' + url + ' (' + getErrorMessage(err) + ')')
@@ -225,8 +318,7 @@ export const matchesSystemIniFile = (text: string) => {
 }
 
 export const matchesEtcPasswdFile = (text: string) => {
-  const match = text.match(/(\w*:\w*:\d*:\d*:\w*:.*)|(Note that this file is consulted directly)/gi)
-  return match !== null && match.length >= 1
+  return /^[\w.-]*:[^:\n]*:\d*:\d*:[^:\n]*:/m.test(text) || text.includes('Note that this file is consulted directly')
 }
 
 /**

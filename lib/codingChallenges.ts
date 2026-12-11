@@ -18,25 +18,24 @@ interface CachedCodeChallenge {
 export const findFilesWithCodeChallenges = async (paths: readonly string[]): Promise<FileMatch[]> => {
   const matches = []
   for (const currPath of paths) {
+    let code: string
     try {
-      if ((await fs.lstat(currPath)).isDirectory()) {
-        const files = await fs.readdir(currPath)
-        const moreMatches = await findFilesWithCodeChallenges(
-          files.map(file => path.resolve(currPath, file))
-        )
-        matches.push(...moreMatches)
+      code = await fs.readFile(currPath, 'utf8')
+    } catch (e: any) {
+      if (e?.code === 'EISDIR') {
+        const files = await fs.readdir(currPath).catch(() => [])
+        matches.push(...await findFilesWithCodeChallenges(files.map(file => path.resolve(currPath, file))))
       } else {
-        const code = await fs.readFile(currPath, 'utf8')
-        if (
-          // strings are split so that it doesn't find itself...
-          code.includes('// vuln-code' + '-snippet start') ||
-          code.includes('# vuln-code' + '-snippet start')
-        ) {
-          matches.push({ path: currPath, content: code })
-        }
+        logger.warn(`File ${currPath} could not be read. it might have been moved or deleted. If coding challenges are contained in the file, they will not be available.`)
       }
-    } catch (e) {
-      logger.warn(`File ${currPath} could not be read. it might have been moved or deleted. If coding challenges are contained in the file, they will not be available.`)
+      continue
+    }
+    if (
+      // strings are split so that it doesn't find itself...
+      code.includes('// vuln-code' + '-snippet start') ||
+      code.includes('# vuln-code' + '-snippet start')
+    ) {
+      matches.push({ path: currPath, content: code })
     }
   }
 

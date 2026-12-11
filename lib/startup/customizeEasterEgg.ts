@@ -4,7 +4,9 @@
  */
 
 import config from 'config'
+import path from 'node:path'
 import * as utils from '../utils'
+import logger from '../logger'
 // @ts-expect-error FIXME due to non-existing type definitions for replace
 import replace from 'replace'
 
@@ -12,9 +14,15 @@ const customizeEasterEgg = async () => {
   if (config.has('application.easterEggPlanet.overlayMap')) {
     let overlay: string = config.get('application.easterEggPlanet.overlayMap')
     if (utils.isUrl(overlay)) {
-      const overlayPath = overlay
+      const overlayUrl = overlay
+      const privateAssets = path.resolve('frontend/dist/frontend/assets/private')
       overlay = utils.extractFilename(overlay)
-      await utils.downloadToFile(overlayPath, 'frontend/dist/frontend/assets/private/' + overlay)
+      const destination = path.resolve(privateAssets, overlay)
+      if (!destination.startsWith(privateAssets + path.sep)) {
+        logger.warn('Ignoring easter egg overlay map with invalid file name: ' + overlayUrl)
+        return
+      }
+      await utils.downloadToFile(overlayUrl, destination)
     }
     replaceImagePath(overlay)
   }

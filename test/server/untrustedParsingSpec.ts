@@ -1,0 +1,161 @@
+/*
+ * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
+ * SPDX-License-Identifier: MIT
+ */
+
+import fs from 'node:fs'
+import fsPromises from 'node:fs/promises'
+import crypto from 'node:crypto'
+import net, { type AddressInfo } from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import chai from 'chai'
+import sinon from 'sinon'
+import * as utils from '../../lib/utils'
+import { findFilesWithCodeChallenges } from '../../lib/codingChallenges'
+import { readFixes } from '../../routes/vulnCodeFixes'
+const expect = chai.expect
+
+describe('untrusted parsing regressions', () => {
+  let server: net.Server
+  let requests: number
+  let baseUrl: string
+  let respond: (socket: net.Socket) => void
+  const httpResponse = (body: string | Buffer) => Buffer.concat([Buffer.from('HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n'), Buffer.from(body)])
+
+  before(async () => {
+    server = net.createServer(socket => {
+      requests++
+      socket.once('data', () => { respond(socket) })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  })
+
+  after(() => { server.close() })
+
+  beforeEach(() => {
+    requests = 0
+    respond = (socket) => { socket.end(httpResponse('payload')) }
+  })
+
+  afterEach(() => { sinon.restore() })
+
+  describe('extractFilename', () => {
+    it('strips encoded path separators from the file name', () => {
+      expect(utils.extractFilename('https://example.com/..%2F..%2Fserver.ts')).to.equal('server.ts')
+      expect(utils.extractFilename('https://example.com/..%5C..%5Cserver.ts')).to.equal('server.ts')
+      expect(utils.extractFilename('https://example.com/..')).to.equal('')
+    })
+  })
+
+  describe('downloadToFile', () => {
+    it('does not fetch internal addresses', async () => {
+      const destination = path.join(os.tmpdir(), `download-regression-${crypto.randomUUID()}`)
+      await utils.downloadToFile(`${baseUrl}/overlay.png`, destination)
+      expect(requests).to.equal(0)
+      expect(fs.existsSync(destination)).to.equal(false)
+    })
+  })
+
+  describe('fetchFromPublicUrl', () => {
+    it('rejects non-http schemes and non-public addresses', async () => {
+      for (const url of ['file:///etc/passwd', 'http://127.0.0.1/', 'http://[::1]/', 'http://169.254.169.254/latest/meta-data/', 'http://10.0.0.1/', 'http://localhost/']) {
+        let error: unknown
+        try { await utils.fetchFromPublicUrl(url, 1024) } catch (err) { error = err }
+        expect(error, url).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
+      }
+    })
+
+    it('classifies public and non-public addresses', () => {
+      expect(utils.isPublicIpAddress('93.184.216.34')).to.equal(true)
+      expect(utils.isPublicIpAddress('2606:4700:4700::1111')).to.equal(true)
+      for (const address of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1']) {
+        expect(utils.isPublicIpAddress(address), address).to.equal(false)
+      }
+    })
+
+    it('stops reading a response larger than the limit', async () => {
+      sinon.stub(net.BlockList.prototype, 'check').returns(false)
+      respond = (socket) => { socket.end(httpResponse(Buffer.alloc(2048))) }
+      let error: unknown
+      try { await utils.fetchFromPublicUrl(`${baseUrl}/big`, 1024) } catch (err) { error = err }
+      expect(error).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
+    })
+
+    it('gives up on a response that takes too long', async () => {
+      sinon.stub(net.BlockList.prototype, 'check').returns(false)
+      respond = (socket) => { setTimeout(() => { socket.end(httpResponse('late')) }, 2000) }
+      const started = Date.now()
+      let error: unknown
+      try { await utils.fetchFromPublicUrl(`${baseUrl}/slow`, 1024, 200) } catch (err) { error = err }
+      expect(error).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
+      expect(Date.now() - started).to.be.below(1500)
+    })
+  })
+
+  describe('ctfFlag', () => {
+    it('does not fall back to the key file committed to the repository', function () {
+      if (process.env.CTF_KEY) this.skip()
+      const committedKey = fs.readFileSync('ctf.key', 'utf8')
+      const flagFromCommittedKey = crypto.createHmac('sha1', committedKey).update('test').digest('hex')
+      expect(utils.ctfFlag('test')).to.not.equal(flagFromCommittedKey)
+    })
+  })
+
+  describe('containsEscaped', () => {
+    it('escapes backslashes as well as quotes', () => {
+      expect(utils.containsEscaped(JSON.stringify({ text: 'a\\b' }), 'a\\b')).to.equal(true)
+      expect(utils.containsEscaped(JSON.stringify({ text: 'say "hi"' }), 'say "hi"')).to.equal(true)
+    })
+  })
+
+  describe('matchesEtcPasswdFile', () => {
+    it('still recognizes a passwd file', () => {
+      expect(utils.matchesEtcPasswdFile('root:x:0:0:root:/root:/bin/bash')).to.equal(true)
+    })
+
+    it('checks long input quickly', () => {
+      const started = Date.now()
+      expect(utils.matchesEtcPasswdFile('a'.repeat(50000))).to.equal(false)
+      expect(Date.now() - started).to.be.below(200)
+    })
+  })
+
+  describe('readFixes', () => {
+    it('does not keep an empty result for an unknown key', () => {
+      const key = `regressionKey${crypto.randomUUID().replace(/-/g, '')}`
+      const fixFile = `data/static/codefixes/${key}_1.ts`
+      expect(readFixes(key).fixes).to.have.length(0)
+      fs.writeFileSync(fixFile, 'fix')
+      try {
+        expect(readFixes(key).fixes).to.have.length(1)
+      } finally {
+        fs.rmSync(fixFile, { force: true })
+      }
+    })
+  })
+
+  describe('dependencies', () => {
+    const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+
+    it('does not depend on the notevil sandbox, which has no fixed release', () => {
+      expect(manifest.dependencies).to.not.have.property('notevil')
+    })
+
+    it('uses a file-type release without the infinite loop on malformed input', () => {
+      const [major, minor, patch] = JSON.parse(fs.readFileSync('node_modules/file-type/package.json', 'utf8')).version.split('.').map(Number)
+      expect(major * 1e6 + minor * 1e3 + patch).to.be.at.least(21003001)
+      expect(manifest.dependencies['file-type']).to.match(/^\^(2[1-9]|[3-9]\d)\./)
+    })
+  })
+
+  describe('findFilesWithCodeChallenges', () => {
+    it('reads files without a separate stat check first', async () => {
+      const lstat = sinon.spy(fsPromises, 'lstat')
+      const matches = await findFilesWithCodeChallenges(['./routes/vulnCodeFixes.ts', './routes/login.ts'])
+      expect(lstat.called).to.equal(false)
+      expect(matches.map(m => path.basename(m.path))).to.include('login.ts')
+    })
+  })
+})

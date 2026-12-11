@@ -1,9 +1,13 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import yaml from 'js-yaml'
 import { type NextFunction, type Request, type Response } from 'express'
 
 import * as accuracy from '../lib/accuracy'
 import * as challengeUtils from '../lib/challengeUtils'
+import logger from '../lib/logger'
+import * as utils from '../lib/utils'
+import { getCodeChallenges } from '../lib/codingChallenges'
 import { type ChallengeKey } from 'models/challenge'
 
 const FixesDir = 'data/static/codefixes'
@@ -13,36 +17,34 @@ interface codeFix {
   correct: number
 }
 
-type cache = Record<string, codeFix>
-
-const CodeFixes: cache = {}
+const CodeFixes = new Map<string, codeFix>()
 
 export const readFixes = (key: string) => {
-  if (CodeFixes[key]) {
-    return CodeFixes[key]
+  const cached = CodeFixes.get(key)
+  if (cached) {
+    return cached
   }
   const files = fs.readdirSync(FixesDir)
   const fixes: string[] = []
   let correct: number = -1
   for (const file of files) {
-    if (file.startsWith(`${key}_`)) {
-      const fix = fs.readFileSync(`${FixesDir}/${file}`).toString()
-      const metadata = file.split('_')
-      const number = metadata[1]
-      fixes.push(fix)
-      if (metadata.length === 3) {
-        correct = parseInt(number, 10)
-        correct--
+    const metadata = /^(.+)_(\d+)(_correct)?\.\w+$/.exec(file)
+    if (metadata?.[1] === key) {
+      fixes.push(fs.readFileSync(`${FixesDir}/${file}`).toString())
+      if (metadata[3]) {
+        correct = parseInt(metadata[2], 10) - 1
       }
     }
   }
 
-  CodeFixes[key] = {
-    fixes,
-    correct
+  const fixData = { fixes, correct }
+  if (fixes.length > 0) {
+    CodeFixes.set(key, fixData)
   }
-  return CodeFixes[key]
+  return fixData
 }
+
+const isCodeChallengeKey = async (key: unknown): Promise<boolean> => typeof key === 'string' && (await getCodeChallenges()).has(key)
 
 interface FixesRequestParams {
   key: string
@@ -53,9 +55,9 @@ interface VerdictRequestBody {
   selectedFix: number
 }
 
-export const serveCodeFixes = () => (req: Request<FixesRequestParams, Record<string, unknown>, Record<string, unknown>>, res: Response, next: NextFunction) => {
+export const serveCodeFixes = () => async (req: Request<FixesRequestParams, Record<string, unknown>, Record<string, unknown>>, res: Response, next: NextFunction) => {
   const key = req.params.key
-  const fixData = readFixes(key)
+  const fixData = await isCodeChallengeKey(key) ? readFixes(key) : { fixes: [], correct: -1 }
   if (fixData.fixes.length === 0) {
     res.status(404).json({
       error: 'No fixes found for the snippet!'
@@ -70,16 +72,22 @@ export const serveCodeFixes = () => (req: Request<FixesRequestParams, Record<str
 export const checkCorrectFix = () => async (req: Request<Record<string, unknown>, Record<string, unknown>, VerdictRequestBody>, res: Response, next: NextFunction) => {
   const key = req.body.key
   const selectedFix = req.body.selectedFix
-  const fixData = readFixes(key)
+  const fixData = await isCodeChallengeKey(key) ? readFixes(key) : { fixes: [], correct: -1 }
   if (fixData.fixes.length === 0) {
     res.status(404).json({
       error: 'No fixes found for the snippet!'
     })
   } else {
     let explanation
-    if (fs.existsSync('./data/static/codefixes/' + key + '.info.yml')) {
-      const codingChallengeInfos = yaml.load(fs.readFileSync('./data/static/codefixes/' + key + '.info.yml', 'utf8'))
-      const selectedFixInfo = codingChallengeInfos?.fixes.find(({ id }: { id: number }) => id === selectedFix + 1)
+    const infoFile = path.join(FixesDir, `${key}.info.yml`)
+    if (fs.existsSync(infoFile)) {
+      let codingChallengeInfos: any
+      try {
+        codingChallengeInfos = yaml.safeLoad(fs.readFileSync(infoFile, 'utf8'))
+      } catch (err) {
+        logger.warn(`Ignoring unreadable coding challenge info file ${infoFile}: ${utils.getErrorMessage(err)}`)
+      }
+      const selectedFixInfo = codingChallengeInfos?.fixes?.find(({ id }: { id: number }) => id === selectedFix + 1)
       if (selectedFixInfo?.explanation) explanation = res.__(selectedFixInfo.explanation)
     }
     if (selectedFix === fixData.correct) {

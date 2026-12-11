@@ -22,39 +22,20 @@ before(async () => {
 
 void describe('/b2b/v2/orders', () => {
   if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
-    void it('POST endless loop exploit in "orderLinesData" will raise explicit error', async () => {
-      const res = await request(app)
-        .post('/b2b/v2/orders')
-        .set(authHeader)
-        .send({
-          orderLinesData: '(function dos() { while(true); })()'
-        })
+    for (const orderLinesData of [
+      '(function dos() { while(true); })()',
+      '/((a+)+)b/.test("aaaaaaaaaaaaaaaaaaaaaaaaaaaaa")',
+      'this.constructor.constructor("return process")().exit()'
+    ]) {
+      void it(`POST code instead of JSON in "orderLinesData" is rejected without evaluating it: ${orderLinesData}`, async () => {
+        const res = await request(app)
+          .post('/b2b/v2/orders')
+          .set(authHeader)
+          .send({ orderLinesData })
 
-      assert.equal(res.status, 500)
-      assert.ok(res.text.includes('Infinite loop detected - reached max iterations'))
-    })
-
-    void it('POST busy spinning regex attack does not raise an error', async () => {
-      const res = await request(app)
-        .post('/b2b/v2/orders')
-        .set(authHeader)
-        .send({
-          orderLinesData: '/((a+)+)b/.test("aaaaaaaaaaaaaaaaaaaaaaaaaaaaa")'
-        })
-
-      assert.equal(res.status, 503)
-    })
-
-    void it('POST sandbox breakout attack in "orderLinesData" will raise error', async () => {
-      const res = await request(app)
-        .post('/b2b/v2/orders')
-        .set(authHeader)
-        .send({
-          orderLinesData: 'this.constructor.constructor("return process")().exit()'
-        })
-
-      assert.equal(res.status, 500)
-    })
+        assert.equal(res.status, 400)
+      })
+    }
   }
 
   void it('POST new B2B order is forbidden without authorization token', async () => {

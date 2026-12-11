@@ -5,12 +5,18 @@
 
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import request from 'supertest'
+import yaml from 'js-yaml'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 
 let app: Express
+const seededUser = (yaml.load(fs.readFileSync('data/static/users.yml', 'utf8')) as Array<{ email: string, password: string, securityQuestion: { answer: string } }>)
+  .find(user => user.email === 'bjoern@owasp.org') as { email: string, password: string, securityQuestion: { answer: string } }
+const bjoern = { email: seededUser.email, password: seededUser.password }
+const securityAnswer = seededUser.securityQuestion.answer
 
 before(async () => {
   const result = await createTestApp()
@@ -50,12 +56,12 @@ void describe('/dataerasure', () => {
   })
 
   void it('POST erasure request does not actually delete the user', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    const { token } = await login(app, bjoern)
 
     const res = await request(app)
       .post('/dataerasure/')
       .set({ Cookie: 'token=' + token })
-      .field('email', 'bjoern.kimminich@gmail.com')
+      .send({ email: bjoern.email, securityAnswer })
 
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('text/html'))
@@ -63,7 +69,7 @@ void describe('/dataerasure', () => {
     const loginRes = await request(app)
       .post('/rest/user/login')
       .set({ 'content-type': 'application/json' })
-      .send({ email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+      .send(bjoern)
 
     assert.equal(loginRes.status, 200)
   })
@@ -76,39 +82,18 @@ void describe('/dataerasure', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
-  void it('POST erasure request with empty layout parameter returns', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+  for (const layout of [null, '../this/file/does/not/exist', '../package.json']) {
+    void it(`POST erasure request ignores layout parameter ${String(layout)}`, async () => {
+      const { token } = await login(app, bjoern)
 
-    const res = await request(app)
-      .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
-      .send({ layout: null })
+      const res = await request(app)
+        .post('/dataerasure/')
+        .set({ Cookie: 'token=' + token })
+        .send({ email: bjoern.email, securityAnswer, layout })
 
-    assert.equal(res.status, 200)
-  })
-
-  void it('POST erasure request with non-existing file path as layout parameter throws error', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
-
-    const res = await request(app)
-      .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
-      .send({ layout: '../this/file/does/not/exist' })
-
-    assert.equal(res.status, 500)
-    assert.ok(res.text.includes('no such file or directory'))
-  })
-
-  void it('POST erasure request with existing file path as layout parameter returns content truncated', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
-
-    const res = await request(app)
-      .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
-      .send({ layout: '../package.json' })
-
-    assert.equal(res.status, 200)
-    assert.ok(res.text.includes('juice-shop'))
-    assert.ok(res.text.includes('......'))
-  })
+      assert.equal(res.status, 200)
+      assert.ok(!res.text.includes('no such file or directory'))
+      assert.ok(!res.text.includes('......'))
+    })
+  }
 })
