@@ -3,13 +3,11 @@
  * SPDX-License-Identifier: MIT
  */
 
-import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 import { type UserModel } from 'models/user'
-import expressJwt from 'express-jwt'
+import { expressjwt } from 'express-jwt'
 import jwt from 'jsonwebtoken'
-import jws from 'jws'
 import sanitizeHtmlLib from 'sanitize-html'
 import sanitizeFilenameLib from 'sanitize-filename'
 import * as utils from './utils'
@@ -19,8 +17,20 @@ import * as utils from './utils'
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import * as z85 from 'z85'
 
-export const publicKey = fs ? fs.readFileSync('encryptionkeys/jwt.pub', 'utf8') : 'placeholder-public-key'
-const privateKey = '-----BEGIN RSA PRIVATE KEY-----\r\nMIICXAIBAAKBgQDNwqLEe9wgTXCbC7+RPdDbBbeqjdbs4kOPOIGzqLpXvJXlxxW8iMz0EaM4BKUqYsIa+ndv3NAn2RxCd5ubVdJJcX43zO6Ko0TFEZx/65gY3BE0O6syCEmUP4qbSd6exou/F+WTISzbQ5FBVPVmhnYhG/kpwt/cIxK5iUn5hm+4tQIDAQABAoGBAI+8xiPoOrA+KMnG/T4jJsG6TsHQcDHvJi7o1IKC/hnIXha0atTX5AUkRRce95qSfvKFweXdJXSQ0JMGJyfuXgU6dI0TcseFRfewXAa/ssxAC+iUVR6KUMh1PE2wXLitfeI6JLvVtrBYswm2I7CtY0q8n5AGimHWVXJPLfGV7m0BAkEA+fqFt2LXbLtyg6wZyxMA/cnmt5Nt3U2dAu77MzFJvibANUNHE4HPLZxjGNXN+a6m0K6TD4kDdh5HfUYLWWRBYQJBANK3carmulBwqzcDBjsJ0YrIONBpCAsXxk8idXb8jL9aNIg15Wumm2enqqObahDHB5jnGOLmbasizvSVqypfM9UCQCQl8xIqy+YgURXzXCN+kwUgHinrutZms87Jyi+D8Br8NY0+Nlf+zHvXAomD2W5CsEK7C+8SLBr3k/TsnRWHJuECQHFE9RA2OP8WoaLPuGCyFXaxzICThSRZYluVnWkZtxsBhW2W8z1b8PvWUE7kMy7TnkzeJS2LSnaNHoyxi7IaPQUCQCwWU4U+v4lD7uYBw00Ga/xt+7+UqFPlPVdz1yyr4q24Zxaw0LgmuEvgU5dycq8N7JxjTubX0MIRR+G9fmDBBl8=\r\n-----END RSA PRIVATE KEY-----'
+const configuredPrivateKey = process.env.JUICE_SHOP_JWT_PRIVATE_KEY
+const keyPair = configuredPrivateKey
+  ? { privateKey: configuredPrivateKey, publicKey: crypto.createPublicKey(configuredPrivateKey).export({ type: 'spki', format: 'pem' }).toString() }
+  : crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } })
+export const publicKey: string = keyPair.publicKey
+const privateKey: string = keyPair.privateKey
+
+const serverSecret = process.env.JUICE_SHOP_SECRET ? Buffer.from(process.env.JUICE_SHOP_SECRET) : crypto.randomBytes(32)
+const deriveKey = (purpose: string) => Buffer.from(crypto.hkdfSync('sha256', serverSecret, Buffer.alloc(0), purpose, 32))
+const passwordPepper = deriveKey('password-hash')
+const securityAnswerKey = deriveKey('security-answer-hmac')
+const couponKey = deriveKey('coupon-signature')
+const deluxeKey = deriveKey('deluxe-token')
+const atRestKey = deriveKey('at-rest-encryption')
 
 interface ResponseWithUser {
   status?: string
@@ -30,9 +40,14 @@ interface ResponseWithUser {
   bid?: number
 }
 
+interface Session {
+  user: ResponseWithUser
+  expiresAt: number
+}
+
 interface IAuthenticatedUsers {
-  tokenMap: Record<string, ResponseWithUser>
-  idMap: Record<string, string>
+  tokenMap: Map<string, Session>
+  idMap: Map<number | string, string>
   put: (token: string, user: ResponseWithUser) => void
   get: (token?: string) => ResponseWithUser | undefined
   tokenOf: (user: UserModel) => string | undefined
@@ -40,8 +55,28 @@ interface IAuthenticatedUsers {
   updateFrom: (req: Request, user: ResponseWithUser) => any
 }
 
-export const hash = (data: string) => crypto.createHash('md5').update(data).digest('hex')
-export const hmac = (data: string) => crypto.createHmac('sha256', 'pa4qacea4VK9t9nGv7yZtwmj').update(data).digest('hex')
+export const hash = (data: string) => crypto.scryptSync(data, passwordPepper, 32).toString('hex')
+export const hmac = (data: string) => crypto.createHmac('sha256', securityAnswerKey).update(data).digest('hex')
+
+const atRestPrefix = 'enc:v1:'
+export const encryptAtRest = (plaintext: string) => {
+  if (!plaintext) {
+    return plaintext
+  }
+  const iv = crypto.randomBytes(12)
+  const cipher = crypto.createCipheriv('aes-256-gcm', atRestKey, iv)
+  const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
+  return atRestPrefix + Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString('base64')
+}
+export const decryptAtRest = (stored: string) => {
+  if (!stored?.startsWith(atRestPrefix)) {
+    return stored
+  }
+  const data = Buffer.from(stored.slice(atRestPrefix.length), 'base64')
+  const decipher = crypto.createDecipheriv('aes-256-gcm', atRestKey, data.subarray(0, 12))
+  decipher.setAuthTag(data.subarray(12, 28))
+  return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8')
+}
 
 export const cutOffPoisonNullByte = (str: string) => {
   const nullByte = '%00'
@@ -51,36 +86,81 @@ export const cutOffPoisonNullByte = (str: string) => {
   return str
 }
 
-export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
-export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
-export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
-export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
-export const decode = (token: string) => { return jws.decode(token)?.payload }
+export const isAuthorized = () => expressjwt({ secret: publicKey, algorithms: ['RS256'] })
+export const denyAll = () => expressjwt({ secret: crypto.randomBytes(32), algorithms: ['HS256'] })
+export const authorize = (user: any = {}) => {
+  if (user?.data) {
+    const { password, totpSecret, ...data } = typeof user.data.toJSON === 'function' ? user.data.toJSON() : user.data
+    user = { ...user, data }
+  }
+  return jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
+}
+export const verify = (token: string) => {
+  if (!token) {
+    return false
+  }
+  try {
+    jwt.verify(token, publicKey, { algorithms: ['RS256'] })
+    return true
+  } catch {
+    return false
+  }
+}
+export const decode = (token: string): any => {
+  try {
+    return jwt.verify(token, publicKey, { algorithms: ['RS256'] })
+  } catch {
+    return undefined
+  }
+}
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
 export const sanitizeLegacy = (input = '') => input.replace(/<(?:\w+)\W+?[\w]/gi, '')
 export const sanitizeFilename = (filename: string) => sanitizeFilenameLib(filename)
+const maxSanitizerInputLength = 10000
+const maxSanitizerPasses = 5
 export const sanitizeSecure = (html: string): string => {
-  const sanitized = sanitizeHtml(html)
-  if (sanitized === html) {
-    return html
-  } else {
-    return sanitizeSecure(sanitized)
+  let sanitized = html.slice(0, maxSanitizerInputLength)
+  for (let pass = 0; pass < maxSanitizerPasses; pass++) {
+    const resanitized = sanitizeHtml(sanitized)
+    if (resanitized === sanitized) {
+      return sanitized
+    }
+    sanitized = resanitized
   }
+  return ''
 }
 
+const defaultSessionLifetimeSeconds = 6 * 60 * 60
 export const authenticatedUsers: IAuthenticatedUsers = {
-  tokenMap: {},
-  idMap: {},
+  tokenMap: new Map(),
+  idMap: new Map(),
   put: function (token: string, user: ResponseWithUser) {
-    this.tokenMap[token] = user
-    this.idMap[user.data.id] = token
+    const now = Date.now() / 1000
+    for (const [storedToken, session] of this.tokenMap) {
+      if (session.expiresAt <= now) {
+        this.tokenMap.delete(storedToken)
+      }
+    }
+    const expiresAt = user?.exp ?? now + defaultSessionLifetimeSeconds
+    this.tokenMap.set(token, { user, expiresAt })
+    this.idMap.set(user.data.id, token)
   },
   get: function (token?: string) {
-    return token ? this.tokenMap[utils.unquote(token)] : undefined
+    if (!token) {
+      return undefined
+    }
+    const key = utils.unquote(token)
+    const session = this.tokenMap.get(key)
+    if (session && session.expiresAt <= Date.now() / 1000) {
+      this.tokenMap.delete(key)
+      return undefined
+    }
+    return session?.user
   },
   tokenOf: function (user: UserModel) {
-    return user ? this.idMap[user.id] : undefined
+    const token = user ? this.idMap.get(user.id) : undefined
+    return token && this.get(token) ? token : undefined
   },
   from: function (req: Request) {
     const token = utils.jwtFrom(req)
@@ -96,28 +176,32 @@ export const userEmailFrom = ({ headers }: any) => {
   return headers ? headers['x-user-email'] : undefined
 }
 
+const couponSignatureLength = 12
 export const generateCoupon = (discount: number, date = new Date()) => {
-  const coupon = utils.toMMMYY(date) + '-' + discount
-  return z85.encode(coupon)
+  const coupon = Buffer.from(utils.toMMMYY(date) + '-' + String(discount).padStart(2, '0'))
+  const signature = crypto.createHmac('sha256', couponKey).update(coupon).digest().subarray(0, couponSignatureLength)
+  return z85.encode(Buffer.concat([coupon, signature]))
 }
 
 export const discountFromCoupon = (coupon?: string) => {
   if (!coupon) {
     return undefined
   }
-  const decoded = z85.decode(coupon)
-  if (decoded && (hasValidFormat(decoded.toString()) != null)) {
-    const parts = decoded.toString().split('-')
-    const validity = parts[0]
-    if (utils.toMMMYY(new Date()) === validity) {
-      const discount = parts[1]
-      return parseInt(discount)
-    }
+  const decoded: Buffer | null = z85.decode(coupon)
+  if (!decoded || decoded.length <= couponSignatureLength) {
+    return undefined
   }
-}
-
-function hasValidFormat (coupon: string) {
-  return coupon.match(/(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[0-9]{2}-[0-9]{2}/)
+  const text = decoded.subarray(0, decoded.length - couponSignatureLength)
+  const signature = decoded.subarray(decoded.length - couponSignatureLength)
+  const expectedSignature = crypto.createHmac('sha256', couponKey).update(text).digest().subarray(0, couponSignatureLength)
+  if (!crypto.timingSafeEqual(signature, expectedSignature)) {
+    return undefined
+  }
+  const parts = text.toString().match(/^((?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[0-9]{2})-([0-9]{2})$/)
+  if (parts && utils.toMMMYY(new Date()) === parts[1]) {
+    const discount = parseInt(parts[2], 10)
+    return discount >= 1 ? discount : undefined
+  }
 }
 
 // vuln-code-snippet start redirectCryptoCurrencyChallenge redirectChallenge
@@ -135,7 +219,7 @@ export const redirectAllowlist = new Set([
 export const isRedirectAllowed = (url: string) => {
   let allowed = false
   for (const allowedUrl of redirectAllowlist) {
-    allowed = allowed || url.includes(allowedUrl) // vuln-code-snippet vuln-line redirectChallenge
+    allowed = allowed || url === allowedUrl // vuln-code-snippet vuln-line redirectChallenge
   }
   return allowed
 }
@@ -149,7 +233,7 @@ export const roles = {
 }
 
 export const deluxeToken = (email: string) => {
-  const hmac = crypto.createHmac('sha256', privateKey)
+  const hmac = crypto.createHmac('sha256', deluxeKey)
   return hmac.update(email + roles.deluxe).digest('hex')
 }
 
@@ -177,7 +261,7 @@ export const isCustomer = (req: Request) => {
 export const appendUserId = () => {
   return (req: Request, res: Response, next: NextFunction) => {
     try {
-      req.body.UserId = authenticatedUsers.tokenMap[utils.jwtFrom(req)].data.id
+      req.body.UserId = authenticatedUsers.get(utils.jwtFrom(req))!.data.id
       next()
     } catch (error: unknown) {
       res.status(401).json({ status: 'error', message: utils.getErrorMessage(error) })
@@ -188,12 +272,9 @@ export const appendUserId = () => {
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
   const token = req.cookies.token || utils.jwtFrom(req)
   if (token) {
-    jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
-      if (err === null) {
-        if (authenticatedUsers.get(token) === undefined) {
-          authenticatedUsers.put(token, decoded)
-          res.cookie('token', token)
-        }
+    jwt.verify(token, publicKey, { algorithms: ['RS256'] }, (err: Error | null, decoded: any) => {
+      if (err === null && authenticatedUsers.get(token) === undefined) {
+        authenticatedUsers.put(token, decoded)
       }
     })
   }

@@ -34,10 +34,10 @@ describe('insecurity', () => {
   })
 
   describe('generateCoupon', () => {
-    it('returns base85-encoded month, year and discount as coupon code', () => {
+    it('returns base85-encoded month, year and discount followed by a signature as coupon code', () => {
       const coupon = security.generateCoupon(20, new Date('1980-01-02'))
-      expect(coupon).to.equal('n<MiifFb4l')
-      expect(z85.decode(coupon).toString()).to.equal('JAN80-20')
+      expect(z85.decode(coupon).subarray(0, 8).toString()).to.equal('JAN80-20')
+      expect(z85.decode(coupon).length).to.be.greaterThan(8)
     })
 
     it('uses current month and year if not specified', () => {
@@ -134,8 +134,8 @@ describe('insecurity', () => {
       expect(security.sanitizeHtml('Sani<iframe src="alert("IFrameXSS")"></iframe>tizedIFrame')).to.equal('SanitizedIFrame')
     })
 
-    it('can be bypassed by exploiting lack of recursive sanitization', () => {
-      expect(security.sanitizeHtml('<<script>Foo</script>iframe src="javascript:alert(`xss`)">')).to.equal('<iframe src="javascript:alert(`xss`)">')
+    it('cannot be bypassed by nesting tags', () => {
+      expect(security.sanitizeHtml('<<script>Foo</script>iframe src="javascript:alert(`xss`)">')).to.not.contain('<iframe')
     })
   })
 
@@ -184,23 +184,23 @@ describe('insecurity', () => {
     })
 
     it('cannot be bypassed by exploiting lack of recursive sanitization', () => {
-      expect(security.sanitizeSecure('Bla<<script>Foo</script>iframe src="javascript:alert(`xss`)">Blubb')).to.equal('BlaBlubb')
+      expect(security.sanitizeSecure('Bla<<script>Foo</script>iframe src="javascript:alert(`xss`)">Blubb')).to.not.match(/<iframe|<script/i)
     })
   })
 
   describe('hash', () => {
-    it('returns MD5 hash for any input string', () => {
-      expect(security.hash('admin123')).to.equal('0192023a7bbd73250516f069df18b500')
-      expect(security.hash('password')).to.equal('5f4dcc3b5aa765d61d8327deb882cf99')
-      expect(security.hash('')).to.equal('d41d8cd98f00b204e9800998ecf8427e')
+    it('returns a stable 256-bit hex digest for any input string', () => {
+      expect(security.hash('admin123')).to.match(/^[0-9a-f]{64}$/)
+      expect(security.hash('')).to.match(/^[0-9a-f]{64}$/)
+      expect(security.hash('password')).to.equal(security.hash('password'))
     })
   })
 
   describe('hmac', () => {
-    it('returns SHA-256 HMAC with "pa4qacea4VK9t9nGv7yZtwmj" as salt any input string', () => {
-      expect(security.hmac('admin123')).to.equal('6be13e2feeada221f29134db71c0ab0be0e27eccfc0fb436ba4096ba73aafb20')
-      expect(security.hmac('password')).to.equal('da28fc4354f4a458508a461fbae364720c4249c27f10fccf68317fc4bf6531ed')
-      expect(security.hmac('')).to.equal('f052179ec5894a2e79befa8060cfcb517f1e14f7f6222af854377b6481ae953e')
+    it('returns a stable SHA-256 HMAC keyed with a server secret for any input string', () => {
+      expect(security.hmac('admin123')).to.match(/^[0-9a-f]{64}$/)
+      expect(security.hmac('')).to.match(/^[0-9a-f]{64}$/)
+      expect(security.hmac('password')).to.equal(security.hmac('password'))
     })
   })
 })

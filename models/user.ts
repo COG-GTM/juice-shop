@@ -112,7 +112,13 @@ const UserModelInit = (sequelize: Sequelize) => { // vuln-code-snippet start wea
       },
       totpSecret: {
         type: DataTypes.STRING,
-        defaultValue: ''
+        defaultValue: '',
+        set (totpSecret: string) {
+          this.setDataValue('totpSecret', security.encryptAtRest(totpSecret))
+        },
+        get () {
+          return security.decryptAtRest(this.getDataValue('totpSecret'))
+        }
       },
       isActive: {
         type: DataTypes.BOOLEAN,
