@@ -8,18 +8,19 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { loginSeeded } from './helpers/auth'
 import { challenges } from '../../data/datacache'
-import * as security from '../../lib/insecurity'
 import * as utils from '../../lib/utils'
+import crypto from 'node:crypto'
 
 let app: Express
+const newUserPassword = crypto.randomUUID()
 let authHeader: Record<string, string>
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
-  authHeader = { Authorization: `Bearer ${security.authorize()}`, 'content-type': 'application/json' }
+  authHeader = { Authorization: `Bearer ${(await loginSeeded(app, 'admin@juice-sh.op')).token}`, 'content-type': 'application/json' }
 }, { timeout: 60000 })
 
 const jsonHeader = { 'content-type': 'application/json' }
@@ -49,7 +50,7 @@ void describe('/api/Users', () => {
       .set(jsonHeader)
       .send({
         email: 'horst@horstma.nn',
-        password: 'hooooorst'
+        password: newUserPassword
       })
     assert.equal(res.status, 201)
     assert.ok(res.headers['content-type']?.includes('application/json'))
@@ -59,13 +60,14 @@ void describe('/api/Users', () => {
     assert.equal(res.body.data.password, undefined)
   })
 
-  void it('POST new admin', async () => {
+  void it('POST new admin is registered as customer', async () => {
     const res = await request(app)
       .post('/api/Users')
       .set(jsonHeader)
       .send({
         email: 'horst2@horstma.nn',
-        password: 'hooooorst',
+        password: newUserPassword,
+        passwordRepeat: newUserPassword,
         role: 'admin'
       })
     assert.equal(res.status, 201)
@@ -74,7 +76,7 @@ void describe('/api/Users', () => {
     assert.equal(typeof res.body.data.createdAt, 'string')
     assert.equal(typeof res.body.data.updatedAt, 'string')
     assert.equal(res.body.data.password, undefined)
-    assert.equal(res.body.data.role, 'admin')
+    assert.equal(res.body.data.role, 'customer')
   })
 
   void it('POST new blank user', async () => {
@@ -127,13 +129,14 @@ void describe('/api/Users', () => {
     assert.equal(res.body.data.password, undefined)
   })
 
-  void it('POST new deluxe user', async () => {
+  void it('POST new deluxe user is registered as customer', async () => {
     const res = await request(app)
       .post('/api/Users')
       .set(jsonHeader)
       .send({
         email: 'horst3@horstma.nn',
-        password: 'hooooorst',
+        password: newUserPassword,
+        passwordRepeat: newUserPassword,
         role: 'deluxe'
       })
     assert.equal(res.status, 201)
@@ -142,16 +145,17 @@ void describe('/api/Users', () => {
     assert.equal(typeof res.body.data.createdAt, 'string')
     assert.equal(typeof res.body.data.updatedAt, 'string')
     assert.equal(res.body.data.password, undefined)
-    assert.equal(res.body.data.role, 'deluxe')
+    assert.equal(res.body.data.role, 'customer')
   })
 
-  void it('POST new accounting user', async () => {
+  void it('POST new accounting user is registered as customer', async () => {
     const res = await request(app)
       .post('/api/Users')
       .set(jsonHeader)
       .send({
         email: 'horst4@horstma.nn',
-        password: 'hooooorst',
+        password: newUserPassword,
+        passwordRepeat: newUserPassword,
         role: 'accounting'
       })
     assert.equal(res.status, 201)
@@ -160,23 +164,21 @@ void describe('/api/Users', () => {
     assert.equal(typeof res.body.data.createdAt, 'string')
     assert.equal(typeof res.body.data.updatedAt, 'string')
     assert.equal(res.body.data.password, undefined)
-    assert.equal(res.body.data.role, 'accounting')
+    assert.equal(res.body.data.role, 'customer')
   })
 
-  void it('POST user not belonging to customer, deluxe, accounting, admin is forbidden', async () => {
+  void it('POST user not belonging to customer, deluxe, accounting, admin is registered as customer', async () => {
     const res = await request(app)
       .post('/api/Users')
       .set(jsonHeader)
       .send({
         email: 'horst5@horstma.nn',
-        password: 'hooooorst',
+        password: newUserPassword,
+        passwordRepeat: newUserPassword,
         role: 'accountinguser'
       })
-    assert.equal(res.status, 400)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(res.body.message, 'Validation error: Validation isIn on role failed')
-    assert.equal(res.body.errors[0].field, 'role')
-    assert.equal(res.body.errors[0].message, 'Validation isIn on role failed')
+    assert.equal(res.status, 201)
+    assert.equal(res.body.data.role, 'customer')
   })
 
   if (utils.isChallengeEnabled(challenges.persistedXssUserChallenge)) {
@@ -235,10 +237,7 @@ void describe('/api/Users/:id', () => {
 
 void describe('/rest/user/whoami', () => {
   void it('GET own user id and email on who-am-i request', async () => {
-    const { token } = await login(app, {
-      email: 'bjoern.kimminich@gmail.com',
-      password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
-    })
+    const { token } = await loginSeeded(app, 'bjoern.kimminich@gmail.com')
     const res = await request(app)
       .get('/rest/user/whoami')
       .set({ Cookie: `token=${token}` })
@@ -284,10 +283,7 @@ void describe('/rest/user/whoami', () => {
   })
 
   void it('GET who-am-i with fields parameter returns only requested fields', async () => {
-    const { token } = await login(app, {
-      email: 'bjoern.kimminich@gmail.com',
-      password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
-    })
+    const { token } = await loginSeeded(app, 'bjoern.kimminich@gmail.com')
     const res = await request(app)
       .get('/rest/user/whoami?fields=id,email')
       .set({ Cookie: `token=${token}` })
@@ -299,10 +295,7 @@ void describe('/rest/user/whoami', () => {
   })
 
   void it('GET who-am-i with fields parameter does not return password by default', async () => {
-    const { token } = await login(app, {
-      email: 'bjoern.kimminich@gmail.com',
-      password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
-    })
+    const { token } = await loginSeeded(app, 'bjoern.kimminich@gmail.com')
     const res = await request(app)
       .get('/rest/user/whoami?fields=id,email')
       .set({ Cookie: `token=${token}` })
@@ -313,10 +306,7 @@ void describe('/rest/user/whoami', () => {
   })
 
   void it('GET who-am-i with fields parameter can be tricked into returning password', async () => {
-    const { token } = await login(app, {
-      email: 'bjoern.kimminich@gmail.com',
-      password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
-    })
+    const { token } = await loginSeeded(app, 'bjoern.kimminich@gmail.com')
     const res = await request(app)
       .get('/rest/user/whoami?fields=id,email,password')
       .set({ Cookie: `token=${token}` })

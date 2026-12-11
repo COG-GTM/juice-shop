@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { loginSeeded } from './helpers/auth'
 
 let app: Express
 let authHeader: { Authorization: string, 'content-type': string }
@@ -18,10 +18,7 @@ before(
     const result = await createTestApp()
     app = result.app
 
-    const { token } = await login(app, {
-      email: 'jim@juice-sh.op',
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, 'jim@juice-sh.op')
     authHeader = {
       Authorization: 'Bearer ' + token,
       'content-type': 'application/json'
@@ -43,9 +40,9 @@ void describe('/api/BasketItems', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('GET all basket items', async () => {
+  void it('GET all basket items is forbidden for customers', async () => {
     const res = await request(app).get('/api/BasketItems').set(authHeader)
-    assert.equal(res.status, 200)
+    assert.equal(res.status, 403)
   })
 
   void it('POST new basket item', async () => {
@@ -137,20 +134,12 @@ void describe('/api/BasketItems/:id', () => {
     assert.deepEqual(res.body.errors, [{ field: 'BasketId', message: '`BasketId` cannot be updated due `noUpdate` constraint' }])
   })
 
-  void it('PUT update basket ID of basket item without basket ID', async () => {
+  void it('POST basket item without basket ID is forbidden', async () => {
     const createRes = await request(app)
       .post('/api/BasketItems')
       .set(authHeader)
       .send({ ProductId: 8, quantity: 8 })
-    assert.equal(createRes.status, 200)
-    assert.equal(createRes.body.data.BasketId, undefined)
-
-    const res = await request(app)
-      .put('/api/BasketItems/' + createRes.body.data.id)
-      .set(authHeader)
-      .send({ BasketId: 3 })
-    assert.equal(res.status, 200)
-    assert.equal(res.body.data.BasketId, 3)
+    assert.equal(createRes.status, 403)
   })
 
   void it('PUT update product ID of basket item is forbidden', async () => {

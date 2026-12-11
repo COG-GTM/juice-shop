@@ -7,17 +7,17 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
-import * as security from '../../lib/insecurity'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { loginSeeded } from './helpers/auth'
 
 let app: Express
-const authHeader = { Authorization: `Bearer ${security.authorize({ data: { email: 'admin@juice-sh.op' } })}`, 'content-type': 'application/json' }
+let authHeader: { Authorization: string, 'content-type': string }
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  authHeader = { Authorization: `Bearer ${(await loginSeeded(app, `admin@${config.get<string>('application.domain')}`)).token}`, 'content-type': 'application/json' }
 }, { timeout: 60000 })
 
 void describe('/rest/user/authentication-details', () => {
@@ -32,10 +32,7 @@ void describe('/rest/user/authentication-details', () => {
   })
 
   void it('GET returns lastLoginTime for users with active sessions', async () => {
-    await login(app, {
-      email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
-    })
+    await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)
 
     const res = await request(app)
       .get('/rest/user/authentication-details')

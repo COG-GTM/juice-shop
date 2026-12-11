@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: MIT
  */
 import i18n from 'i18n'
-import cors from 'cors'
+import jws from 'jws'
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import yaml from 'js-yaml'
 import config from 'config'
 import morgan from 'morgan'
@@ -25,10 +26,8 @@ import cookieParser from 'cookie-parser'
 import * as Prometheus from 'prom-client'
 import swaggerUi from 'swagger-ui-express'
 import featurePolicy from 'feature-policy'
-import { IpFilter } from 'express-ipfilter'
 // @ts-expect-error FIXME due to non-existing type definitions for express-security.txt
 import securityTxt from 'express-security.txt'
-import { rateLimit } from 'express-rate-limit'
 import { getStream } from 'file-stream-rotator'
 import type { Request, Response, NextFunction } from 'express'
 
@@ -46,11 +45,13 @@ import { ComplaintModel } from './models/complaint'
 import { ChallengeModel } from './models/challenge'
 import { ChallengeDependencyModel } from './models/challengeDependency'
 import { BasketItemModel } from './models/basketitem'
+import { BasketModel } from './models/basket'
 import { SecurityAnswerModel } from './models/securityAnswer'
 import { PrivacyRequestModel } from './models/privacyRequests'
 import { SecurityQuestionModel } from './models/securityQuestion'
 
 import logger from './lib/logger'
+import { createRateLimiter } from './lib/rateLimit'
 import * as utils from './lib/utils'
 import * as antiCheat from './lib/antiCheat'
 import * as security from './lib/insecurity'
@@ -160,12 +161,48 @@ const collectDurationPromise = (name: string, func: (...args: any) => Promise<an
   }
 }
 
-/* Sets view engine to hbs */
-app.set('view engine', 'hbs')
-
 void collectDurationPromise('validatePreconditions', validatePreconditions)()
 void collectDurationPromise('cleanupFtpFolder', cleanupFtpFolder)()
 void collectDurationPromise('validateConfig', validateConfig)({})
+
+function inlineScriptHashes (): string[] {
+  const indexFile = path.resolve('frontend/dist/frontend/index.html')
+  if (!fs.existsSync(indexFile)) {
+    return []
+  }
+  const html = fs.readFileSync(indexFile, 'utf8')
+  const inlineCode = [
+    ...[...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((match) => match[1]),
+    ...[...html.matchAll(/\son\w+="([^"]*)"/gi)].map((match) => match[1])
+  ]
+  return [...new Set(inlineCode)].map((code) => `'sha256-${crypto.createHash('sha256').update(code).digest('base64')}'`)
+}
+
+function verifiedUserFrom (req: Request): { id: number, email: string, role: string } | undefined {
+  const token = utils.jwtFrom(req) ?? req.cookies?.token
+  if (!token || jws.decode(token)?.header?.alg !== 'RS256' || !security.verify(token)) {
+    return undefined
+  }
+  return security.decode(token)?.data
+}
+
+function requireRole (...roles: string[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const user = verifiedUserFrom(req)
+    if (user === undefined) {
+      res.status(401).json({ status: 'error', message: 'Unauthorized' })
+    } else if (roles.includes(user.role)) {
+      next()
+    } else {
+      res.status(403).json({ status: 'error', message: 'Forbidden' })
+    }
+  }
+}
+
+const isAdmin = () => requireRole(security.roles.admin)
+
+const pendingSecurityAnswerUserIds = new Map<number, number>()
+const securityAnswerRegistrationWindowMs = 10 * 60 * 1000
 
 function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   /* Locals */
@@ -178,15 +215,59 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   /* Compression for all requests */
   app.use(compression())
 
-  /* Bludgeon solution for possible CORS problems: Allow everything! */
-  app.options('*', cors())
-  app.use(cors())
-
   /* Security middleware */
   app.use(helmet.noSniff())
   app.use(helmet.frameguard())
-  // app.use(helmet.xssFilter()); // = no protection from persisted XSS via RESTful API
+  app.use(helmet.xssFilter())
+  const contentSecurityPolicy = helmet.contentSecurityPolicy({
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-hashes'", ...inlineScriptHashes()],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
+      imgSrc: ['*', 'data:', 'blob:'],
+      mediaSrc: ["'self'", 'data:', 'blob:'],
+      connectSrc: ["'self'", 'ws:', 'wss:', 'https:'],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"]
+    }
+  })
+  const serverRenderedPages = ['/promotion', '/video', '/dataerasure', '/profile', '/the/devs/are/so/funny/they/hid/an/easter/egg/within/the/easter/egg']
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (serverRenderedPages.some((page) => req.path.startsWith(page))) {
+      next()
+    } else {
+      contentSecurityPolicy(req, res, next)
+    }
+  })
   app.disable('x-powered-by')
+
+  /* Reject cross-site state-changing requests (CSRF) */
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      next()
+      return
+    }
+    let crossSite = req.headers['sec-fetch-site'] === 'cross-site'
+    const origin = req.headers.origin
+    if (origin !== undefined) {
+      try {
+        crossSite = crossSite || new URL(origin).host !== req.headers.host
+      } catch {
+        crossSite = true
+      }
+    }
+    if (crossSite) {
+      res.status(403).json({ status: 'error', message: 'Cross-site request rejected' })
+    } else {
+      next()
+    }
+  })
+
+  app.use(cookieParser(process.env.COOKIE_SECRET ?? crypto.randomBytes(32).toString('hex')))
   app.use(featurePolicy({
     features: {
       payment: ["'self'"]
@@ -253,7 +334,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
           } else if (!relativePath.startsWith('.') && currentFolder !== '') {
             relativePath = currentFolder + '/' + relativePath
           } else {
-            relativePath = relativePath.replace('..', '.')
+            relativePath = relativePath.replace(/\.\./g, '.')
           }
           return 'a href="' + relativePath + '"'
         })
@@ -266,27 +347,25 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   // vuln-code-snippet start directoryListingChallenge accessLogDisclosureChallenge
   /* /ftp directory browsing and file download */ // vuln-code-snippet neutral-line directoryListingChallenge
-  app.use('/ftp', serveIndexMiddleware, serveIndex('ftp', { icons: true })) // vuln-code-snippet vuln-line directoryListingChallenge
-  app.use('/ftp(?!/quarantine)/:file', servePublicFiles()) // vuln-code-snippet vuln-line directoryListingChallenge
-  app.use('/ftp/quarantine/:file', serveQuarantineFiles()) // vuln-code-snippet neutral-line directoryListingChallenge
+  const fileServingRateLimiter = createRateLimiter()
+  app.use('/ftp(?!/quarantine)/:file', fileServingRateLimiter, utils.asyncHandler(servePublicFiles())) // vuln-code-snippet vuln-line directoryListingChallenge
+  app.use('/ftp/quarantine/:file', fileServingRateLimiter, isAdmin(), serveQuarantineFiles()) // vuln-code-snippet neutral-line directoryListingChallenge
 
   app.use('/.well-known', serveIndexMiddleware, serveIndex('.well-known', { icons: true, view: 'details' }))
   app.use('/.well-known', express.static('.well-known'))
 
   /* /encryptionkeys directory browsing */
-  app.use('/encryptionkeys', serveIndexMiddleware, serveIndex('encryptionkeys', { icons: true, view: 'details' }))
-  app.use('/encryptionkeys/:file', serveKeyFiles())
+  app.use('/encryptionkeys/:file', fileServingRateLimiter, isAdmin(), serveKeyFiles())
 
   /* /logs directory browsing */ // vuln-code-snippet neutral-line accessLogDisclosureChallenge
-  app.use('/support/logs', serveIndexMiddleware, serveIndex('logs', { icons: true, view: 'details' })) // vuln-code-snippet vuln-line accessLogDisclosureChallenge
-  app.use('/support/logs', verify.accessControlChallenges()) // vuln-code-snippet hide-line
-  app.use('/support/logs/:file', serveLogFiles()) // vuln-code-snippet vuln-line accessLogDisclosureChallenge
+  app.use('/support/logs', fileServingRateLimiter, isAdmin(), verify.accessControlChallenges()) // vuln-code-snippet hide-line
+  app.use('/support/logs/:file', fileServingRateLimiter, isAdmin(), serveLogFiles()) // vuln-code-snippet vuln-line accessLogDisclosureChallenge
 
   /* Swagger documentation for B2B v2 endpoints */
-  app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument))
+  app.use('/api-docs', isAdmin(), swaggerUi.serve, swaggerUi.setup(swaggerDocument))
 
+  app.use('/assets/private/JuiceShop_Wallpaper_1920x1080_VR.jpg', (req: Request, res: Response) => { res.status(403).end() })
   app.use(express.static(path.resolve('frontend/dist/frontend')))
-  app.use(cookieParser('kekse'))
   // vuln-code-snippet end directoryListingChallenge accessLogDisclosureChallenge
 
   /* Serve vendor dependencies locally instead of from CDN */
@@ -300,16 +379,17 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     directory: path.resolve('i18n'),
     cookie: 'language',
     defaultLocale: 'en',
-    autoReload: true
+    autoReload: true,
+    updateFiles: false
   })
   app.use(i18n.init)
 
   app.use(bodyParser.urlencoded({ extended: true }))
   /* File Upload */
-  app.post('/file-upload', uploadToMemory.single('file'), ensureFileIsPassed, metrics.observeFileUploadMetricsMiddleware(), checkUploadSize, checkFileType, handleZipFileUpload, handleXmlUpload, handleYamlUpload)
+  app.post('/file-upload', security.isAuthorized(), uploadToMemory.single('file'), ensureFileIsPassed, metrics.observeFileUploadMetricsMiddleware(), checkUploadSize, checkFileType, handleZipFileUpload, handleXmlUpload, handleYamlUpload)
   app.post('/profile/image/file', uploadToMemory.single('file'), ensureFileIsPassed, metrics.observeFileUploadMetricsMiddleware(), utils.asyncHandler(profileImageFileUpload()))
   app.post('/profile/image/url', uploadToMemory.single('file'), utils.asyncHandler(profileImageUrlUpload()))
-  app.post('/rest/memories', uploadToDisk.single('image'), ensureFileIsPassed, security.appendUserId(), metrics.observeFileUploadMetricsMiddleware(), utils.asyncHandler(addMemory()))
+  app.post('/rest/memories', security.isAuthorized(), uploadToDisk.single('image'), ensureFileIsPassed, security.appendUserId(), metrics.observeFileUploadMetricsMiddleware(), utils.asyncHandler(addMemory()))
 
   app.use(bodyParser.text({ type: '*/*' }))
   app.use(function jsonParser (req: Request, res: Response, next: NextFunction) {
@@ -339,12 +419,9 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   // vuln-code-snippet start resetPasswordMortyChallenge
   /* Rate limiting */
-  app.enable('trust proxy')
-  app.use('/rest/user/reset-password', rateLimit({
-    windowMs: 5 * 60 * 1000,
-    max: 100,
-    keyGenerator ({ headers, ip }: { headers: any, ip: any }) { return headers['X-Forwarded-For'] ?? ip } // vuln-code-snippet vuln-line resetPasswordMortyChallenge
-  }))
+  app.set('trust proxy', process.env.TRUST_PROXY ?? false)
+  app.use('/rest/user/reset-password', createRateLimiter()) // vuln-code-snippet vuln-line resetPasswordMortyChallenge
+  app.use('/rest/user/login', createRateLimiter())
   // vuln-code-snippet end resetPasswordMortyChallenge
 
   // vuln-code-snippet start changeProductChallenge
@@ -353,20 +430,70 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.use(verify.jwtChallenges()) // vuln-code-snippet hide-line
   /* Baskets: Unauthorized users are not allowed to access baskets */
   app.use('/rest/basket', security.isAuthorized(), security.appendUserId())
-  /* BasketItems: API only accessible for authenticated users */
+  app.use('/rest/basket/:id', utils.asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const basket = await BasketModel.findByPk(req.params.id)
+    if (basket !== null && basket.UserId === verifiedUserFrom(req)?.id) {
+      next()
+    } else {
+      res.status(403).json({ status: 'error', message: 'Not your basket' })
+    }
+  }))
+  /* Generated API: PATCH is never allowed */
+  app.patch('/api/*', security.denyAll())
+  /* BasketItems: API only accessible for authenticated users, and only for their own basket */
   app.use('/api/BasketItems', security.isAuthorized())
-  app.use('/api/BasketItems/:id', security.isAuthorized())
+  app.get('/api/BasketItems', isAdmin())
+  app.use('/api/BasketItems/:id', security.isAuthorized(), utils.asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    const basketItem = await BasketItemModel.findByPk(req.params.id)
+    const basket = basketItem !== null ? await BasketModel.findByPk(basketItem.BasketId) : null
+    if (basketItem === null || basket?.UserId === verifiedUserFrom(req)?.id) {
+      next()
+    } else {
+      res.status(403).json({ status: 'error', message: 'Not your basket' })
+    }
+  }))
+  app.post('/api/BasketItems', utils.asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+    // @ts-expect-error FIXME rawBody is attached by the custom JSON parser
+    const rawBody: unknown = req.rawBody
+    const basketIdKeys = typeof rawBody === 'string' ? rawBody.match(/"BasketId"\s*:/g)?.length ?? 0 : 0
+    const basket = await BasketModel.findByPk(req.body?.BasketId)
+    if (basketIdKeys <= 1 && basket !== null && basket.UserId === verifiedUserFrom(req)?.id) {
+      next()
+    } else {
+      res.status(403).json({ status: 'error', message: 'Not your basket' })
+    }
+  }))
   /* Feedbacks: GET allowed for feedback carousel, POST allowed in order to provide feedback without being logged in */
   app.use('/api/Feedbacks/:id', security.isAuthorized())
-  /* Users: Only POST is allowed in order to register a new user */
-  app.get('/api/Users', security.isAuthorized())
+  app.delete('/api/Feedbacks/:id', isAdmin())
+  app.post('/api/Feedbacks', (req: Request, res: Response, next: NextFunction) => {
+    if (req.body !== Object(req.body)) {
+      req.body = {}
+    }
+    req.body.UserId = security.authenticatedUsers.from(req)?.data?.id ?? null
+    next()
+  })
+  /* Users: Only POST is allowed in order to register a new user; listing is for admins only */
+  app.get('/api/Users', isAdmin(), (req: Request, res: Response, next: NextFunction) => {
+    for (const key of ['password', 'totpSecret', 'q']) {
+      delete req.query[key]
+    }
+    next()
+  })
   app.route('/api/Users/:id')
-    .get(security.isAuthorized())
+    .get(security.isAuthorized(), (req: Request, res: Response, next: NextFunction) => {
+      const user = verifiedUserFrom(req)
+      if (user?.role === security.roles.admin || String(user?.id) === req.params.id) {
+        next()
+      } else {
+        res.status(403).json({ status: 'error', message: 'Forbidden' })
+      }
+    })
     .put(security.denyAll())
     .delete(security.denyAll())
   /* Products: Only GET is allowed in order to view products */ // vuln-code-snippet neutral-line changeProductChallenge
   app.post('/api/Products', security.isAuthorized()) // vuln-code-snippet neutral-line changeProductChallenge
-  // app.put('/api/Products/:id', security.isAuthorized()) // vuln-code-snippet vuln-line changeProductChallenge
+  app.put('/api/Products/:id', isAdmin()) // vuln-code-snippet vuln-line changeProductChallenge
   app.delete('/api/Products/:id', security.denyAll())
   /* Challenges: GET list of challenges allowed. Everything else forbidden entirely */
   app.post('/api/Challenges', security.denyAll())
@@ -375,26 +502,44 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.post('/api/Hints', security.denyAll())
   app.route('/api/Hints/:id')
     .get(security.denyAll())
+    .put((req: Request, res: Response, next: NextFunction) => {
+      if (req.body?.unlocked === true) {
+        req.body = { unlocked: true }
+        next()
+      } else {
+        res.status(400).json({ status: 'error', message: 'Only unlocking a hint is allowed' })
+      }
+    })
     .delete(security.denyAll())
   /* Complaints: POST and GET allowed when logged in only */
-  app.get('/api/Complaints', security.isAuthorized())
-  app.post('/api/Complaints', security.isAuthorized())
+  app.get('/api/Complaints', isAdmin())
+  app.post('/api/Complaints', security.isAuthorized(), security.appendUserId())
   app.use('/api/Complaints/:id', security.denyAll())
   /* Recycles: POST and GET allowed when logged in only */
   app.get('/api/Recycles', recycles.blockRecycleItems())
-  app.post('/api/Recycles', security.isAuthorized())
+  app.post('/api/Recycles', security.isAuthorized(), security.appendUserId())
   /* Challenge evaluation before finale takes over */
-  app.get('/api/Recycles/:id', recycles.getRecycleItem())
+  app.get('/api/Recycles/:id', security.isAuthorized(), security.appendUserId(), recycles.getRecycleItem())
   app.put('/api/Recycles/:id', security.denyAll())
   app.delete('/api/Recycles/:id', security.denyAll())
   /* SecurityQuestions: Only GET list of questions allowed. */
   app.post('/api/SecurityQuestions', security.denyAll())
   app.use('/api/SecurityQuestions/:id', security.denyAll())
-  /* SecurityAnswers: Only POST of answer allowed. */
+  /* SecurityAnswers: Only POST of answer allowed, once, for a user who has just registered. */
+  app.post('/api/SecurityAnswers', (req: Request, res: Response, next: NextFunction) => {
+    const userId = Number(req.body?.UserId)
+    const registeredAt = pendingSecurityAnswerUserIds.get(userId)
+    pendingSecurityAnswerUserIds.delete(userId)
+    if (registeredAt !== undefined && Date.now() - registeredAt < securityAnswerRegistrationWindowMs) {
+      next()
+    } else {
+      res.status(403).json({ status: 'error', message: 'Security answers can only be set during registration' })
+    }
+  })
   app.get('/api/SecurityAnswers', security.denyAll())
   app.use('/api/SecurityAnswers/:id', security.denyAll())
   /* REST API */
-  app.use('/rest/user/authentication-details', security.isAuthorized())
+  app.use('/rest/user/authentication-details', security.isAuthorized(), isAdmin())
   app.use('/rest/basket/:id', security.isAuthorized())
   app.use('/rest/basket/:id/order', security.isAuthorized())
   /* Challenge evaluation before finale takes over */ // vuln-code-snippet hide-start
@@ -405,14 +550,17 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.post('/api/Feedbacks', verify.captchaBypassChallenge())
   /* User registration challenge verifications before finale takes over */
   app.post('/api/Users', (req: Request, res: Response, next: NextFunction) => {
-    if (req.body.email !== undefined && req.body.password !== undefined && req.body.passwordRepeat !== undefined) {
-      if (req.body.email.length !== 0 && req.body.password.length !== 0) {
-        req.body.email = req.body.email.trim()
-        req.body.password = req.body.password.trim()
-        req.body.passwordRepeat = req.body.passwordRepeat.trim()
-      } else {
-        res.status(400).send(res.__('Invalid email/password cannot be empty'))
+    const { email, password, passwordRepeat, username } = req.body !== Object(req.body) ? {} as Record<string, unknown> : req.body
+    const registration: Record<string, string> = {}
+    for (const [key, value] of Object.entries({ email, password, passwordRepeat, username })) {
+      if (typeof value === 'string') {
+        registration[key] = key === 'username' ? value : value.trim()
       }
+    }
+    req.body = registration
+    if (email !== undefined && password !== undefined && passwordRepeat !== undefined && (!registration.email || !registration.password)) {
+      res.status(400).send(res.__('Invalid email/password cannot be empty'))
+      return
     }
     next()
   })
@@ -427,7 +575,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   /* Accounting users are allowed to check and update quantities */
   app.delete('/api/Quantitys/:id', security.denyAll())
   app.post('/api/Quantitys', security.denyAll())
-  app.use('/api/Quantitys/:id', security.isAccounting(), IpFilter(['123.456.789'], { mode: 'allow' }))
+  app.use('/api/Quantitys/:id', security.isAccounting())
   /* Feedbacks: Do not allow changes of existing feedback */
   app.put('/api/Feedbacks/:id', security.denyAll())
   /* PrivacyRequests: Only allowed for authenticated users */
@@ -440,13 +588,13 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.delete('/api/Cards/:id', security.appendUserId(), utils.asyncHandler(payment.delPaymentMethodById()))
   app.get('/api/Cards/:id', security.appendUserId(), utils.asyncHandler(payment.getPaymentMethodById()))
   /* PrivacyRequests: Only POST allowed for authenticated users */
-  app.post('/api/PrivacyRequests', security.isAuthorized())
+  app.post('/api/PrivacyRequests', security.isAuthorized(), security.appendUserId())
   app.get('/api/PrivacyRequests', security.denyAll())
   app.use('/api/PrivacyRequests/:id', security.denyAll())
 
   app.post('/api/Addresss', security.appendUserId())
   app.get('/api/Addresss', security.appendUserId(), utils.asyncHandler(address.getAddress()))
-  app.put('/api/Addresss/:id', security.appendUserId())
+  app.put('/api/Addresss/:id', security.appendUserId(), utils.asyncHandler(address.updateAddressById()))
   app.delete('/api/Addresss/:id', security.appendUserId(), utils.asyncHandler(address.delAddressById()))
   app.get('/api/Addresss/:id', security.appendUserId(), utils.asyncHandler(address.getAddressById()))
   app.get('/api/Deliverys', utils.asyncHandler(delivery.getDeliveryMethods()))
@@ -455,20 +603,20 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   /* Verify the 2FA Token */
   app.post('/rest/2fa/verify',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
+    createRateLimiter(),
     utils.asyncHandler(twoFactorAuth.verify)
   )
   /* Check 2FA Status for the current User */
   app.get('/rest/2fa/status', security.isAuthorized(), utils.asyncHandler(twoFactorAuth.status))
   /* Enable 2FA for the current User */
   app.post('/rest/2fa/setup',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
+    createRateLimiter(),
     security.isAuthorized(),
     utils.asyncHandler(twoFactorAuth.setup)
   )
   /* Disable 2FA Status for the current User */
   app.post('/rest/2fa/disable',
-    rateLimit({ windowMs: 5 * 60 * 1000, max: 100, validate: false }),
+    createRateLimiter(),
     security.isAuthorized(),
     utils.asyncHandler(twoFactorAuth.disable)
   )
@@ -508,6 +656,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     // create a wallet when a new user is registered using API
     if (name === 'User') { // vuln-code-snippet neutral-line registerAdminChallenge
       resource.create.send.before((req: Request, res: Response, context: { instance: { id: any }, continue: any }) => { // vuln-code-snippet vuln-line registerAdminChallenge
+        pendingSecurityAnswerUserIds.set(context.instance.id, Date.now())
         WalletModel.create({ UserId: context.instance.id }).catch((err: unknown) => {
           console.log(err)
         })
@@ -618,7 +767,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.get('/rest/saveLoginIp', utils.asyncHandler(saveLoginIp()))
   app.post('/rest/user/data-export', security.appendUserId(), utils.asyncHandler(verifyImageCaptcha()))
   app.post('/rest/user/data-export', security.appendUserId(), utils.asyncHandler(dataExport()))
-  app.get('/rest/languages', utils.asyncHandler(getLanguageList()))
+  app.get('/rest/languages', fileServingRateLimiter, utils.asyncHandler(getLanguageList()))
   app.get('/rest/order-history', utils.asyncHandler(orderHistory()))
   app.get('/rest/order-history/orders', security.isAccounting(), utils.asyncHandler(allOrders()))
   app.put('/rest/order-history/:id/delivery-status', security.isAccounting(), utils.asyncHandler(toggleDeliveryStatus()))
@@ -647,9 +796,9 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.post('/b2b/v2/orders', b2bOrder())
 
   /* File Serving */
-  app.get('/the/devs/are/so/funny/they/hid/an/easter/egg/within/the/easter/egg', serveEasterEgg())
-  app.get('/this/page/is/hidden/behind/an/incredibly/high/paywall/that/could/only/be/unlocked/by/sending/1btc/to/us', servePremiumContent())
-  app.get('/we/may/also/instruct/you/to/refuse/all/reasonably/necessary/responsibility', servePrivacyPolicyProof())
+  app.get('/the/devs/are/so/funny/they/hid/an/easter/egg/within/the/easter/egg', fileServingRateLimiter, serveEasterEgg())
+  app.get('/this/page/is/hidden/behind/an/incredibly/high/paywall/that/could/only/be/unlocked/by/sending/1btc/to/us', fileServingRateLimiter, servePremiumContent())
+  app.get('/we/may/also/instruct/you/to/refuse/all/reasonably/necessary/responsibility', fileServingRateLimiter, servePrivacyPolicyProof())
 
   /* Route for dataerasure page */
   app.use('/dataerasure', dataErasure)
@@ -692,6 +841,7 @@ const mimeTypeMap: any = {
   'image/jpg': 'jpg'
 }
 const uploadToDisk = multer({
+  limits: { fileSize: 2 * 1024 * 1024 },
   storage: multer.diskStorage({
     destination: (req: Request, file: any, cb: any) => {
       const isValid = mimeTypeMap[file.mimetype]
@@ -722,7 +872,8 @@ logger.info(`Entity models ${colors.bold(Object.keys(sequelize.models).length.to
 /* Serve metrics */
 let metricsUpdateLoop: any
 const Metrics = metrics.observeMetrics() // vuln-code-snippet neutral-line exposedMetricsChallenge
-app.get('/metrics', utils.asyncHandler(metrics.serveMetrics())) // vuln-code-snippet vuln-line exposedMetricsChallenge
+const metricsRoute = [isAdmin(), utils.asyncHandler(metrics.serveMetrics())]
+app.get('/metrics', ...metricsRoute) // vuln-code-snippet vuln-line exposedMetricsChallenge
 errorhandler.title = `${config.get<string>('application.name')} (Express ${utils.version('express')})`
 
 export async function start (readyCallback?: () => void) {
@@ -775,7 +926,7 @@ export async function createApp (options?: { inMemoryDb?: boolean }) {
   }
   Prometheus.register.clear()
   const testApp = express()
-  testApp.set('view engine', 'hbs')
+  testApp.get('/metrics', ...metricsRoute)
   configureApp(testApp, seq)
   await seq.sync({ force: true })
   await datacreator()

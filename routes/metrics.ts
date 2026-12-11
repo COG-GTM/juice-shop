@@ -52,11 +52,14 @@ export function observeRequestMetricsMiddleware () {
   }
 }
 
+const knownUploadFileTypes = new Set(['application/pdf', 'application/xml', 'text/xml', 'application/zip', 'application/x-zip-compressed', 'application/x-yaml', 'application/yaml', 'text/yaml', 'image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/svg+xml'])
+
 export function observeFileUploadMetricsMiddleware () {
   return ({ file }: Request, res: Response, next: NextFunction) => {
     onFinished(res, () => {
       if (file != null) {
-        res.statusCode < 400 ? fileUploadsCountMetric.labels(file.mimetype).inc() : fileUploadErrorsMetric.labels(file.mimetype).inc()
+        const fileType = knownUploadFileTypes.has(file.mimetype) ? file.mimetype : 'other'
+        res.statusCode < 400 ? fileUploadsCountMetric.labels(fileType).inc() : fileUploadErrorsMetric.labels(fileType).inc()
       }
     })
     next()

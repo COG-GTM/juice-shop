@@ -9,12 +9,14 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
+import { loginSeeded } from './helpers/auth'
 import type { Product as ProductConfig } from '../../lib/config.types'
 import * as utils from '../../lib/utils'
 
 let app: Express
 
 let blueprint: string
+let adminHeader: { Authorization: string }
 
 for (const product of config.get<ProductConfig[]>('products')) {
   if (product.fileForRetrieveBlueprintChallenge) {
@@ -26,6 +28,7 @@ for (const product of config.get<ProductConfig[]>('products')) {
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  adminHeader = { Authorization: `Bearer ${(await loginSeeded(app, `admin@${config.get<string>('application.domain')}`)).token}` }
 }, { timeout: 60000 })
 
 void describe('Server', () => {
@@ -132,31 +135,38 @@ void describe('/public/images/padding', () => {
 })
 
 void describe('/encryptionkeys', () => {
-  void it('GET serves a directory listing', async () => {
+  void it('GET does not serve a directory listing', async () => {
     const res = await request(app)
       .get('/encryptionkeys')
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('text/html'))
-    assert.ok(res.text.includes('<title>listing directory /encryptionkeys</title>'))
+    assert.ok(!res.text.includes('<title>listing directory /encryptionkeys</title>'))
   })
 
-  void it('GET a non-existing file in will return a 404 error', async () => {
+  void it('GET a non-existing file in will return a 404 error for admins', async () => {
     const res = await request(app)
       .get('/encryptionkeys/doesnotexist.md')
+      .set(adminHeader)
     assert.equal(res.status, 404)
   })
 
-  void it('GET the Premium Content AES key', async () => {
+  void it('GET the Premium Content AES key is forbidden via public API', async () => {
     const res = await request(app)
       .get('/encryptionkeys/premium.key')
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET the Premium Content AES key as admin', async () => {
+    const res = await request(app)
+      .get('/encryptionkeys/premium.key')
+      .set(adminHeader)
     assert.equal(res.status, 200)
   })
 
   void it('GET a key file whose name contains a "/" fails with a 403 error', async () => {
     const res = await request(app)
       .get('/encryptionkeys/%2fetc%2fos-release%2500.md')
+      .set(adminHeader)
     assert.equal(res.status, 403)
-    assert.ok(res.text.includes('Error: File names cannot contain forward slashes!'))
+    assert.ok(res.text.includes('Error: Invalid file name!'))
   })
 })
 
@@ -169,9 +179,11 @@ void describe('Hidden URL', () => {
     assert.ok(res.text.includes('<title>Welcome to Planet Orangeuze</title>'))
   })
 
-  void it('GET the premium content by visiting the AES decrypted URL', async () => {
+  void it('GET the premium content by visiting the AES decrypted URL as deluxe member', async () => {
+    const { token } = await loginSeeded(app, 'ciso@' + config.get<string>('application.domain'))
     const res = await request(app)
       .get('/this/page/is/hidden/behind/an/incredibly/high/paywall/that/could/only/be/unlocked/by/sending/1btc/to/us')
+      .set({ Authorization: `Bearer ${token}` })
     assert.equal(res.status, 200)
     assert.equal(res.headers['content-type'], 'image/jpeg')
   })
@@ -201,9 +213,10 @@ void describe('Hidden URL', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('GET folder containing access log files for "Access Log" challenge', async () => {
+  void it('GET access log files as admin', async () => {
     const res = await request(app)
       .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
+      .set(adminHeader)
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/octet-stream'))
   })

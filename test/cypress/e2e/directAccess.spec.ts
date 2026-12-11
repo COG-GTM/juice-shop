@@ -15,12 +15,9 @@ describe('/', () => {
   })
 
   describe('challenge "premiumPaywall"', () => {
-    it('should be able to access "super secret" url for premium content', () => {
-      // cy.visit requires a text/html response and this is an image hence cy.request has been used
-      cy.request(
-        '/this/page/is/hidden/behind/an/incredibly/high/paywall/that/could/only/be/unlocked/by/sending/1btc/to/us'
-      )
-      cy.expectChallengeSolved({ challenge: 'Premium Paywall' })
+    it('should not serve the "super secret" premium content without a premium entitlement', () => {
+      cy.request({ url: '/this/page/is/hidden/behind/an/incredibly/high/paywall/that/could/only/be/unlocked/by/sending/1btc/to/us', failOnStatusCode: false }).its('status').should('eq', 403)
+      cy.expectChallengeNotSolved({ challenge: 'Premium Paywall' })
     })
   })
 
@@ -80,12 +77,11 @@ describe('/', () => {
   })
 
   describe('challenge "accessLogDisclosure"', () => {
-    it("should be able to access today's access log file", () => {
-      // cy.visit requires a text/html response hence cy.request has been used
+    it("should not serve today's access log file to anonymous users", () => {
       cy.task<Date>('toISO8601').then((date: Date) => {
-        cy.request(`/support/logs/access.log.${date.toString()}`)
+        cy.request({ url: `/support/logs/access.log.${date.toString()}`, failOnStatusCode: false }).its('status').should('eq', 401)
       })
-      cy.expectChallengeSolved({ challenge: 'Access Log' })
+      cy.expectChallengeNotSolved({ challenge: 'Access Log' })
     })
   })
 })

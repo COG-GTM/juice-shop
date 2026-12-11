@@ -9,7 +9,7 @@ describe('/#/complain', () => {
   })
 
   describe('challenge "uploadSize"', () => {
-    it('should be possible to upload files greater 100 KB directly through backend', () => {
+    it('should reject anonymous uploads of files greater 100 KB directly through backend', () => {
       cy.window().then(async () => {
         const over100KB = Array.apply(null, new Array(11000)).map(
 
@@ -21,30 +21,32 @@ describe('/#/complain', () => {
         const data = new FormData()
         data.append('file', blob, 'invalidSizeForClient.pdf')
 
-        await fetch(`${Cypress.config('baseUrl')}/file-upload`, {
+        const response = await fetch(`${Cypress.config('baseUrl')}/file-upload`, {
           method: 'POST',
           cache: 'no-cache',
           body: data
         })
+        assert.equal(response.status, 401)
       })
-      cy.expectChallengeSolved({ challenge: 'Upload Size' })
+      cy.expectChallengeNotSolved({ challenge: 'Upload Size' })
     })
   })
 
   describe('challenge "uploadType"', () => {
-    it('should be possible to upload files with other extension than .pdf directly through backend', () => {
+    it('should reject anonymous uploads of files with other extension than .pdf directly through backend', () => {
       cy.window().then(async () => {
         const data = new FormData()
         const blob = new Blob(['test'], { type: 'application/x-msdownload' })
         data.append('file', blob, 'invalidTypeForClient.exe')
 
-        await fetch(`${Cypress.config('baseUrl')}/file-upload`, {
+        const response = await fetch(`${Cypress.config('baseUrl')}/file-upload`, {
           method: 'POST',
           cache: 'no-cache',
           body: data
         })
+        assert.equal(response.status, 401)
       })
-      cy.expectChallengeSolved({ challenge: 'Upload Type' })
+      cy.expectChallengeNotSolved({ challenge: 'Upload Type' })
     })
   })
 

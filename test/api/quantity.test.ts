@@ -9,7 +9,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { loginSeeded } from './helpers/auth'
 
 let app: Express
 
@@ -20,10 +20,7 @@ before(async () => {
 
 void describe('/api/Quantitys', () => {
   void it('GET quantity of all items for customers', async () => {
-    const { token } = await login(app, {
-      email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .get('/api/Quantitys')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -32,10 +29,7 @@ void describe('/api/Quantitys', () => {
   })
 
   void it('GET quantity of all items for admin', async () => {
-    const { token } = await login(app, {
-      email: `admin@${config.get<string>('application.domain')}`,
-      password: 'admin123'
-    })
+    const { token } = await loginSeeded(app, `admin@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .get('/api/Quantitys')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -44,10 +38,7 @@ void describe('/api/Quantitys', () => {
   })
 
   void it('GET quantity of all items for accounting users', async () => {
-    const { token } = await login(app, {
-      email: `accountant@${config.get<string>('application.domain')}`,
-      password: 'i am an awesome accountant'
-    })
+    const { token } = await loginSeeded(app, `accountant@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .get('/api/Quantitys')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -56,10 +47,7 @@ void describe('/api/Quantitys', () => {
   })
 
   void it('POST quantity is forbidden for customers', async () => {
-    const { token } = await login(app, {
-      email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .post('/api/Quantitys')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -69,10 +57,7 @@ void describe('/api/Quantitys', () => {
   })
 
   void it('POST quantity forbidden for admin', async () => {
-    const { token } = await login(app, {
-      email: `admin@${config.get<string>('application.domain')}`,
-      password: 'admin123'
-    })
+    const { token } = await loginSeeded(app, `admin@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .post('/api/Quantitys')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -82,10 +67,7 @@ void describe('/api/Quantitys', () => {
   })
 
   void it('POST quantity is forbidden for accounting users', async () => {
-    const { token } = await login(app, {
-      email: `accountant@${config.get<string>('application.domain')}`,
-      password: 'i am an awesome accountant'
-    })
+    const { token } = await loginSeeded(app, `accountant@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .post('/api/Quantitys')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -97,10 +79,7 @@ void describe('/api/Quantitys', () => {
 
 void describe('/api/Quantitys/:ids', () => {
   void it('GET quantity of all items is forbidden for customers', async () => {
-    const { token } = await login(app, {
-      email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .get('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -110,10 +89,7 @@ void describe('/api/Quantitys/:ids', () => {
   })
 
   void it('GET quantity of all items is forbidden for admin', async () => {
-    const { token } = await login(app, {
-      email: `admin@${config.get<string>('application.domain')}`,
-      password: 'admin123'
-    })
+    const { token } = await loginSeeded(app, `admin@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .get('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -122,23 +98,17 @@ void describe('/api/Quantitys/:ids', () => {
     assert.equal(res.body.error, 'Malicious activity detected')
   })
 
-  void it('GET quantity of all items for accounting users blocked by IP filter', async () => {
-    const { token } = await login(app, {
-      email: `accountant@${config.get<string>('application.domain')}`,
-      password: 'i am an awesome accountant'
-    })
+  void it('GET quantity of an item for accounting users', async () => {
+    const { token } = await loginSeeded(app, `accountant@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .get('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
 
-    assert.equal(res.status, 403)
+    assert.equal(res.status, 200)
   })
 
   void it.skip('GET quantity of all items for accounting users from IP 123.456.789', async () => {
-    const { token } = await login(app, {
-      email: `accountant@${config.get<string>('application.domain')}`,
-      password: 'i am an awesome accountant'
-    })
+    const { token } = await loginSeeded(app, `accountant@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .get('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -147,10 +117,7 @@ void describe('/api/Quantitys/:ids', () => {
   })
 
   void it('PUT quantity is forbidden for customers', async () => {
-    const { token } = await login(app, {
-      email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .put('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -161,10 +128,7 @@ void describe('/api/Quantitys/:ids', () => {
   })
 
   void it('PUT quantity is forbidden for admin', async () => {
-    const { token } = await login(app, {
-      email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .put('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -174,24 +138,18 @@ void describe('/api/Quantitys/:ids', () => {
     assert.equal(res.body.error, 'Malicious activity detected')
   })
 
-  void it('PUT quantity as accounting user blocked by IP filter', async () => {
-    const { token } = await login(app, {
-      email: `accountant@${config.get<string>('application.domain')}`,
-      password: 'i am an awesome accountant'
-    })
+  void it('PUT quantity as accounting user', async () => {
+    const { token } = await loginSeeded(app, `accountant@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .put('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
       .send({ quantity: 100 })
 
-    assert.equal(res.status, 403)
+    assert.equal(res.status, 200)
   })
 
   void it.skip('PUT quantity as accounting user from IP 123.456.789', async () => {
-    const { token } = await login(app, {
-      email: `accountant@${config.get<string>('application.domain')}`,
-      password: 'i am an awesome accountant'
-    })
+    const { token } = await loginSeeded(app, `accountant@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .put('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -202,10 +160,7 @@ void describe('/api/Quantitys/:ids', () => {
   })
 
   void it('DELETE quantity is forbidden for accountant', async () => {
-    const { token } = await login(app, {
-      email: `accountant@${config.get<string>('application.domain')}`,
-      password: 'i am an awesome accountant'
-    })
+    const { token } = await loginSeeded(app, `accountant@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .delete('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -214,10 +169,7 @@ void describe('/api/Quantitys/:ids', () => {
   })
 
   void it('DELETE quantity is forbidden for admin', async () => {
-    const { token } = await login(app, {
-      email: `admin@${config.get<string>('application.domain')}`,
-      password: 'admin123'
-    })
+    const { token } = await loginSeeded(app, `admin@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .delete('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })
@@ -226,10 +178,7 @@ void describe('/api/Quantitys/:ids', () => {
   })
 
   void it('DELETE quantity is forbidden for users', async () => {
-    const { token } = await login(app, {
-      email: `jim@${config.get<string>('application.domain')}`,
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)
     const res = await request(app)
       .delete('/api/Quantitys/1')
       .set({ Authorization: `Bearer ${token}`, 'content-type': 'application/json' })

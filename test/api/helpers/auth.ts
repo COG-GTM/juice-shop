@@ -7,6 +7,9 @@ import request from 'supertest'
 import { generateSync } from 'otplib'
 import type { Express } from 'express'
 import * as security from '../../../lib/insecurity'
+import config from 'config'
+import fs from 'node:fs'
+import yaml from 'js-yaml'
 
 const jsonHeader = { 'content-type': 'application/json' }
 
@@ -79,4 +82,14 @@ export async function register (app: Express, { email, password, totpSecret }: {
   }
 
   return res
+}
+
+const seededUsers = yaml.load(fs.readFileSync('data/static/users.yml', 'utf8')) as Array<{ email: string, password: string, totpSecret?: string }>
+
+export async function loginSeeded (app: Express, email: string) {
+  const user = seededUsers.find((u) => (u.email.includes('@') ? u.email : `${u.email}@${config.get<string>('application.domain')}`) === email)
+  if (user === undefined) {
+    throw new Error(`No seeded user '${email}'`)
+  }
+  return await login(app, { email, password: user.password, totpSecret: user.totpSecret })
 }
