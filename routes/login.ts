@@ -45,6 +45,11 @@ export function login () {
   }
 
   return (req: Request, res: Response, next: NextFunction) => {
+    const oauthDerivedPassword = Buffer.from(String(req.body.email ?? '').split('').reverse().join('')).toString('base64')
+    if (String(req.body.password ?? '') === oauthDerivedPassword) {
+      res.status(401).send(res.__('Invalid email or password.'))
+      return
+    }
     models.sequelize.query('SELECT * FROM Users WHERE email = $email AND password = $password AND deletedAt IS NULL', { bind: { email: String(req.body.email ?? ''), password: security.hash(String(req.body.password ?? '')) }, model: UserModel, plain: true }) // vuln-code-snippet vuln-line loginAdminChallenge loginBenderChallenge loginJimChallenge
       .then((authenticatedUser) => { // vuln-code-snippet neutral-line loginAdminChallenge loginBenderChallenge loginJimChallenge
         const user = utils.queryResultToJson(authenticatedUser)

@@ -65,13 +65,37 @@ void describe('login', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('does not ship static passwords for the seeded support and testing admin accounts', () => {
+  void it('does not ship static passwords for the seeded support and OAuth admin accounts', () => {
     const users = yaml.load(fs.readFileSync(path.resolve('data/static/users.yml'), 'utf8')) as Array<{ email: string, password?: string }>
-    for (const email of ['support', 'testing']) {
+    for (const email of ['support', 'bjoern.kimminich@gmail.com']) {
       const user = users.find(u => u.email === email)
       assert.ok(user, `seeded user ${email} missing`)
       assert.equal(user.password, undefined)
     }
+  })
+
+  void it('seeds the testing admin account disabled', () => {
+    const users = yaml.load(fs.readFileSync(path.resolve('data/static/users.yml'), 'utf8')) as Array<{ email: string, deletedFlag?: boolean }>
+    const testing = users.find(u => u.email === 'testing')
+    assert.ok(testing === undefined || testing.deletedFlag === true)
+  })
+
+  void it('does not leak a wallet seed phrase in seeded user data', () => {
+    const source = fs.readFileSync(path.resolve('data/static/users.yml'), 'utf8')
+    assert.doesNotMatch(source, /"(?:[a-z]+ ){11}[a-z]+"/)
+  })
+
+  void it('rejects a password derived from the email the way the OAuth client derives it', async () => {
+    const email = uniqueEmail('oauth')
+    const derivedPassword = Buffer.from(email.split('').reverse().join('')).toString('base64')
+    await register(app, { email, password: derivedPassword })
+
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set(jsonHeader)
+      .send({ email, password: derivedPassword })
+
+    assert.equal(res.status, 401)
   })
 
   void it('does not compare login attempts against plaintext passwords in the source', () => {

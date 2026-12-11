@@ -12,6 +12,11 @@ export function login () {
   }
 
   return (req: Request, res: Response, next: NextFunction) => {
+    const oauthDerivedPassword = Buffer.from(String(req.body.email ?? '').split('').reverse().join('')).toString('base64')
+    if (String(req.body.password ?? '') === oauthDerivedPassword) {
+      res.status(401).send(res.__('Invalid email or password.'))
+      return
+    }
     models.sequelize.query(`SELECT * FROM Users WHERE email = $1 AND password = $2 AND deletedAt IS NULL`,
       { bind: [ req.body.email, req.body.password ], model: models.User, plain: true })
       .then((authenticatedUser) => {

@@ -12,6 +12,11 @@ export function login () {
   }
 
   return (req: Request, res: Response, next: NextFunction) => {
+    const oauthDerivedPassword = Buffer.from(String(req.body.email ?? '').split('').reverse().join('')).toString('base64')
+    if (String(req.body.password ?? '') === oauthDerivedPassword) {
+      res.status(401).send(res.__('Invalid email or password.'))
+      return
+    }
     if (req.body.email.match(/.*['-;].*/) || req.body.password.match(/.*['-;].*/)) {
       res.status(451).send(res.__('SQL Injection detected.'))
     }
