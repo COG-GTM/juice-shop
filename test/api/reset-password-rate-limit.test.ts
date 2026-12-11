@@ -39,6 +39,17 @@ void describe('/rest/user/reset-password rate limiting', () => {
     assert.equal(otherAccount.status, 401)
   })
 
+  void it('rejects non-string emails that would otherwise count against a different account key', async () => {
+    const domain = config.get<string>('application.domain')
+    const res = await request(app)
+      .post('/rest/user/reset-password')
+      .set('content-type', 'application/json')
+      .send({ email: ['bender@' + domain, 'nobody@example.com'], answer: 'wrong', new: 'irrelevant', repeat: 'irrelevant' })
+
+    assert.equal(res.status, 401)
+    assert.equal(res.text, 'Wrong answer to security question.')
+  })
+
   void it('does not let a spoofed X-Forwarded-For header bypass the per-client limit', async () => {
     const statuses: number[] = []
     for (let i = 0; i < 100; i++) {
