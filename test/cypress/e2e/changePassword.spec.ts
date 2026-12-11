@@ -9,7 +9,9 @@ describe('/#/privacy-security/change-password', () => {
     })
 
     it('should be able to change password', () => {
-      cy.get('#currentPassword').focus().type('focusOnScienceMorty!focusOnScience')
+      cy.task<string>('GetSeededPassword', 'morty').then((password: string) => {
+        cy.get('#currentPassword').focus().type(password)
+      })
       cy.get('#newPassword').focus().type('GonorrheaCantSeeUs!')
       cy.get('#newPasswordRepeat').focus().type('GonorrheaCantSeeUs!')
       cy.get('#changeButton').click()
