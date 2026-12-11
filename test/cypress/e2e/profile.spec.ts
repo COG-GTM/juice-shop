@@ -16,9 +16,12 @@ describe('/profile', () => {
   })
 
   describe('challenge "usernameXss"', () => {
-    it('Username field should be susceptible to XSS attacks after disarming CSP via profile image URL', () => {
+    it('Username field should not be susceptible to XSS attacks even after disarming CSP via profile image URL', () => {
       cy.task('isDocker').then((isDocker) => {
         if (!isDocker) {
+          cy.on('window:alert', (t) => {
+            throw new Error(`Unexpected alert: ${t}`)
+          })
           cy.visit('/profile')
           cy.get('#url').type(
             "https://a.png; script-src 'unsafe-inline' 'self' 'unsafe-eval'"
@@ -26,10 +29,7 @@ describe('/profile', () => {
           cy.get('#submitUrl').click()
           cy.get('#username').type('<<a|ascript>alert(`xss`)</script>')
           cy.get('#submit').click()
-
-          cy.on('window:alert', (t) => {
-            expect(t).to.equal('xss')
-          })
+          cy.request('/profile').its('body').should('not.contain', '<script>alert(`xss`)</script>')
 
           cy.get('#username').clear()
           cy.get('#username').type('αδмιη')
@@ -39,8 +39,6 @@ describe('/profile', () => {
             `${Cypress.config('baseUrl')}/assets/public/images/uploads/default.svg`
           )
           cy.get('#submitUrl').click()
-          cy.visit('/#/')
-          cy.expectChallengeSolved({ challenge: 'CSP Bypass' })
         }
       })
     })

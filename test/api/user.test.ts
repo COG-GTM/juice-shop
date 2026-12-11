@@ -9,9 +9,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
-import { challenges } from '../../data/datacache'
 import * as security from '../../lib/insecurity'
-import * as utils from '../../lib/utils'
 
 let app: Express
 let authHeader: Record<string, string>
@@ -179,20 +177,53 @@ void describe('/api/Users', () => {
     assert.equal(res.body.errors[0].message, 'Validation isIn on role failed')
   })
 
-  if (utils.isChallengeEnabled(challenges.persistedXssUserChallenge)) {
-    void it('POST new user with XSS attack in email address', async () => {
-      const res = await request(app)
-        .post('/api/Users')
-        .set(jsonHeader)
-        .send({
-          email: '<iframe src="javascript:alert(`xss`)">',
-          password: 'does.not.matter'
-        })
-      assert.equal(res.status, 201)
-      assert.ok(res.headers['content-type']?.includes('application/json'))
-      assert.equal(res.body.data.email, '<iframe src="javascript:alert(`xss`)">')
-    })
-  }
+  void it('POST new user with XSS attack in email address is rejected', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set(jsonHeader)
+      .send({
+        email: '<iframe src="javascript:alert(`xss`)">',
+        password: 'does.not.matter'
+      })
+    assert.equal(res.status, 400)
+    assert.ok(!JSON.stringify(res.body).includes('<iframe'))
+  })
+
+  void it('POST new user with markup appended to a valid email address is rejected', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set(jsonHeader)
+      .send({
+        email: 'mallory@juice-sh.op<img src=x onerror=alert(1)>',
+        password: 'does.not.matter'
+      })
+    assert.equal(res.status, 400)
+  })
+
+  void it('POST new user with apostrophe in email address is accepted', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set(jsonHeader)
+      .send({
+        email: "o'brien@juice-sh.op",
+        password: 'does.not.matter'
+      })
+    assert.equal(res.status, 201)
+    assert.equal(res.body.data.email, "o'brien@juice-sh.op")
+  })
+
+  void it('POST new user with nested-tag XSS attack in username stores it sanitized', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set(jsonHeader)
+      .send({
+        email: 'nested.username.xss@juice-sh.op',
+        password: 'does.not.matter',
+        username: '<<a|ascript>alert(`xss`)</script>'
+      })
+    assert.equal(res.status, 201)
+    assert.ok(!res.body.data.username.includes('<script>'))
+  })
 })
 
 void describe('/api/Users/:id', () => {
