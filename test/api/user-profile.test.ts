@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import { UserModel } from '../../models/user'
 
 let app: Express
 let authHeader: { Cookie: string }
@@ -50,5 +51,64 @@ void describe('/profile', () => {
       .redirects(0)
 
     assert.equal(res.status, 302)
+  })
+
+  void it('GET user profile renders a username with Pug interpolation syntax as literal text', async () => {
+    await request(app)
+      .post('/profile')
+      .set('Cookie', authHeader.Cookie)
+      .type('form')
+      .send({ username: 'a#{7*7}' })
+      .redirects(0)
+
+    const res = await request(app)
+      .get('/profile')
+      .set(authHeader)
+
+    assert.equal(res.status, 200)
+    assert.match(res.text, /text-align: center;">a#\{7\*7\}<\/p>/)
+    assert.ok(!res.text.includes('a49'))
+  })
+
+  void it('GET user profile does not evaluate a username wrapped in #{...}', async () => {
+    await request(app)
+      .post('/profile')
+      .set('Cookie', authHeader.Cookie)
+      .type('form')
+      .send({ username: '#{global.sstiProbe=true}' })
+      .redirects(0)
+
+    const res = await request(app)
+      .get('/profile')
+      .set(authHeader)
+
+    assert.equal(res.status, 200)
+    assert.equal((global as any).sstiProbe, undefined)
+    assert.match(res.text, /text-align: center;">#\{global.sstiProbe=true\}<\/p>/)
+  })
+
+  void it('GET user profile does not copy the profile image value into the CSP header', async () => {
+    const user = await UserModel.findOne({ where: { email: 'jim@juice-sh.op' } })
+    assert.ok(user)
+    const originalProfileImage = user.profileImage
+    await user.update({ profileImage: "https://a.png; script-src 'unsafe-inline'" })
+
+    try {
+      const res = await request(app)
+        .get('/profile')
+        .set(authHeader)
+
+      assert.equal(res.status, 200)
+      assert.equal(res.headers['content-security-policy'], "img-src 'self'; script-src 'self' 'unsafe-eval'")
+
+      await user.update({ profileImage: 'https://example.com/a.png' })
+      const remoteImageRes = await request(app)
+        .get('/profile')
+        .set(authHeader)
+
+      assert.equal(remoteImageRes.headers['content-security-policy'], "img-src 'self' https://example.com; script-src 'self' 'unsafe-eval'")
+    } finally {
+      await user.update({ profileImage: originalProfileImage })
+    }
   })
 })
