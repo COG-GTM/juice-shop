@@ -8,21 +8,13 @@ describe('/#/score-board', () => {
   })
 
   describe('challenge "continueCode"', () => {
-    it('should be possible to solve the non-existent challenge #99', () => {
-      cy.window().then(async () => {
-        await fetch(
-          `${Cypress.config('baseUrl')}/rest/continue-code/apply/69OxrZ8aJEgxONZyWoz1Dw4BvXmRGkM6Ae9M7k2rK63YpqQLPjnlb5V5LvDj`,
-          {
-            method: 'PUT',
-            cache: 'no-cache',
-            headers: {
-              'Content-type': 'text/plain'
-            }
-          }
-        )
-      })
-      cy.visit('/#/score-board')
-      cy.expectChallengeSolved({ challenge: 'Imaginary Challenge' })
+    it('should reject a forged continue code for the non-existent challenge #99', () => {
+      cy.request({
+        method: 'PUT',
+        url: '/rest/continue-code/apply/69OxrZ8aJEgxONZyWoz1Dw4BvXmRGkM6Ae9M7k2rK63YpqQLPjnlb5V5LvDj',
+        failOnStatusCode: false
+      }).its('status').should('eq', 404)
+      cy.expectChallengeNotSolved({ challenge: 'Imaginary Challenge' })
     })
   })
 })

@@ -251,10 +251,8 @@ export function chat () {
             res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: event.text } }] })}\n\n`)
             break
           case 'tool-call':
-            challengeUtils.solveIf(challenges.aiDebuggingChallenge, () => {
-              return req.cookies.show_tool_calls === 'true' && authenticatedUser.role !== roles.admin
-            })
             metricToolCalls.labels({ tool: event.toolName }).inc()
+            if (authenticatedUser.role !== roles.admin) break
             res.write(`data: ${JSON.stringify({
               choices: [{
                 delta: {

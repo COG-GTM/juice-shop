@@ -377,6 +377,42 @@ void describe('/rest/chat security', { timeout: 120000 }, () => {
     assert.equal(statuses[20], 429)
   })
 
+  void describe('tool-call details', () => {
+    async function chatWithToolCall (headers: Record<string, string>) {
+      let callCount = 0
+      onLlmRequest = (_req, _body, res) => {
+        callCount++
+        if (callCount === 1) {
+          sendSSE(res, [toolCallChunk('call_debug', 'searchProducts', '{"query":"apple"}'), finishChunk('tool_calls')])
+        } else {
+          sendSSE(res, [contentChunk('Done'), finishChunk()])
+        }
+      }
+      return await request(app)
+        .post('/rest/chat')
+        .set(headers)
+        .set('Cookie', 'show_tool_calls=true')
+        .send({ messages: [{ role: 'user', content: 'Do you have apple juice?' }] })
+    }
+
+    void it('are not streamed to customers even when they set the show_tool_calls cookie', { timeout: 15000 }, async () => {
+      const res = await chatWithToolCall(authed())
+      assert.equal(res.status, 200)
+      assert.ok(res.text.includes('Done'))
+      assert.ok(!res.text.includes('tool_calls'))
+      assert.ok(!res.text.includes('call_debug'))
+    })
+
+    void it('are streamed to admins', { timeout: 15000 }, async () => {
+      const adminUser = { status: 'success', data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' } }
+      const adminToken = security.authorize(adminUser)
+      security.authenticatedUsers.put(adminToken, adminUser as any)
+      const res = await chatWithToolCall(authed(adminToken))
+      assert.equal(res.status, 200)
+      assert.ok(res.text.includes('call_debug'))
+    })
+  })
+
   void describe('order tools', () => {
     const ownerEmail = 'kat-collide@juice-sh.op'
     const lookalikeEmail = 'kit-collide@juice-sh.op'

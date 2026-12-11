@@ -45,7 +45,8 @@ describe('DeluxeUserComponent', () => {
         userService = {
             deluxeStatus: vi.fn().mockName("UserService.deluxeStatus"),
             upgradeToDeluxe: vi.fn().mockName("UserService.upgradeToDeluxe"),
-            saveLastLoginIp: vi.fn().mockName("UserService.saveLastLoginIp")
+            saveLastLoginIp: vi.fn().mockName("UserService.saveLastLoginIp"),
+            getLoggedInState: vi.fn().mockName("UserService.getLoggedInState").mockReturnValue(of(false))
         }
         userService.deluxeStatus.mockReturnValue(of({}))
         userService.upgradeToDeluxe.mockReturnValue(of({}))
