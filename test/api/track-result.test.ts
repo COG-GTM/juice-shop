@@ -32,6 +32,11 @@ void describe('/rest/track-order/:id', () => {
     assert.equal(res.body.data.length, 1)
     assert.equal(res.body.data[0].orderId, order.orderId)
     assert.equal(res.body.data[0].email, order.email)
+    assert.deepEqual(res.body.data[0].products, JSON.parse(JSON.stringify(order.products)))
+    assert.ok(res.body.data[0].products.length > 0)
+    assert.equal(res.body.data[0].totalPrice, order.totalPrice)
+    assert.equal(res.body.data[0].eta, order.eta)
+    assert.ok(res.body.data[0].eta)
   })
 
   void it('GET does not return all orders when injecting into orderId', async () => {
