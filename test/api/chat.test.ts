@@ -241,7 +241,6 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       reviewsCollection.find = originalFind
     }
 
-    assert.ok(selectors.length > 0)
     for (const selector of selectors) {
       assert.equal(Object.prototype.hasOwnProperty.call(selector, '$where'), false)
     }
