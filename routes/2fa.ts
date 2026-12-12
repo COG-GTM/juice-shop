@@ -13,6 +13,10 @@ import { challenges } from '../data/datacache'
 import { generateSecret, verifySync } from 'otplib'
 import * as security from '../lib/insecurity'
 
+const MAX_FAILED_TOTP_ATTEMPTS = 5
+const FAILED_TOTP_ATTEMPTS_WINDOW_MS = 5 * 60 * 1000
+const failedTotpAttempts = new Map<number, { count: number, firstFailureAt: number }>()
+
 export async function verify (req: Request, res: Response) {
   const { tmpToken, totpToken } = req.body
 
@@ -27,14 +31,32 @@ export async function verify (req: Request, res: Response) {
     if (user == null) {
       throw new Error('No such user found!')
     }
+    if (!user.totpSecret) {
+      throw new Error('2FA is not enabled for this user')
+    }
+
+    let attempts = failedTotpAttempts.get(user.id)
+    if (attempts && Date.now() - attempts.firstFailureAt > FAILED_TOTP_ATTEMPTS_WINDOW_MS) {
+      failedTotpAttempts.delete(user.id)
+      attempts = undefined
+    }
+    if (attempts && attempts.count >= MAX_FAILED_TOTP_ATTEMPTS) {
+      return res.status(429).send()
+    }
 
     const isValid = verifySync({ secret: user.totpSecret, token: totpToken, epochTolerance: 30 }).valid
 
     const plainUser = utils.queryResultToJson(user)
 
     if (!isValid) {
+      if (attempts) {
+        attempts.count++
+      } else {
+        failedTotpAttempts.set(user.id, { count: 1, firstFailureAt: Date.now() })
+      }
       return res.status(401).send()
     }
+    failedTotpAttempts.delete(user.id)
     challengeUtils.solveIf(challenges.twoFactorAuthUnsafeSecretStorageChallenge, () => { return user.email === 'wurstbrot@' + config.get<string>('application.domain') })
 
     const [basket] = await BasketModel.findOrCreate({ where: { UserId: userId } })

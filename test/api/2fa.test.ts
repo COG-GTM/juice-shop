@@ -94,6 +94,49 @@ void describe('/rest/2fa/verify', () => {
 
     assert.equal(res.status, 401)
   })
+
+  void it('POST should fail for a user who has not enabled 2fa', async () => {
+    const registerRes = await register(app, { email: 'no2fa-verify@bar.com', password: '123456' })
+
+    const res = await request(app)
+      .post('/rest/2fa/verify')
+      .set(jsonHeader)
+      .send({
+        tmpToken: security.authorize({
+          userId: registerRes.body.data.id,
+          type: 'password_valid_needs_second_factor_token'
+        }),
+        totpToken: '123456'
+      })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST should lock the account after 5 failed totp tokens regardless of client ip', async () => {
+    const totpSecret = 'KDR5FXSOLNV6A5UAQYCKROSJZF7SVML7'
+    const registerRes = await register(app, { email: 'lockout-verify@bar.com', password: '123456', totpSecret })
+    const tmpToken = security.authorize({
+      userId: registerRes.body.data.id,
+      type: 'password_valid_needs_second_factor_token'
+    })
+    const wrongTotpToken = generateSync({ secret: 'OJQOJNTB46VLWUO4TVKXIULU2WLPFQOJ' })
+
+    for (let i = 0; i < 5; i++) {
+      const res = await request(app)
+        .post('/rest/2fa/verify')
+        .set({ ...jsonHeader, 'X-Forwarded-For': `10.0.0.${i}` })
+        .send({ tmpToken, totpToken: wrongTotpToken })
+      assert.equal(res.status, 401)
+    }
+
+    const res = await request(app)
+      .post('/rest/2fa/verify')
+      .set({ ...jsonHeader, 'X-Forwarded-For': '10.0.0.99' })
+      .send({ tmpToken, totpToken: generateSync({ secret: totpSecret }) })
+
+    assert.equal(res.status, 429)
+    assert.equal(res.body.authentication, undefined)
+  })
 })
 
 void describe('/rest/2fa/status', () => {
