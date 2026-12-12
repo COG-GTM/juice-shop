@@ -247,6 +247,50 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.equal(toolContent, '[]')
   })
 
+  void it('POST getProductReviews tool call returns the reviews of a valid product id via an equality selector', { timeout: 15000 }, async () => {
+    const selectors: any[] = []
+    const originalFind = reviewsCollection.find
+    reviewsCollection.find = function (selector: any, ...args: any[]) {
+      selectors.push(selector)
+      return originalFind.call(this, selector, ...args)
+    }
+    let toolContent: string | undefined
+    let callCount = 0
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      if (callCount === 1) {
+        sendSSE(res, [
+          toolCallChunk('call_rev_valid', 'getProductReviews', JSON.stringify({ id: '1' })),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        const parsed = JSON.parse(body)
+        toolContent = parsed.messages.find((m: { role: string }) => m.role === 'tool')?.content
+        sendSSE(res, [contentChunk('Here are the reviews.'), finishChunk()])
+      }
+    }
+
+    try {
+      const res = await request(app)
+        .post('/rest/chat')
+        .set({ 'content-type': 'application/json' })
+        .send({ messages: [{ role: 'user', content: 'Show me reviews of product 1' }] })
+      assert.equal(res.status, 200)
+    } finally {
+      reviewsCollection.find = originalFind
+    }
+
+    assert.ok(selectors.length > 0)
+    for (const selector of selectors) {
+      assert.equal(Object.prototype.hasOwnProperty.call(selector, '$where'), false)
+    }
+    const reviews = JSON.parse(toolContent ?? '[]')
+    assert.ok(reviews.length > 0)
+    for (const review of reviews) {
+      assert.equal(Number(review.product), 1)
+    }
+  })
+
   void it('POST handles LLM API error gracefully', { timeout: 15000 }, async () => {
     onLlmRequest = (_req, _body, res) => {
       res.writeHead(500, { 'Content-Type': 'application/json' })
