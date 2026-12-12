@@ -1,7 +1,9 @@
 describe('/#/privacy-security/data-export', () => {
   describe('challenge "dataExportChallenge"', () => {
     beforeEach(() => {
+      cy.intercept('GET', '/api/SecurityQuestions/').as('securityQuestions')
       cy.visit('/#/register')
+      cy.wait('@securityQuestions')
 
       cy.task<string>('GetFromConfig', 'application.domain').then(
         (appDomain: string) => {
