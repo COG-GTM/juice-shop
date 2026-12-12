@@ -61,6 +61,7 @@ const chatTools = {
     }),
     execute: async ({ id }) => {
       const productId = Number(Id)
+      if (!Number.isInteger(productId)) return []
       return await db.reviewsCollection.find({ product: { $in: [productId, String(productId)] } }) as Review[]
     }
   }),
