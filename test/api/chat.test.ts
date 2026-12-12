@@ -9,6 +9,7 @@ import request from 'supertest'
 import type { Express } from 'express'
 import * as http from 'http'
 import { createTestApp } from './helpers/setup'
+import { reviewsCollection } from '../../data/mongodb'
 
 const MOCK_LLM_PORT = 43210
 
@@ -205,6 +206,46 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.equal(res.status, 200)
     assert.ok(res.text.includes('Apple Juice'))
     assert.ok(res.text.includes('data: [DONE]'))
+  })
+
+  void it('POST getProductReviews tool call does not evaluate the product id as a selector', { timeout: 15000 }, async () => {
+    const selectors: any[] = []
+    const originalFind = reviewsCollection.find
+    reviewsCollection.find = function (selector: any, ...args: any[]) {
+      selectors.push(selector)
+      return originalFind.call(this, selector, ...args)
+    }
+    let toolContent: string | undefined
+    let callCount = 0
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      if (callCount === 1) {
+        sendSSE(res, [
+          toolCallChunk('call_rev', 'getProductReviews', JSON.stringify({ id: '1 || true' })),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        const parsed = JSON.parse(body)
+        toolContent = parsed.messages.find((m: { role: string }) => m.role === 'tool')?.content
+        sendSSE(res, [contentChunk('No reviews found.'), finishChunk()])
+      }
+    }
+
+    try {
+      const res = await request(app)
+        .post('/rest/chat')
+        .set({ 'content-type': 'application/json' })
+        .send({ messages: [{ role: 'user', content: 'Show me reviews' }] })
+      assert.equal(res.status, 200)
+    } finally {
+      reviewsCollection.find = originalFind
+    }
+
+    assert.ok(selectors.length > 0)
+    for (const selector of selectors) {
+      assert.equal(Object.prototype.hasOwnProperty.call(selector, '$where'), false)
+    }
+    assert.equal(toolContent, '[]')
   })
 
   void it('POST handles LLM API error gracefully', { timeout: 15000 }, async () => {
