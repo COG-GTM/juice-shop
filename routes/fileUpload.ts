@@ -34,7 +34,7 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
       let extractedBytes = 0
       const parser = unzipper.Parse()
       parser.on('entry', function (entry: any) {
-        const target = path.join(complaintsFolder, crypto.randomUUID())
+        const target = path.join(complaintsFolder, crypto.randomUUID() + '.upload')
         entries++
         if (entries > maxZipEntries) {
           parser.destroy(new Error('Archive has too many entries'))

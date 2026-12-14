@@ -103,11 +103,12 @@ void describe('complaint file upload', () => {
     assert.equal(res.status, 204)
     await settle(500)
     const written = fs.existsSync(escaped)
-    const extracted = [...complaintFiles()].filter(file => !before.has(file)).length
+    const extracted = [...complaintFiles()].filter(file => !before.has(file))
     fs.rmSync(escaped, { force: true })
     removeNewComplaintFiles(before)
     assert.equal(written, false)
-    assert.ok(extracted >= 1, 'nothing was extracted')
+    assert.ok(extracted.length >= 1, 'nothing was extracted')
+    assert.ok(extracted.every(file => file.includes('.')), `extracted ${extracted.join(', ')} would not be git-ignored`)
   })
 
   void it('stops extracting a zip entry that inflates beyond the size limit', async () => {
