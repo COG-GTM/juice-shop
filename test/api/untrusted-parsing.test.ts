@@ -116,6 +116,19 @@ void describe('complaint file upload', () => {
     assert.ok(extracted.every(file => file.includes('.')), `extracted ${extracted.join(', ')} would not be git-ignored`)
   })
 
+  void it('replaces rather than accumulates files when the same archive is uploaded again', async () => {
+    const before = complaintFiles()
+    const archive = zipOf([{ name: 'repeat-regression.txt', data: Buffer.from('again') }])
+    for (let i = 0; i < 3; i++) {
+      const res = await request(app).post('/file-upload').attach('file', archive, 'complaint.zip')
+      assert.equal(res.status, 204)
+      await settle(300)
+    }
+    const extracted = [...complaintFiles()].filter(file => !before.has(file))
+    removeNewComplaintFiles(before)
+    assert.equal(extracted.length, 1, `extracted ${extracted.join(', ')}`)
+  })
+
   void it('stops extracting a zip entry that inflates beyond the size limit', async () => {
     const before = complaintFiles()
     const res = await request(app)
