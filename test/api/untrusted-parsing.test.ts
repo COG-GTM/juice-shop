@@ -397,6 +397,12 @@ void describe('promotion video', () => {
     assert.ok(String(res.headers['content-range']).startsWith('bytes 0-99/'))
   })
 
+  void it('accepts whitespace and empty members in a multi-range request', async () => {
+    const res = await request(app).get('/video').set('Range', 'bytes=0-99 , ,200-299')
+    assert.equal(res.status, 206)
+    assert.ok(String(res.headers['content-range']).startsWith('bytes 0-99/'))
+  })
+
   void it('rejects a multi-range request with a malformed range', async () => {
     const res = await request(app).get('/video').set('Range', 'bytes=0-99,abc')
     assert.equal(res.status, 416)
