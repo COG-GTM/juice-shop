@@ -173,32 +173,28 @@ export const userEmailFrom = ({ headers }: any) => {
   return headers ? headers['x-user-email'] : undefined
 }
 
-const couponSignatureLength = 12
+// A coupon is 10 base64url characters, the length the checkout coupon field accepts:
+// one discount byte followed by a 48-bit HMAC tag bound to the issuing month.
+const couponTag = (discount: number, date: Date) => crypto.createHmac('sha256', couponKey).update(`${utils.toMMMYY(date)}-${discount}`).digest().subarray(0, 6)
+
 export const generateCoupon = (discount: number, date = new Date()) => {
-  const coupon = Buffer.from(utils.toMMMYY(date) + '-' + String(discount).padStart(2, '0'))
-  const signature = crypto.createHmac('sha256', couponKey).update(coupon).digest().subarray(0, couponSignatureLength)
-  return Buffer.concat([coupon, signature]).toString('base64url')
+  const value = Number.isInteger(discount) && discount >= 1 && discount <= 99 ? discount : 0
+  return Buffer.concat([Buffer.from([value]), couponTag(value, date)]).toString('base64url')
 }
 
 export const discountFromCoupon = (coupon?: string) => {
-  if (!coupon) {
+  if (!coupon || !/^[A-Za-z0-9_-]{10}$/.test(coupon)) {
     return undefined
   }
   const decoded = Buffer.from(coupon, 'base64url')
-  if (decoded.length <= couponSignatureLength) {
+  if (decoded.toString('base64url') !== coupon) {
     return undefined
   }
-  const text = decoded.subarray(0, decoded.length - couponSignatureLength)
-  const signature = decoded.subarray(decoded.length - couponSignatureLength)
-  const expectedSignature = crypto.createHmac('sha256', couponKey).update(text).digest().subarray(0, couponSignatureLength)
-  if (!crypto.timingSafeEqual(signature, expectedSignature)) {
+  const discount = decoded[0]
+  if (discount < 1 || discount > 99) {
     return undefined
   }
-  const parts = text.toString().match(/^((?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[0-9]{2})-([0-9]{2})$/)
-  if (parts && utils.toMMMYY(new Date()) === parts[1]) {
-    const discount = parseInt(parts[2], 10)
-    return discount >= 1 ? discount : undefined
-  }
+  return crypto.timingSafeEqual(decoded.subarray(1), couponTag(discount, new Date())) ? discount : undefined
 }
 
 // vuln-code-snippet start redirectCryptoCurrencyChallenge redirectChallenge

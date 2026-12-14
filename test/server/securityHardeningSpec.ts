@@ -186,6 +186,18 @@ describe('security hardening', () => {
       }
     })
 
+    it('issues coupons that fit the 10-character checkout coupon field', () => {
+      for (let discount = 1; discount <= 99; discount++) {
+        expect(security.generateCoupon(discount)).to.have.lengthOf(10)
+      }
+    })
+
+    it('never issues a valid coupon for a discount outside 1 to 99 percent', () => {
+      for (const discount of [0, 100, 300, -5, 12.5]) {
+        expect(security.discountFromCoupon(security.generateCoupon(discount))).to.equal(undefined)
+      }
+    })
+
     it('rejects coupons issued for another month', () => {
       expect(security.discountFromCoupon(security.generateCoupon(10, new Date(2001, 0, 1)))).to.equal(undefined)
     })

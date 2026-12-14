@@ -34,10 +34,10 @@ describe('insecurity', () => {
   })
 
   describe('generateCoupon', () => {
-    it('returns base64url-encoded month, year and discount followed by a signature as coupon code', () => {
+    it('returns a 10-character base64url coupon code that differs per month', () => {
       const coupon = security.generateCoupon(20, new Date('1980-01-02'))
-      expect(Buffer.from(coupon, 'base64url').subarray(0, 8).toString()).to.equal('JAN80-20')
-      expect(Buffer.from(coupon, 'base64url').length).to.be.greaterThan(8)
+      expect(coupon).to.match(/^[A-Za-z0-9_-]{10}$/)
+      expect(coupon).to.not.equal(security.generateCoupon(20, new Date('1980-02-02')))
     })
 
     it('uses current month and year if not specified', () => {
