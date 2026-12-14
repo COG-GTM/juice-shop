@@ -195,6 +195,24 @@ describe('web3', () => {
       expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
     })
 
+    it('recovers when the socket closes before the provider connection is established', async () => {
+      route.ethersLoader.load.resolves({ ...fakeEthers, WebSocketProvider: class extends FakeProvider { getNetwork = sinon.stub().returns(new Promise(() => {})) } })
+
+      const pending = route.nftMintListener()(req, res)
+      await new Promise(resolve => setImmediate(resolve))
+      FakeProvider.instances[0].websocket.onclose()
+      await pending
+
+      expect(res.status).to.have.been.calledOnceWith(500)
+      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+
+      route.ethersLoader.load.resolves(fakeEthers)
+      clock.tick(retryDelayMs + 1)
+      await route.nftMintListener()(req, res)
+      expect(FakeProvider.instances).to.have.lengthOf(2)
+      expect(res.status.lastCall).to.have.been.calledWith(200)
+    })
+
     it('does not leave an unhandled rejection when a real provider fails to connect', async () => {
       const unhandled: unknown[] = []
       const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
@@ -345,6 +363,25 @@ describe('web3', () => {
 
       expect(res.status).to.have.been.calledOnceWith(500)
       expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+    })
+
+    it('recovers when the socket closes before the provider connection is established', async () => {
+      req.body.walletAddress = addressFor(0)
+      route.ethersLoader.load.resolves({ ...fakeEthers, WebSocketProvider: class extends FakeProvider { getNetwork = sinon.stub().returns(new Promise(() => {})) } })
+
+      const pending = route.contractExploitListener()(req, res)
+      await new Promise(resolve => setImmediate(resolve))
+      FakeProvider.instances[0].websocket.onclose()
+      await pending
+
+      expect(res.status).to.have.been.calledOnceWith(500)
+      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+
+      route.ethersLoader.load.resolves(fakeEthers)
+      clock.tick(retryDelayMs + 1)
+      await route.contractExploitListener()(req, res)
+      expect(FakeProvider.instances).to.have.lengthOf(2)
+      expect(res.status.lastCall).to.have.been.calledWith(200)
     })
 
     it('does not leave an unhandled rejection when a real provider fails to connect', async () => {

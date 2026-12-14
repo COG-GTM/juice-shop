@@ -29,11 +29,13 @@ async function createMintListener () {
     provider = new WebSocketProvider(`wss://eth-sepolia.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY ?? ''}`)
     activeProvider = provider
     await new Promise<void>((resolve, reject) => {
-      provider.websocket.onerror = (error: any) => {
+      const onFailure = (error: any) => {
         logger.error(`WebSocket error (NFT Mint Listener): ${error?.message ?? String(error)}`)
         resetListener()
         reject(error)
       }
+      provider.websocket.onerror = onFailure
+      provider.websocket.onclose = () => { onFailure(new Error('connection closed')) }
       provider.getNetwork().then(() => { resolve() }, reject)
     })
     const contract = new Contract(nftAddress, nftABI, provider)
