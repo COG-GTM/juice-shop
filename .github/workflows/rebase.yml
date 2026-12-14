@@ -16,6 +16,16 @@ jobs:
       contents: write
       pull-requests: read
     steps:
+      - name: Check commenter has write access
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+        run: |
+          PERMISSION=$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENTER}/permission" --jq .permission)
+          case "$PERMISSION" in
+            admin|maintain|write) ;;
+            *) echo "Only users with write access can trigger a rebase" >&2; exit 1 ;;
+          esac
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 #v4.2.2
         with:
           fetch-depth: 0
