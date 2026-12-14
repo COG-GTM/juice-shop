@@ -18,7 +18,7 @@ export function updateProductReviews () {
       res.status(401).json({ error: 'Unauthorized' })
       return
     }
-    if (typeof req.body.id !== 'string' || typeof req.body.message !== 'string') {
+    if (typeof req.body?.id !== 'string' || typeof req.body?.message !== 'string') {
       res.status(400).json({ error: 'Wrong Params' })
       return
     }

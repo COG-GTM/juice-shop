@@ -17,7 +17,7 @@ export function createProductReviews () {
       return res.status(401).json({ error: 'Unauthorized' })
     }
     const product = Number(req.params.id)
-    if (!Number.isSafeInteger(product) || typeof req.body.message !== 'string') {
+    if (!Number.isSafeInteger(product) || typeof req.body?.message !== 'string') {
       return res.status(400).json({ error: 'Wrong Params' })
     }
 

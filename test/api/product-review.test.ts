@@ -198,6 +198,20 @@ void describe('/rest/products/reviews', () => {
     assert.equal(res.status, 401)
   })
 
+  void it('review routes answer a null JSON body with 400 and no stack trace', async () => {
+    const headers = await bearer(jim)
+    const calls = [
+      request(app).put('/rest/products/1/reviews'),
+      request(app).patch('/rest/products/reviews'),
+      request(app).post('/rest/products/reviews')
+    ]
+    for (const call of calls) {
+      const res = await call.set(headers).set('Content-Type', 'application/json').send('null')
+      assert.equal(res.status, 400)
+      assert.doesNotMatch(res.text, /\bat .+\.ts:\d+/)
+    }
+  })
+
   void it('PATCH product review of another user is rejected', async () => {
     const review = await createReview(await bearer(admin), 4, 'Admin review not editable by others')
     const res = await request(app)
