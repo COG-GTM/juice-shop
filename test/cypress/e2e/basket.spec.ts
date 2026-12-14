@@ -131,23 +131,24 @@ describe('/#/basket', () => {
         })
       })
 
-      it('should be possible to enter a coupon that gives an 80% discount', () => {
-        cy.window().then(() => {
-          window.localStorage.couponPanelExpanded = false
-        })
-
+      it('should reject a coupon forged with the coupon generator but without the server secret', () => {
         cy.visit('/#/payment/shop')
-        cy.get('#collapseCouponElement').click()
         cy.task<string>('GenerateCoupon', 90).then((coupon: string) => {
-          cy.get('#coupon').type(coupon)
-          cy.get('#applyCouponButton').click()
+          cy.window().then((win) => {
+            cy.request({
+              method: 'PUT',
+              url: `/rest/basket/${win.sessionStorage.getItem('bid')}/coupon/${encodeURIComponent(coupon)}`,
+              headers: { Authorization: `Bearer ${win.localStorage.getItem('token')}` },
+              failOnStatusCode: false
+            }).its('status').should('equal', 404)
+          })
         })
       })
 
-      it('should be possible to place an order with a forged coupon', () => {
+      it('should not solve the forged coupon challenge when placing an order', () => {
         cy.visit('/#/order-summary')
         cy.get('#checkoutButton').click()
-        cy.expectChallengeSolved({ challenge: 'Forged Coupon' })
+        cy.request('/api/Challenges/?name=Forged Coupon').its('body.data.0.solved').should('equal', false)
       })
     })
   })
