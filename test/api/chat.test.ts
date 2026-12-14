@@ -275,6 +275,42 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.equal(res.status, 400)
   })
 
+  void it('POST with a long conversation forwards only the most recent messages', { timeout: 15000 }, async () => {
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Still here'), finishChunk()])
+    }
+    const messages = Array.from({ length: 61 }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: `message ${i}` }))
+
+    const res = await request(app)
+      .post('/rest/chat')
+      .set(authed())
+      .send({ messages })
+
+    assert.equal(res.status, 200)
+    const forwarded = parsedBody.messages.filter((m: { role: string }) => m.role !== 'system')
+    assert.equal(forwarded.length, 50)
+    assert.equal(forwarded[forwarded.length - 1].content, 'message 60')
+  })
+
+  void it('POST with a long assistant reply in the history truncates it', { timeout: 15000 }, async () => {
+    let parsedBody: any
+    onLlmRequest = (_req, body, res) => {
+      parsedBody = JSON.parse(body)
+      sendSSE(res, [contentChunk('Ok'), finishChunk()])
+    }
+
+    const res = await request(app)
+      .post('/rest/chat')
+      .set(authed())
+      .send({ messages: [{ role: 'user', content: 'Tell me everything' }, { role: 'assistant', content: 'a'.repeat(5000) }, { role: 'user', content: 'Thanks' }] })
+
+    assert.equal(res.status, 200)
+    const assistant = parsedBody.messages.find((m: { role: string }) => m.role === 'assistant')
+    assert.equal(assistant.content.length, 4000)
+  })
+
   void it('POST response SSE data lines contain valid JSON', { timeout: 15000 }, async () => {
     onLlmRequest = (_req, _body, res) => {
       sendSSE(res, [

@@ -43,10 +43,16 @@ const maxChatRequestsPerWindow = 20
 const chatRateLimitWindowMs = 60 * 1000
 const chatRequestTimes = new Map<number, number[]>()
 
-const chatMessagesSchema = z.array(z.object({
-  role: z.enum(['user', 'assistant']),
-  content: z.string().max(4000)
-})).min(1).max(50)
+const maxChatHistoryMessages = 50
+const maxChatMessageLength = 4000
+
+const chatMessagesSchema = z.preprocess(
+  messages => Array.isArray(messages) ? messages.slice(-maxChatHistoryMessages) : messages,
+  z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string().transform(content => content.slice(0, maxChatMessageLength))
+  })).min(1)
+)
 
 function getAuthenticatedUser (req: Request) {
   const token = utils.jwtFrom(req)
