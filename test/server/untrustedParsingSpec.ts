@@ -51,10 +51,13 @@ describe('untrusted parsing regressions', () => {
 
   describe('downloadToFile', () => {
     it('does not fetch internal addresses', async () => {
-      const destination = path.join(os.tmpdir(), `download-regression-${crypto.randomUUID()}`)
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'download-regression-'))
+      const destination = path.join(folder, 'overlay.png')
       await utils.downloadToFile(`${baseUrl}/overlay.png`, destination)
+      const written = fs.existsSync(destination)
+      fs.rmSync(folder, { recursive: true, force: true })
       expect(requests).to.equal(0)
-      expect(fs.existsSync(destination)).to.equal(false)
+      expect(written).to.equal(false)
     })
   })
 

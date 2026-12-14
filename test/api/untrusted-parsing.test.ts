@@ -74,7 +74,12 @@ function zipOf (entries: Array<{ name: string, data: Buffer }>) {
 const settle = async (ms: number) => { await new Promise(resolve => setTimeout(resolve, ms)) }
 
 async function withTemporaryContent (file: string, content: string, test: () => Promise<void>) {
-  const original = fs.existsSync(file) ? fs.readFileSync(file) : undefined
+  let original: Buffer | undefined
+  try {
+    original = fs.readFileSync(file)
+  } catch {
+    original = undefined
+  }
   fs.writeFileSync(file, content)
   try {
     await test()
