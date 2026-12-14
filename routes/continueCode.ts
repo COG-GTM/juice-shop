@@ -13,10 +13,13 @@ import logger from '../lib/logger'
 
 export type ContinueCodeScope = 'challenges' | 'findIt' | 'fixIt'
 
-const continueCodeSecret = process.env.CONTINUE_CODE_SECRET ?? (() => {
-  logger.warn('CONTINUE_CODE_SECRET is not set: continue codes issued now cannot be restored after a restart')
-  return crypto.randomBytes(32).toString('hex')
-})()
+const configuredContinueCodeSecret = process.env.CONTINUE_CODE_SECRET
+const continueCodeSecret = configuredContinueCodeSecret !== undefined && configuredContinueCodeSecret !== ''
+  ? configuredContinueCodeSecret
+  : (() => {
+      logger.warn('CONTINUE_CODE_SECRET is not set: continue codes issued now cannot be restored after a restart')
+      return crypto.randomBytes(32).toString('hex')
+    })()
 
 const signatureLength = 64
 
