@@ -12,8 +12,9 @@ import crypto from 'node:crypto'
 import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
 import registerWebsocketEvents from '../../lib/startup/registerWebsocketEvents'
-import { challenges } from '../../data/datacache'
+import { challenges, notifications } from '../../data/datacache'
 import * as challengeUtils from '../../lib/challengeUtils'
+import * as security from '../../lib/insecurity'
 
 let app: Express
 let server: http.Server
@@ -121,6 +122,44 @@ void describe('WebSocket security', () => {
     assert.equal(challenges.closeNotificationsChallenge.solved, false)
   })
 
+  void it('a token cookie alone does not authenticate a socket', async () => {
+    challenges.closeNotificationsChallenge.solved = false
+    const cookieOnly = await connect({ extraHeaders: { cookie: `token=${token}` } })
+    clients.push(cookieOnly)
+
+    cookieOnly.emit('verifyCloseNotificationsChallenge', [1, 2])
+    await settle()
+
+    assert.equal(challenges.closeNotificationsChallenge.solved, false)
+  })
+
+  void it('a verified token authenticates a socket before the server has seen it over HTTP', async () => {
+    challenges.closeNotificationsChallenge.solved = false
+    const { data } = security.decode(token) as { data: object }
+    const unseenToken = security.authorize({ data: { ...data, reissued: true } })
+    assert.equal(security.authenticatedUsers.get(unseenToken), undefined)
+    const authenticated = await connect({ auth: { token: unseenToken } })
+    clients.push(authenticated)
+
+    authenticated.emit('verifyCloseNotificationsChallenge', [1, 2])
+    await settle()
+
+    assert.equal(challenges.closeNotificationsChallenge.solved, true)
+  })
+
+  void it('anonymous clients can acknowledge a notification by its challenge key', async () => {
+    challengeUtils.solve(challenges.privacyPolicyChallenge)
+    await settle()
+    assert.ok(notifications.some(({ key }) => key === 'privacyPolicyChallenge'))
+    const anonymous = await connect()
+    clients.push(anonymous)
+
+    anonymous.emit('notification received', 'privacyPolicyChallenge')
+    await settle()
+
+    assert.equal(notifications.some(({ key }) => key === 'privacyPolicyChallenge'), false)
+  })
+
   void it('anonymous clients do not receive challenge flags', async () => {
     const anonymous = await connect()
     clients.push(anonymous)
@@ -136,6 +175,8 @@ void describe('WebSocket security', () => {
   })
 
   void it('authenticated clients receive challenge flags and can verify challenges', async () => {
+    challenges.closeNotificationsChallenge.solved = false
+    notifications.splice(0, notifications.length)
     const authenticated = await connect({ auth: { token } })
     clients.push(authenticated)
     const received: Array<{ key: string, flag?: string }> = []

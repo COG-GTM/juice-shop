@@ -19,14 +19,6 @@ const globalWithSocketIO = global as typeof globalThis & {
   io: SocketIOClientStatic & Server
 }
 
-function tokenFromHandshake (handshake: { auth?: { token?: unknown }, headers: { cookie?: string } }): string | undefined {
-  if (typeof handshake.auth?.token === 'string') {
-    return handshake.auth.token
-  }
-  const tokenCookie = handshake.headers.cookie?.split(';').map(cookie => cookie.trim()).find(cookie => cookie.startsWith('token='))
-  return tokenCookie ? decodeURIComponent(tokenCookie.substring('token='.length)) : undefined
-}
-
 function safely (handler: () => void) {
   try {
     handler()
@@ -46,25 +38,25 @@ const registerWebsocketEvents = (server: any) => {
       firstConnectedSocket = socket.id
     }
 
-    const token = tokenFromHandshake(socket.handshake)
-    const authenticated = !!token && security.verify(token) && security.authenticatedUsers.get(token) !== undefined
+    const token: unknown = socket.handshake.auth?.token
+    const authenticated = typeof token === 'string' && security.verify(token) && !!(security.decode(token) as { data?: { id?: number } } | undefined)?.data?.id
     socket.join(authenticated ? challengeUtils.authenticatedSocketsRoom : challengeUtils.anonymousSocketsRoom)
 
     notifications.forEach((notification: any) => {
       socket.emit('challenge solved', authenticated ? notification : { ...notification, flag: undefined })
     })
 
-    if (!authenticated) {
-      return
-    }
-
     socket.on('notification received', (data: unknown) => {
       if (typeof data !== 'string') return
-      const i = notifications.findIndex(({ flag }: any) => flag === data)
+      const i = notifications.findIndex(({ key, flag }: any) => key === data || (authenticated && flag === data))
       if (i > -1) {
         notifications.splice(i, 1)
       }
     })
+
+    if (!authenticated) {
+      return
+    }
 
     socket.on('verifyLocalXssChallenge', (data: unknown) => {
       if (typeof data !== 'string' || data.length > maxVerificationPayloadLength) return
