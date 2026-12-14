@@ -362,6 +362,12 @@ void describe('promotion video', () => {
     const res = await request(app).get('/video').set('Range', 'bytes=999999999999-')
     assert.equal(res.status, 416)
   })
+
+  void it('serves the first range of a multi-range request', async () => {
+    const res = await request(app).get('/video').set('Range', 'bytes=0-99,200-299')
+    assert.equal(res.status, 206)
+    assert.ok(String(res.headers['content-range']).startsWith('bytes 0-99/'))
+  })
 })
 
 void describe('coding challenge snippets and fixes', () => {
