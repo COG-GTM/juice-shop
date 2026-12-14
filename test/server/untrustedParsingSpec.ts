@@ -117,6 +117,9 @@ describe('untrusted parsing regressions', () => {
     it('accepts same-site requests forwarded by a reverse proxy', () => {
       expect(utils.isCrossSiteRequest({ headers: { origin: 'http://shop.example', host: 'localhost:3000', 'x-forwarded-host': 'shop.example' } })).to.equal(false)
       expect(utils.isCrossSiteRequest({ headers: { origin: 'http://evil.example', host: 'localhost:3000', 'x-forwarded-host': 'shop.example' } })).to.equal(true)
+      expect(utils.isCrossSiteRequest({ headers: { origin: 'https://shop.example', host: 'localhost:3000', 'x-forwarded-host': 'shop.example:443' } })).to.equal(false)
+      expect(utils.isCrossSiteRequest({ headers: { origin: 'http://shop.example', host: 'shop.example:80' } })).to.equal(false)
+      expect(utils.isCrossSiteRequest({ headers: { origin: 'https://evil.example', host: 'localhost:3000', 'x-forwarded-host': 'shop.example:443' } })).to.equal(true)
     })
   })
 

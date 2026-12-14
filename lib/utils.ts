@@ -212,9 +212,10 @@ export const isCrossSiteRequest = ({ headers }: { headers: Record<string, string
   const source = headers.origin ?? headers.referer
   if (source === undefined) return false
   try {
-    const sourceHost = new URL(String(source)).host
+    const sourceUrl = new URL(String(source))
+    const withDefaultPort = sourceUrl.host + (sourceUrl.protocol === 'https:' ? ':443' : ':80')
     const forwardedHost = String(headers['x-forwarded-host'] ?? '').split(',')[0].trim()
-    return sourceHost !== headers.host && sourceHost !== forwardedHost
+    return ![headers.host, forwardedHost].some(host => host === sourceUrl.host || host === withDefaultPort)
   } catch {
     return true
   }
