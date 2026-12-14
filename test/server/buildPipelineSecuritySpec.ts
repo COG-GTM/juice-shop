@@ -39,6 +39,8 @@ function runStep (step: Step, context: Record<string, string>, cwd: string) {
   })
 }
 
+const describeOnLinux = process.platform === 'linux' ? describe : describe.skip
+
 const tempDirs: string[] = []
 const makeTempDir = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'juice-shop-ci-'))
@@ -93,6 +95,36 @@ describe('buildPipelineSecurity', () => {
       expect(job.if).to.contain("startsWith(github.event.comment.body, '/rebase')")
       expect(job.permissions).to.deep.equal({ contents: 'write', 'pull-requests': 'read' })
     })
+
+    describeOnLinux('commenter permission check', () => {
+      const job = workflow('rebase.yml').jobs.rebase
+      const runPermissionCheck = (permission: string) => {
+        const bin = makeTempDir()
+        fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho ${permission}\n`, { mode: 0o755 })
+        const step = findStep(job, 'Check commenter has write access')
+        return spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run ?? ''], {
+          env: { PATH: `${bin}:${process.env.PATH}`, GITHUB_REPOSITORY: 'juice-shop/juice-shop', COMMENTER: 'someone' },
+          encoding: 'utf8'
+        })
+      }
+
+      it('runs before the rebase action', () => {
+        const names = job.steps.map(step => step.name ?? step.uses)
+        expect(names.indexOf('Check commenter has write access')).to.be.lessThan(names.indexOf('Automatic Rebase'))
+      })
+
+      for (const permission of ['read', 'none']) {
+        it(`stops commenters with ${permission} access`, () => {
+          expect(runPermissionCheck(permission).status).to.not.equal(0)
+        })
+      }
+
+      for (const permission of ['admin', 'maintain', 'write']) {
+        it(`lets commenters with ${permission} access rebase`, () => {
+          expect(runPermissionCheck(permission).status).to.equal(0)
+        })
+      }
+    })
   })
 
   describe('ci.yml', () => {
@@ -100,6 +132,10 @@ describe('buildPipelineSecurity', () => {
 
     it('grants the workflow token read-only repository access by default', () => {
       expect(ci.permissions).to.deep.equal({ contents: 'read' })
+    })
+
+    it('lets the end-to-end job read workflow run metadata for Cypress recording', () => {
+      expect(ci.jobs['e2e-test'].permissions).to.deep.equal({ actions: 'read', contents: 'read' })
     })
 
     it('never pipes a downloaded script into a shell', () => {
@@ -117,7 +153,7 @@ describe('buildPipelineSecurity', () => {
   })
 
   for (const file of ['update-challenges-www.yml', 'update-challenges-www-legacy.yml']) {
-    describe(file, () => {
+    describeOnLinux(file, () => {
       const job = firstJob(file)
       const runChallengeSteps = (workspace: string, refName: string) => [
         runStep(findStep(job, 'Update challenges.yml'), { 'github.ref_name': refName }, workspace),
@@ -154,7 +190,7 @@ describe('buildPipelineSecurity', () => {
   }
 
   for (const file of ['update-news-www.yml', 'update-news-www-legacy.yml']) {
-    describe(file, () => {
+    describeOnLinux(file, () => {
       const job = firstJob(file)
       const runNewsStep = (tagName: string) => {
         const workspace = makeTempDir()
@@ -180,6 +216,12 @@ describe('buildPipelineSecurity', () => {
         const { result, news } = runNewsStep('v20.1.0')
         expect(result.status).to.equal(0)
         expect(news).to.equal('<!-- next:juice-shop -->\n* 2026-01-01T00:00:00Z: juice-shop [`v20.1.0`](https://github.com/juice-shop/juice-shop/releases/tag/v20.1.0)\n')
+      })
+
+      it('adds a release entry for a tag with prerelease and build metadata', () => {
+        const { result, news } = runNewsStep('v20.1.0-rc-1+build.5')
+        expect(result.status).to.equal(0)
+        expect(news).to.contain('[`v20.1.0-rc-1+build.5`](https://github.com/juice-shop/juice-shop/releases/tag/v20.1.0-rc-1+build.5)')
       })
     })
   }
