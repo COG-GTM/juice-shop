@@ -8,6 +8,7 @@ import { challenges } from '../data/datacache'
 const nftAddress = '0x41427790c94E7a592B17ad694eD9c06A02bb9C39'
 const MAX_TRACKED_ADDRESSES = 1000
 const LISTENER_RETRY_DELAY_MS = 30000
+const LISTENER_CONNECT_TIMEOUT_MS = 10000
 const addressesMinted = new Set<string>()
 let listener: Promise<void> | undefined
 let activeProvider: unknown
@@ -22,7 +23,7 @@ async function createMintListener () {
     activeProvider = undefined
     listener = undefined
     retryAfter = Date.now() + LISTENER_RETRY_DELAY_MS
-    provider?.destroy().catch(() => {})
+    try { provider?.websocket.close() } catch {}
   }
   try {
     const { WebSocketProvider, Contract } = await ethersLoader.load()
@@ -30,13 +31,15 @@ async function createMintListener () {
     activeProvider = provider
     await new Promise<void>((resolve, reject) => {
       const onFailure = (error: any) => {
+        clearTimeout(connectTimeout)
         logger.error(`WebSocket error (NFT Mint Listener): ${error?.message ?? String(error)}`)
         resetListener()
         reject(error)
       }
+      const connectTimeout = setTimeout(() => { onFailure(new Error('connection timed out')) }, LISTENER_CONNECT_TIMEOUT_MS)
       provider.websocket.onerror = onFailure
       provider.websocket.onclose = () => { onFailure(new Error('connection closed')) }
-      provider.getNetwork().then(() => { resolve() }, reject)
+      provider.getNetwork().then(() => { clearTimeout(connectTimeout); resolve() }, reject)
     })
     const contract = new Contract(nftAddress, nftABI, provider)
     await contract.on('NFTMinted', (minter: string) => {

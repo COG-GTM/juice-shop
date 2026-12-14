@@ -8,6 +8,7 @@ import { web3WalletABI } from '../data/static/contractABIs'
 const web3WalletAddress = '0x413744D59d31AFDC2889aeE602636177805Bd7b0'
 const MAX_TRACKED_WALLETS = 1000
 const LISTENER_RETRY_DELAY_MS = 30000
+const LISTENER_CONNECT_TIMEOUT_MS = 10000
 const walletsConnected = new Set<string>()
 let listener: Promise<void> | undefined
 let activeProvider: unknown
@@ -22,7 +23,7 @@ async function createExploitListener () {
     activeProvider = undefined
     listener = undefined
     retryAfter = Date.now() + LISTENER_RETRY_DELAY_MS
-    provider?.destroy().catch(() => {})
+    try { provider?.websocket.close() } catch {}
   }
   try {
     const { WebSocketProvider, Contract } = await ethersLoader.load()
@@ -30,13 +31,15 @@ async function createExploitListener () {
     activeProvider = provider
     await new Promise<void>((resolve, reject) => {
       const onFailure = (error: any) => {
+        clearTimeout(connectTimeout)
         logger.error(`WebSocket error (Contract Exploit Listener): ${error?.message ?? String(error)}`)
         resetListener()
         reject(error)
       }
+      const connectTimeout = setTimeout(() => { onFailure(new Error('connection timed out')) }, LISTENER_CONNECT_TIMEOUT_MS)
       provider.websocket.onerror = onFailure
       provider.websocket.onclose = () => { onFailure(new Error('connection closed')) }
-      provider.getNetwork().then(() => { resolve() }, reject)
+      provider.getNetwork().then(() => { clearTimeout(connectTimeout); resolve() }, reject)
     })
     const contract = new Contract(web3WalletAddress, web3WalletABI, provider)
     await contract.on('ContractExploited', (exploiter: string) => {

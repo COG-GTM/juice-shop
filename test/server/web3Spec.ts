@@ -21,7 +21,7 @@ const retryDelayMs = 30000
 class FakeProvider {
   static instances: FakeProvider[] = []
   static failWith: Error | undefined
-  websocket: any = {}
+  websocket: any = { close: sinon.stub() }
   destroy = sinon.stub().resolves()
   getNetwork = sinon.stub().resolves({})
   constructor (public url: string) {
@@ -147,7 +147,7 @@ describe('web3', () => {
       await route.nftMintListener()(req, res)
       FakeProvider.instances[0].websocket.onerror(new Error('connection refused'))
 
-      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
 
       for (let i = 0; i < 5; i++) await route.nftMintListener()(req, res)
       expect(FakeProvider.instances).to.have.lengthOf(1)
@@ -177,7 +177,7 @@ describe('web3', () => {
       await route.nftMintListener()(req, res)
 
       expect(res.status).to.have.been.calledOnceWith(500)
-      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
       await route.nftMintListener()(req, res)
       expect(res.status.lastCall).to.have.been.calledWith(503)
     })
@@ -192,7 +192,7 @@ describe('web3', () => {
       await pending
 
       expect(res.status).to.have.been.calledOnceWith(500)
-      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
     })
 
     it('recovers when the socket closes before the provider connection is established', async () => {
@@ -204,13 +204,35 @@ describe('web3', () => {
       await pending
 
       expect(res.status).to.have.been.calledOnceWith(500)
-      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
 
       route.ethersLoader.load.resolves(fakeEthers)
       clock.tick(retryDelayMs + 1)
       await route.nftMintListener()(req, res)
       expect(FakeProvider.instances).to.have.lengthOf(2)
       expect(res.status.lastCall).to.have.been.calledWith(200)
+    })
+
+    it('gives up on a provider connection that never answers', async () => {
+      clock.restore()
+      clock = sinon.useFakeTimers({ now: Date.now(), toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      route.ethersLoader.load.resolves({ ...fakeEthers, WebSocketProvider: class extends FakeProvider { getNetwork = sinon.stub().returns(new Promise(() => {})) } })
+
+      const pending = route.nftMintListener()(req, res)
+      await new Promise(resolve => setImmediate(resolve))
+      clock.tick(10001)
+      await pending
+
+      expect(res.status).to.have.been.calledOnceWith(500)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
+    })
+
+    it('closes the socket of a failed provider instead of destroying it with requests still queued', async () => {
+      await route.nftMintListener()(req, res)
+      FakeProvider.instances[0].websocket.onerror(new Error('connection refused'))
+
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].destroy.callCount).to.equal(0)
     })
 
     it('does not leave an unhandled rejection when a real provider fails to connect', async () => {
@@ -314,7 +336,7 @@ describe('web3', () => {
       await route.contractExploitListener()(req, res)
       FakeProvider.instances[0].websocket.onerror(new Error('connection refused'))
 
-      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
 
       for (let i = 0; i < 5; i++) await route.contractExploitListener()(req, res)
       expect(FakeProvider.instances).to.have.lengthOf(1)
@@ -346,7 +368,7 @@ describe('web3', () => {
       await route.contractExploitListener()(req, res)
 
       expect(res.status).to.have.been.calledOnceWith(500)
-      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
       await route.contractExploitListener()(req, res)
       expect(res.status.lastCall).to.have.been.calledWith(503)
     })
@@ -362,7 +384,7 @@ describe('web3', () => {
       await pending
 
       expect(res.status).to.have.been.calledOnceWith(500)
-      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
     })
 
     it('recovers when the socket closes before the provider connection is established', async () => {
@@ -375,13 +397,37 @@ describe('web3', () => {
       await pending
 
       expect(res.status).to.have.been.calledOnceWith(500)
-      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
 
       route.ethersLoader.load.resolves(fakeEthers)
       clock.tick(retryDelayMs + 1)
       await route.contractExploitListener()(req, res)
       expect(FakeProvider.instances).to.have.lengthOf(2)
       expect(res.status.lastCall).to.have.been.calledWith(200)
+    })
+
+    it('gives up on a provider connection that never answers', async () => {
+      req.body.walletAddress = addressFor(0)
+      clock.restore()
+      clock = sinon.useFakeTimers({ now: Date.now(), toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+      route.ethersLoader.load.resolves({ ...fakeEthers, WebSocketProvider: class extends FakeProvider { getNetwork = sinon.stub().returns(new Promise(() => {})) } })
+
+      const pending = route.contractExploitListener()(req, res)
+      await new Promise(resolve => setImmediate(resolve))
+      clock.tick(10001)
+      await pending
+
+      expect(res.status).to.have.been.calledOnceWith(500)
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
+    })
+
+    it('closes the socket of a failed provider instead of destroying it with requests still queued', async () => {
+      req.body.walletAddress = addressFor(0)
+      await route.contractExploitListener()(req, res)
+      FakeProvider.instances[0].websocket.onerror(new Error('connection refused'))
+
+      expect(FakeProvider.instances[0].websocket.close.callCount).to.equal(1)
+      expect(FakeProvider.instances[0].destroy.callCount).to.equal(0)
     })
 
     it('does not leave an unhandled rejection when a real provider fails to connect', async () => {
