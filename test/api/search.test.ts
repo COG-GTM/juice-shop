@@ -91,10 +91,19 @@ void describe('/rest/products/search', () => {
   })
 
   void it('GET product search ignores repeated q parameters instead of failing', async () => {
+    const all = await request(app).get('/rest/products/search?q=')
     const res = await request(app)
       .get('/rest/products/search?q=apple&q=banana')
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.equal(res.body.data.length, all.body.data.length)
+  })
+
+  void it('GET product search ignores an object-valued q parameter without a stack trace', async () => {
+    const res = await request(app)
+      .get('/rest/products/search?q[length]=500')
+    assert.equal(res.status, 200)
+    assert.doesNotMatch(res.text, /\bat .+\.ts:\d+/)
   })
 
   void it('GET product search with empty search parameter returns all products', async () => {
