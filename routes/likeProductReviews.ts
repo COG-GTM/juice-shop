@@ -28,7 +28,7 @@ export function likeProductReviews () {
         const review = await db.reviewsCollection.findOne({ _id: id })
         return review ? res.status(403).json({ error: 'Not allowed' }) : res.status(404).json({ error: 'Not found' })
       }
-      res.json(result)
+      res.json({ modified: result.modified })
     } catch (err) {
       res.status(400).json({ error: 'Wrong Params' })
     }

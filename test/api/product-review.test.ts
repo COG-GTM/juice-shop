@@ -247,6 +247,16 @@ void describe('/rest/products/reviews', () => {
     assert.equal(res.status, 200)
   })
 
+  void it('POST product review like does not return review authors or likers', async () => {
+    const review = await createReview(await bearer(admin), 5, 'Review liked for response check')
+    const res = await request(app)
+      .post('/rest/products/reviews')
+      .set(await bearer(jim))
+      .send({ id: review._id })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body, { modified: 1 })
+  })
+
   void it('POST product review like rejects an operator object as id', async () => {
     const headers = await bearer(jim)
     const before = await db.reviewsCollection.find({})
