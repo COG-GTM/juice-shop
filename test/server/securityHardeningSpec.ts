@@ -130,12 +130,12 @@ describe('security hardening', () => {
   })
 
   describe('session cookie', () => {
-    it('updateAuthenticatedUsers() issues the token cookie as Secure and SameSite=Strict', async () => {
+    it('updateAuthenticatedUsers() issues the token cookie as Secure and SameSite=Lax', async () => {
       const token = security.authorize({ data: { id: 4711, email: 'cookie@juice-sh.op' } })
       const { res } = await runMiddleware(security.updateAuthenticatedUsers(), { cookies: {}, headers: { authorization: `Bearer ${token}` } })
       const tokenCookie = res.cookie.getCalls().find((call: any) => call.args[0] === 'token')
       expect(tokenCookie?.args[1]).to.equal(token)
-      expect(tokenCookie?.args[2]).to.include({ secure: true, sameSite: 'strict', path: '/' })
+      expect(tokenCookie?.args[2]).to.include({ secure: true, sameSite: 'lax', path: '/' })
     })
 
     it('updateAuthenticatedUsers() re-issues an already known token with the same flags', async () => {
@@ -143,7 +143,7 @@ describe('security hardening', () => {
       security.authenticatedUsers.put(token, { data: { id: 4712 } } as any)
       const { res } = await runMiddleware(security.updateAuthenticatedUsers(), { cookies: { token }, headers: {} })
       const tokenCookie = res.cookie.getCalls().find((call: any) => call.args[0] === 'token')
-      expect(tokenCookie?.args[2]).to.include({ secure: true, sameSite: 'strict' })
+      expect(tokenCookie?.args[2]).to.include({ secure: true, sameSite: 'lax' })
     })
 
     it('updateAuthenticatedUsers() sets no cookie for a forged token', async () => {

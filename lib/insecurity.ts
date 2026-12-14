@@ -270,7 +270,7 @@ export const updateAuthenticatedUsers = () => (req: Request, res: Response, next
         authenticatedUsers.put(token, decoded)
       }
       // The SPA reads and clears this cookie itself, so it cannot be HttpOnly
-      res.cookie('token', token, { secure: true, sameSite: 'strict', path: '/', expires: decoded?.exp ? new Date(decoded.exp * 1000) : undefined })
+      res.cookie('token', token, { secure: true, sameSite: 'lax', path: '/', expires: decoded?.exp ? new Date(decoded.exp * 1000) : undefined })
     }
   })
   next()
