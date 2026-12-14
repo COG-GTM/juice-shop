@@ -126,6 +126,8 @@ for (const [address, prefix] of [['::', 127], ['64:ff9b::', 96], ['64:ff9b:1::',
   nonPublicAddresses.addSubnet(address, prefix, 'ipv6')
 }
 
+const restrictedPorts = new Set([1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080])
+
 export const isPublicIpAddress = (address: string) => {
   const family = net.isIP(address)
   return family !== 0 && !nonPublicAddresses.check(address, family === 4 ? 'ipv4' : 'ipv6')
@@ -150,6 +152,9 @@ export const fetchFromPublicUrl = async (url: string, maxBytes: number, timeoutM
   const target = new URL(url)
   if (target.protocol !== 'http:' && target.protocol !== 'https:') {
     throw new Error('Only http and https URLs can be fetched')
+  }
+  if (restrictedPorts.has(Number(target.port))) {
+    throw new Error(`Port ${target.port} cannot be fetched`)
   }
   const host = target.hostname.replace(/^\[(.*)\]$/, '$1')
   if (net.isIP(host) !== 0 && !isPublicIpAddress(host)) {

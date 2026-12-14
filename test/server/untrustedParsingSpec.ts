@@ -70,6 +70,15 @@ describe('untrusted parsing regressions', () => {
       }
     })
 
+    it('rejects ports that browsers block for fetch', async () => {
+      sinon.stub(net.BlockList.prototype, 'check').returns(false)
+      for (const url of ['http://93.184.216.34:25/', 'https://93.184.216.34:6667/']) {
+        let error: unknown
+        try { await utils.fetchFromPublicUrl(url, 1024, 500) } catch (err) { error = err }
+        expect(String(error), url).to.match(/Port \d+ cannot be fetched/)
+      }
+    })
+
     it('classifies public and non-public addresses', () => {
       expect(utils.isPublicIpAddress('93.184.216.34')).to.equal(true)
       expect(utils.isPublicIpAddress('2606:4700:4700::1111')).to.equal(true)
