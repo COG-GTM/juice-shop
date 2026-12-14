@@ -44,15 +44,25 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
           entry.autodrain()
           return
         }
-        const output = fs.createWriteStream(target)
-        output.on('error', function (err) { logger.warn('Error extracting complaint archive: ' + utils.getErrorMessage(err)) })
+        const partial = path.join(complaintsFolder, crypto.randomUUID() + '.part')
+        let aborted = false
+        const output = fs.createWriteStream(partial)
+        output.on('error', function (err) {
+          aborted = true
+          fs.unlink(partial, () => {})
+          logger.warn('Error extracting complaint archive: ' + utils.getErrorMessage(err))
+        })
+        output.on('close', function () {
+          if (!aborted) fs.rename(partial, target, function (err) { if (err != null) logger.warn('Error saving complaint archive entry: ' + utils.getErrorMessage(err)) })
+        })
         entry.on('data', function (chunk: Buffer) {
           extractedBytes += chunk.length
           if (extractedBytes > maxZipBytes) {
+            aborted = true
             entry.unpipe(output)
             entry.destroy()
             output.destroy()
-            fs.unlink(target, () => {})
+            fs.unlink(partial, () => {})
             parser.destroy(new Error('Archive is larger than ' + maxZipBytes + ' bytes'))
           }
         })

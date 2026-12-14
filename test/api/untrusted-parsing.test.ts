@@ -142,6 +142,17 @@ void describe('complaint file upload', () => {
     assert.ok(sizes.every(size => size <= 10 * 1024 * 1024), `extracted ${sizes.join(', ')} bytes`)
   })
 
+  void it('keeps the saved entry when a replacement inflates beyond the size limit', async () => {
+    const before = complaintFiles()
+    await request(app).post('/file-upload').attach('file', zipOf([{ name: 'kept-regression.txt', data: Buffer.from('original') }]), 'complaint.zip')
+    await settle(300)
+    await request(app).post('/file-upload').attach('file', zipOf([{ name: 'kept-regression.txt', data: Buffer.alloc(11 * 1024 * 1024) }]), 'complaint.zip')
+    await settle(1500)
+    const contents = [...complaintFiles()].filter(file => !before.has(file)).map(file => fs.readFileSync(path.join(complaintsFolder, file), 'utf8'))
+    removeNewComplaintFiles(before)
+    assert.deepEqual(contents, ['original'])
+  })
+
   void it('does not run JavaScript embedded in an uploaded YAML file', async () => {
     const yaml = 'complaint:\n  toJSON: !!js/function "function () { return \'executed\' + \' by yaml\' }"\n'
     const res = await request(app)
