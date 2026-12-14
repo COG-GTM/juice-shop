@@ -61,12 +61,14 @@ void describe('/rest/2fa/verify', () => {
   })
 
   void it('POST should fail if a invalid totp token is used', async () => {
-    const tmpTokenWurstbrot = security.authorize({
-      userId: 10,
-      type: 'password_valid_needs_second_factor_token'
-    })
+    const email = `wrongtotp.${crypto.randomBytes(6).toString('hex')}@bar.com`
+    const password = crypto.randomBytes(12).toString('hex')
+    await register(app, { email, password, totpSecret: generateSecret() })
+    const loginRes = await request(app).post('/rest/user/login').set(jsonHeader).send({ email, password })
+    const tmpTokenWurstbrot = loginRes.body.data.tmpToken
+    assert.equal(typeof tmpTokenWurstbrot, 'string')
 
-    const totpToken = generateSync({ secret: 'BI6KJAURX3LL5VQI2ZBFVLUWSBYBDX4H' })
+    const totpToken = generateSync({ secret: generateSecret() })
 
     const res = await request(app)
       .post('/rest/2fa/verify')
