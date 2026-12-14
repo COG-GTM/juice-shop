@@ -26,7 +26,7 @@ export class OrderHistoryService {
   }
 
   getConfirmation (orderId: string) {
-    return this.http.get(`${this.hostServer}/rest/order-confirmation/${orderId}`, { responseType: 'blob' }).pipe(catchError((err) => { throw err }))
+    return this.http.get(`${this.hostServer}/rest/order-confirmation/${encodeURIComponent(orderId)}`, { responseType: 'blob' }).pipe(catchError((err) => { throw err }))
   }
 
   toggleDeliveryStatus (id: number, params) {
