@@ -163,6 +163,7 @@ export function placeOrder () {
           })
         })
       } catch (error) {
+        await db.ordersCollection.remove({ orderId })
         if (error instanceof CheckoutError) {
           res.status(error.status).json({ status: 'error', error: { message: error.message } })
           return

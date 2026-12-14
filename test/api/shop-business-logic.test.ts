@@ -26,6 +26,7 @@ import { MemoryModel } from '../../models/memory'
 import { placeOrder } from '../../routes/order'
 import { dataExport } from '../../routes/dataExport'
 import * as db from '../../data/mongodb'
+import * as models from '../../models/index'
 
 let app: Express
 const domain = config.get<string>('application.domain')
@@ -233,6 +234,26 @@ void describe('checkout persistence', () => {
     }
     assert.equal(await walletBalance(jim.id), 1000)
     assert.equal(await BasketItemModel.count({ where: { BasketId: jim.bid } }), 1)
+    await BasketItemModel.destroy({ where: { BasketId: jim.bid } })
+  })
+
+  void it('POST checkout whose transaction fails to commit leaves no order behind', async () => {
+    await WalletModel.update({ balance: 1000 }, { where: { UserId: jim.id } })
+    await addItem(jim, 1, 1)
+    const ordersBefore = (await db.ordersCollection.find({ UserId: jim.id })).length
+    const transaction = models.sequelize.transaction
+    models.sequelize.transaction = (async (callback: (t: undefined) => Promise<unknown>) => {
+      await callback(undefined)
+      throw new Error('commit failed')
+    }) as any
+    try {
+      const res = await request(app).post(`/rest/basket/${jim.bid}/checkout`).set(jim.header).send({ orderDetails: { paymentId: 'wallet' } })
+      assert.equal(res.status, 500)
+    } finally {
+      models.sequelize.transaction = transaction
+    }
+    assert.equal((await db.ordersCollection.find({ UserId: jim.id })).length, ordersBefore)
+    await WalletModel.update({ balance: 1000 }, { where: { UserId: jim.id } })
     await BasketItemModel.destroy({ where: { BasketId: jim.bid } })
   })
 })
