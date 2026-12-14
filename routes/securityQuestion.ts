@@ -3,11 +3,13 @@
  * SPDX-License-Identifier: MIT
  */
 
+import crypto from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 import { SecurityAnswerModel } from '../models/securityAnswer'
 import { UserModel } from '../models/user'
 import { SecurityQuestionModel } from '../models/securityQuestion'
-import * as security from '../lib/insecurity'
+
+const decoyKey = crypto.randomBytes(32)
 
 export function securityQuestion () {
   return async ({ query }: Request, res: Response, next: NextFunction) => {
@@ -25,7 +27,7 @@ export function securityQuestion () {
       } else {
         // Unknown addresses get a stable decoy question so responses do not reveal which emails have accounts
         const questions = await SecurityQuestionModel.findAll({ order: [['id', 'ASC']] })
-        const index = parseInt(security.hmac(String(email)).slice(0, 8), 16) % questions.length
+        const index = parseInt(crypto.createHmac('sha256', decoyKey).update(String(email)).digest('hex').slice(0, 8), 16) % questions.length
         res.json({ question: questions[index] })
       }
     } catch (error) {
