@@ -29,7 +29,6 @@ export class OAuthComponent implements OnInit {
     const expectedState = sessionStorage.getItem('oauthState')
     sessionStorage.removeItem('oauthState')
     if (!expectedState || params.state !== expectedState) {
-      this.invalidateSession(new Error('Invalid OAuth state'))
       this.ngZone.run(async () => await this.router.navigate(['/login']))
       return
     }

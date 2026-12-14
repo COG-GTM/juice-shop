@@ -118,6 +118,14 @@ describe('OAuthComponent', () => {
         expect(userService.oauthLogin).not.toHaveBeenCalled()
     })
 
+    it('keeps the current session when a consumed OAuth callback is revisited', () => {
+        localStorage.setItem('token', 'ACTIVE')
+        sessionStorage.removeItem('oauthState')
+        component.ngOnInit()
+        expect(localStorage.getItem('token')).toBe('ACTIVE')
+        localStorage.removeItem('token')
+    })
+
     it('rejects an OAuth callback when no sign-in was started from this browser', () => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
         userService.oauthLogin.mockClear()
