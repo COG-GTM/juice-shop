@@ -60,8 +60,12 @@ const chatTools = {
       id: z.string().describe('The product ID to get reviews for')
     }),
     execute: async ({ id }) => {
-      const productId = Number(Id)
-      return await db.reviewsCollection.find({ $where: 'this.product == ' + productId }) as Review[]
+      const reviews = await db.reviewsCollection.find({ product: Number(id) }) as Array<{ message: string, author: string, likesCount: number }>
+      return reviews.map(({ message, author, likesCount }) => ({
+        message,
+        author: author.indexOf('@') < 1 ? author : `${author.charAt(0)}***`,
+        likesCount
+      }))
     }
   }),
 

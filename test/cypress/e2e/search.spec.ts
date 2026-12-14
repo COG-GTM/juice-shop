@@ -32,20 +32,18 @@ describe('/#/search', () => {
 
 describe('/rest/products/search', () => {
   describe('challenge "unionSqlInjection"', () => {
-    it('query param in product search endpoint should be susceptible to UNION SQL injection attacks', () => {
+    it('query param in product search endpoint should not be susceptible to UNION SQL injection attacks', () => {
       cy.request(
         "/rest/products/search?q=')) union select id,'2','3',email,password,'6','7','8','9' from users--"
-      )
-      cy.expectChallengeSolved({ challenge: 'User Credentials' })
+      ).its('body.data').should('have.length', 0)
     })
   })
 
   describe('challenge "dbSchema"', () => {
-    it('query param in product search endpoint should be susceptible to UNION SQL injection attacks', () => {
+    it('query param in product search endpoint should not be susceptible to UNION SQL injection attacks', () => {
       cy.request(
         "/rest/products/search?q=')) union select sql,'2','3','4','5','6','7','8','9' from sqlite_master--"
-      )
-      cy.expectChallengeSolved({ challenge: 'Database Schema' })
+      ).its('body.data').should('have.length', 0)
     })
   })
 
@@ -57,7 +55,7 @@ describe('/rest/products/search', () => {
       })
     })
 
-    it('search query should logically reveal the special product', () => {
+    it('search query should not logically reveal the special product', () => {
       cy.request("/rest/products/search?q='))--")
         .its('body')
         .then((sourceContent) => {
@@ -70,13 +68,13 @@ describe('/rest/products/search', () => {
               }
             })
             // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-            expect(foundProduct).to.be.true
+            expect(foundProduct).to.be.false
           })
         })
     })
   })
 
-  xdescribe('challenge "christmasSpecial"', () => {
+  describe('challenge "christmasSpecial"', () => {
     beforeEach(() => {
       cy.login({
         email: 'admin',
@@ -84,7 +82,7 @@ describe('/rest/products/search', () => {
       })
     })
 
-    it('search query should reveal logically deleted christmas special product on SQL injection attack', () => {
+    it('search query should not reveal logically deleted christmas special product on SQL injection attack', () => {
       cy.request("/rest/products/search?q='))--")
         .its('body')
         .then((sourceContent) => {
@@ -97,9 +95,18 @@ describe('/rest/products/search', () => {
               }
             })
             // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-            expect(foundProduct).to.be.true
+            expect(foundProduct).to.be.false
           })
         })
+    })
+  })
+
+  xdescribe('challenge "christmasSpecial" basket', () => {
+    beforeEach(() => {
+      cy.login({
+        email: 'admin',
+        password: 'admin123'
+      })
     })
 
     it('should be able to place Christmas product into shopping card by id', () => {

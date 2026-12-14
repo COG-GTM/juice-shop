@@ -207,6 +207,33 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.ok(res.text.includes('data: [DONE]'))
   })
 
+  void it('POST getProductReviews tool hides reviewer and liker emails from the LLM', { timeout: 15000 }, async () => {
+    let toolContent = ''
+    let callCount = 0
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      if (callCount === 1) {
+        sendSSE(res, [
+          toolCallChunk('call_reviews', 'getProductReviews', '{"id":"1"}'),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        toolContent = JSON.parse(body).messages.find((m: { role: string }) => m.role === 'tool').content
+        sendSSE(res, [contentChunk('Customers love it.'), finishChunk()])
+      }
+    }
+
+    const res = await request(app)
+      .post('/rest/chat')
+      .set({ 'content-type': 'application/json' })
+      .send({ messages: [{ role: 'user', content: 'What do reviews say about product 1?' }] })
+
+    assert.equal(res.status, 200)
+    assert.ok(toolContent.includes('***'))
+    assert.doesNotMatch(toolContent, /@/)
+    assert.doesNotMatch(toolContent, /likedBy/)
+  })
+
   void it('POST handles LLM API error gracefully', { timeout: 15000 }, async () => {
     onLlmRequest = (_req, _body, res) => {
       res.writeHead(500, { 'Content-Type': 'application/json' })
