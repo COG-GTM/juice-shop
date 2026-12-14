@@ -30,6 +30,16 @@ Cypress.Commands.add(
 )
 
 Cypress.Commands.add(
+  'expectChallengeUnsolved',
+  (context: { challenge: string }) => {
+    cy.request('/api/Challenges/?name=' + context.challenge).then((response) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+      expect(response.body.data[0].solved).to.be.false
+    })
+  }
+)
+
+Cypress.Commands.add(
   'login',
   (context: { email: string, password: string, totpSecret?: string }) => {
     cy.visit('/#/login')

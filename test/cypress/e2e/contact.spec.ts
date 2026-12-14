@@ -132,94 +132,38 @@ describe('/#/contact', () => {
 
   describe('challenge "zeroStars"', () => {
     it('should be possible to post feedback with zero stars by double-clicking rating widget', () => {
-      cy.visit('/')
-      cy.window().then(async () => {
-        const response = await fetch(
-          `${Cypress.config('baseUrl')}/rest/captcha/`,
-          {
-            method: 'GET',
-            cache: 'no-cache',
-            headers: {
-              'Content-type': 'text/plain'
-            }
+      cy.request('/rest/captcha/').then((captcha) => {
+        cy.request({
+          url: '/api/Feedbacks',
+          method: 'POST',
+          body: {
+            captchaId: captcha.body.captchaId,
+            // eslint-disable-next-line no-eval
+            captcha: eval(captcha.body.captcha).toString(),
+            comment: 'Comment',
+            rating: 0
           }
-        )
-        if (response.status === 200) {
-          const responseJson = await response.json()
-          console.log(responseJson)
-
-          await sendPostRequest(responseJson)
-        }
-
-        async function sendPostRequest (captcha: {
-          captchaId: number
-          answer: string
-        }) {
-          const response = await fetch(
-            `${Cypress.config('baseUrl')}/api/Feedbacks`,
-            {
-              method: 'POST',
-              cache: 'no-cache',
-              headers: {
-                'Content-type': 'application/json'
-              },
-              body: JSON.stringify({
-                captchaId: captcha.captchaId,
-                captcha: `${captcha.answer}`,
-                comment: 'Comment',
-                rating: 0
-              })
-            }
-          )
-          if (response.status === 201) {
-            console.log('Success')
-          }
-        }
+        }).its('status').should('eq', 201)
       })
       cy.expectChallengeSolved({ challenge: 'Zero Stars' })
     })
   })
 
   describe('challenge "captchaBypass"', () => {
-    it('should be possible to post 10 or more customer feedbacks in less than 20 seconds', () => {
-      cy.window().then(async () => {
-        for (let i = 0; i < 15; i++) {
-          const response = await fetch(
-            `${Cypress.config('baseUrl')}/rest/captcha/`,
-            {
-              method: 'GET',
-              headers: {
-                'Content-type': 'text/plain'
-              }
-            }
-          )
-          if (response.status === 200) {
-            const responseJson = await response.json()
-
-            await sendPostRequest(responseJson)
-          }
-
-          async function sendPostRequest (captcha: {
-            captchaId: number
-            answer: string
-          }) {
-            await fetch(`${Cypress.config('baseUrl')}/api/Feedbacks`, {
-              method: 'POST',
-              cache: 'no-cache',
-              headers: {
-                'Content-type': 'application/json'
-              },
-              body: JSON.stringify({
-                captchaId: captcha.captchaId,
-                captcha: `${captcha.answer}`,
-                comment: `Spam #${i}`,
-                rating: 3
-              })
-            })
-          }
+    it('should not disclose CAPTCHA answers or accept a used CAPTCHA again', () => {
+      cy.request('/rest/captcha/').then((captcha) => {
+        expect(captcha.body).to.not.have.property('answer')
+        const feedback = {
+          captchaId: captcha.body.captchaId,
+          // eslint-disable-next-line no-eval
+          captcha: eval(captcha.body.captcha).toString(),
+          comment: 'Replay',
+          rating: 3
         }
+        cy.request({ url: '/api/Feedbacks', method: 'POST', body: feedback }).its('status').should('eq', 201)
+        cy.request({ url: '/api/Feedbacks', method: 'POST', body: feedback, failOnStatusCode: false }).its('status').should('eq', 401)
       })
-      cy.expectChallengeSolved({ challenge: 'CAPTCHA Bypass' })
+      cy.expectChallengeUnsolved({ challenge: 'CAPTCHA Bypass' })
     })
   })
 

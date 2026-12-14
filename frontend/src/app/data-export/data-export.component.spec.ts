@@ -118,4 +118,12 @@ describe('DataExportComponent', () => {
         expect(component.error).toBe('Error')
         expect(component.resetFormError).toHaveBeenCalled()
     })
+
+    it('should show a new captcha if exporting data fails', () => {
+        dataSubjectService.dataExport.mockReturnValue(throwError({ error: 'Error' }))
+        vi.spyOn(component, 'getNewCaptcha')
+        component.save()
+        expect(component.presenceOfCaptcha).toBe(true)
+        expect(component.getNewCaptcha).toHaveBeenCalled()
+    })
 })

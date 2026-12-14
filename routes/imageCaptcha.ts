@@ -28,32 +28,45 @@ export function imageCaptchas () {
       }
       const imageCaptchaInstance = ImageCaptchaModel.build(imageCaptcha)
       await imageCaptchaInstance.save()
-      res.json(imageCaptcha)
+      res.json({ image: imageCaptcha.image })
     } catch (error) {
       res.status(400).send(res.__('Unable to create CAPTCHA. Please try again.'))
     }
   }
 }
 
+const captchaWindowMs = 300000
+const lastExportAt = new Map<number, number>()
+
 export const verifyImageCaptcha = () => async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const user = security.authenticatedUsers.from(req)
-    const UserId = user ? user.data ? user.data.id : undefined : undefined
+    const UserId = security.authenticatedUsers.from(req)?.data?.id
+    if (!UserId) {
+      res.status(401).send(res.__('Wrong answer to CAPTCHA. Please try again.'))
+      return
+    }
+    const now = Date.now()
     const captchas = await ImageCaptchaModel.findAll({
       limit: 1,
       where: {
         UserId,
         createdAt: {
-          [Op.gt]: new Date(Date.now() - 300000)
+          [Op.gt]: new Date(now - captchaWindowMs)
         }
       },
       order: [['createdAt', 'DESC']]
     })
-    if (!captchas[0] || req.body.answer === captchas[0].answer) {
-      next()
-    } else {
-      res.status(401).send(res.__('Wrong answer to CAPTCHA. Please try again.'))
+    const captcha = captchas[0]
+    const recentlyExported = now - (lastExportAt.get(UserId) ?? 0) < captchaWindowMs
+    if (captcha != null || recentlyExported) {
+      const consumed = captcha != null ? await ImageCaptchaModel.destroy({ where: { id: captcha.id } }) : 0
+      if (captcha == null || consumed === 0 || req.body.answer !== captcha.answer) {
+        res.status(401).send(res.__('Wrong answer to CAPTCHA. Please try again.'))
+        return
+      }
     }
+    lastExportAt.set(UserId, now)
+    next()
   } catch (error) {
     res.status(401).send(res.__('Something went wrong while submitting CAPTCHA. Please try again.'))
   }

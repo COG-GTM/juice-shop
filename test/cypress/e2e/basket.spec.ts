@@ -5,68 +5,64 @@ describe('/#/basket', () => {
     })
 
     describe('challenge "negativeOrder"', () => {
-      it('should be possible to update a basket to a negative quantity via the Rest API', () => {
-        cy.window().then(async () => {
-          const response = await fetch(
-            `${Cypress.config('baseUrl')}/api/BasketItems/1`,
-            {
-              method: 'PUT',
-              cache: 'no-cache',
-              headers: {
-                'Content-type': 'application/json',
-                Authorization: `Bearer ${localStorage.getItem('token')}`
-              },
-              body: JSON.stringify({ quantity: -100000 })
-            }
-          )
-          if (response.status === 200) {
-            console.log('Success')
-          }
+      it('should not be possible to update a basket to a negative quantity via the Rest API', () => {
+        cy.window().then((win) => {
+          cy.request({
+            url: '/api/BasketItems/1',
+            method: 'PUT',
+            failOnStatusCode: false,
+            headers: { Authorization: `Bearer ${win.localStorage.getItem('token')}` },
+            body: { quantity: -100000 }
+          }).its('status').should('eq', 400)
         })
         cy.visit('/#/order-summary')
 
         cy.get('mat-cell.mat-column-quantity > span')
           .first()
-          .then(($ele) => {
-            const quantity = $ele.text()
-            expect(quantity).to.match(/-100000/)
-          })
+          .invoke('text')
+          .should('not.match', /-/)
       })
 
-      it('should be possible to place an order with a negative total amount', () => {
-        cy.visit('/#/order-summary')
-        cy.get('#checkoutButton').click()
-        cy.expectChallengeSolved({ challenge: 'Payback Time' })
+      it('should not be possible to place an order with a negative total amount', () => {
+        cy.expectChallengeUnsolved({ challenge: 'Payback Time' })
       })
     })
 
     describe('challenge "basketAccessChallenge"', () => {
-      it('should access basket with id from session storage instead of the one associated to logged-in user', () => {
-        cy.window().then(() => {
-          window.sessionStorage.bid = 3
+      it('should not be possible to access the basket of another user', () => {
+        cy.window().then((win) => {
+          cy.request({
+            url: '/rest/basket/3',
+            failOnStatusCode: false,
+            headers: { Authorization: `Bearer ${win.localStorage.getItem('token')}` }
+          }).its('status').should('eq', 403)
         })
-
-        cy.visit('/#/basket')
-
-        // TODO Verify functionally that it's not the basket of the admin
-        cy.expectChallengeSolved({ challenge: 'View Basket' })
+        cy.expectChallengeUnsolved({ challenge: 'View Basket' })
       })
     })
 
     describe('challenge "basketManipulateChallenge"', () => {
-      it('should manipulate basket of other user instead of the one associated to logged-in user', () => {
-        cy.window().then(async () => {
-          await fetch(`${Cypress.config('baseUrl')}/api/BasketItems/`, {
+      it('should not be possible to put a product into the basket of another user', () => {
+        cy.window().then((win) => {
+          cy.request({
+            url: '/api/BasketItems/',
             method: 'POST',
-            cache: 'no-cache',
+            failOnStatusCode: false,
             headers: {
               'Content-type': 'application/json',
-              Authorization: `Bearer ${localStorage.getItem('token')}`
+              Authorization: `Bearer ${win.localStorage.getItem('token')}`
             },
             body: '{ "ProductId": 14,"BasketId":"1","quantity":1,"BasketId":"2" }'
-          })
+          }).its('status').should('eq', 400)
+          cy.request({
+            url: '/api/BasketItems/',
+            method: 'POST',
+            failOnStatusCode: false,
+            headers: { Authorization: `Bearer ${win.localStorage.getItem('token')}` },
+            body: { ProductId: 14, BasketId: '2', quantity: 1 }
+          }).its('status').should('eq', 401)
         })
-        cy.expectChallengeSolved({ challenge: 'Manipulate Basket' })
+        cy.expectChallengeUnsolved({ challenge: 'Manipulate Basket' })
       })
     })
   })
@@ -76,29 +72,27 @@ describe('/#/basket', () => {
       cy.login({ email: 'jim', password: 'ncc-1701' })
     })
     describe('challenge "manipulateClock"', () => {
-      it('should be possible to enter WMNSDY2019 coupon & place order with this expired coupon', () => {
-        cy.window().then(() => {
-          window.localStorage.couponPanelExpanded = false
-        })
-        cy.visit('/#/payment/shop')
-
+      it('should not be possible to place an order with the expired WMNSDY2019 coupon', () => {
         cy.window().then((win) => {
-          cy.on('uncaught:exception', (_err, _runnable) => {
-            // Introduced to disable the uncaught:exception we get after the eval under this as TypeError: Date.now is not a function
-            return false
+          const headers = { Authorization: `Bearer ${win.localStorage.getItem('token')}` }
+          const bid = win.sessionStorage.getItem('bid')
+          cy.request({
+            url: '/api/BasketItems/',
+            method: 'POST',
+            headers,
+            body: { BasketId: bid, ProductId: 1, quantity: 1 }
           })
-          win.eval(
-            'event = new Date("March 08, 2019 00:00:00"); Date = function(Date){return function() {date = event; return date; }}(Date);'
-          )
+          cy.request({
+            url: `/rest/basket/${bid}/checkout`,
+            method: 'POST',
+            headers,
+            body: {
+              couponData: btoa(`WMNSDY2019-${new Date('March 08, 2019 00:00:00').getTime()}`),
+              orderDetails: { paymentId: 'wallet' }
+            }
+          }).its('status').should('eq', 200)
         })
-        cy.get('#collapseCouponElement').click()
-
-        cy.get('#coupon').type('WMNSDY2019')
-        cy.get('#applyCouponButton').click()
-        cy.get('.mat-mdc-radio-button').first().click()
-        cy.get('.nextButton').click()
-        cy.get('#checkoutButton').click()
-        cy.expectChallengeSolved({ challenge: 'Expired Coupon' })
+        cy.expectChallengeUnsolved({ challenge: 'Expired Coupon' })
       })
     })
 
@@ -145,6 +139,9 @@ describe('/#/basket', () => {
       })
 
       it('should be possible to place an order with a forged coupon', () => {
+        cy.window().then((win) => {
+          win.sessionStorage.setItem('paymentId', 'wallet')
+        })
         cy.visit('/#/order-summary')
         cy.get('#checkoutButton').click()
         cy.expectChallengeSolved({ challenge: 'Forged Coupon' })

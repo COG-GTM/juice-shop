@@ -48,6 +48,17 @@ describe('OrderHistoryService', () => {
         httpMock.verify()
     })
 
+    it('should keep the order id inside the order confirmation path', () => {
+        const service = TestBed.inject(OrderHistoryService)
+        const httpMock = TestBed.inject(HttpTestingController)
+
+        service.getConfirmation('../../redirect?to=https://example.com').subscribe()
+        const req = httpMock.expectOne('http://localhost:3000/rest/order-confirmation/..%2F..%2Fredirect%3Fto%3Dhttps%3A%2F%2Fexample.com')
+        req.flush(new Blob())
+        expect(req.request.method).toBe('GET')
+        httpMock.verify()
+    })
+
     it('should update address directly from the api', () => {
         const service = TestBed.inject(OrderHistoryService)
         const httpMock = TestBed.inject(HttpTestingController)

@@ -22,6 +22,7 @@ import { BasketService } from '../Services/basket.service'
 import { MatTooltipModule } from '@angular/material/tooltip'
 import { AddressService } from '../Services/address.service'
 import { ConfigurationService } from '../Services/configuration.service'
+import { OrderHistoryService } from '../Services/order-history.service'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 import { provideZoneChangeDetection } from '@angular/core'
 
@@ -39,6 +40,7 @@ describe('OrderCompletionComponent', () => {
     let basketService: any
     let addressService: any
     let configurationService: any
+    let orderHistoryService: any
 
     beforeEach(async () => {
         configurationService = {
@@ -50,6 +52,10 @@ describe('OrderCompletionComponent', () => {
         }
         trackOrderService.find.mockReturnValue(of({ data: [{ products: [] }] }))
         activatedRoute = new MockActivatedRoute()
+        orderHistoryService = {
+            getConfirmation: vi.fn().mockName("OrderHistoryService.getConfirmation")
+        }
+        orderHistoryService.getConfirmation.mockReturnValue(of(new Blob()))
         addressService = {
             getById: vi.fn().mockName("AddressService.getById")
         }
@@ -73,6 +79,7 @@ describe('OrderCompletionComponent', () => {
                 { provide: BasketService, useValue: basketService },
                 { provide: ConfigurationService, useValue: configurationService },
                 { provide: AddressService, useValue: addressService },
+                { provide: OrderHistoryService, useValue: orderHistoryService },
                 provideHttpClient(withInterceptorsFromDi()),
                 provideHttpClientTesting(),
                 provideZoneChangeDetection()
@@ -162,5 +169,15 @@ describe('OrderCompletionComponent', () => {
         console.log = vi.fn()
         component.ngOnInit()
         expect(console.log).toHaveBeenCalledWith('Error')
+    })
+
+    it('should open the order confirmation PDF fetched with the signed-in user\'s credentials', () => {
+        const pdfWindow = { location: { href: '' }, close: vi.fn() }
+        vi.spyOn(window, 'open').mockReturnValue(pdfWindow as any)
+        URL.createObjectURL = vi.fn().mockReturnValue('blob:confirmation')
+        component.orderId = 'ad9b-96017e7cb1ae7bf9'
+        component.openConfirmationPDF()
+        expect(orderHistoryService.getConfirmation).toHaveBeenCalledWith('ad9b-96017e7cb1ae7bf9')
+        expect(pdfWindow.location.href).toBe('blob:confirmation')
     })
 })

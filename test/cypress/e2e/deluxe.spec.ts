@@ -15,7 +15,7 @@ describe('/#/deluxe-membership', () => {
   })
 
   describe('challenge "freeDeluxe"', () => {
-    it('should upgrade to deluxe for free by making a post request to /rest/deluxe-membership by setting the paymentMode parameter to null', () => {
+    it('should not be possible to upgrade to deluxe for free by omitting the paymentMode parameter', () => {
       cy.login({
         email: 'jim',
         password: 'ncc-1701'
@@ -25,12 +25,14 @@ describe('/#/deluxe-membership', () => {
         cy.request({
           url: '/rest/deluxe-membership',
           method: 'POST',
+          failOnStatusCode: false,
           headers: { Authorization: `Bearer ${token?.value}` }
         }).then((response) => {
-          expect(response.body.status).contains('success')
+          expect(response.status).to.eq(400)
+          expect(response.body.status).to.eq('error')
         })
       })
-      cy.expectChallengeSolved({ challenge: 'Deluxe Fraud' })
+      cy.expectChallengeUnsolved({ challenge: 'Deluxe Fraud' })
     })
   })
 })
