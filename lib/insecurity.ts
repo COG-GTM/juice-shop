@@ -178,7 +178,8 @@ export const userEmailFrom = ({ headers }: any) => {
 const couponTag = (discount: number, date: Date) => crypto.createHmac('sha256', couponKey).update(`${utils.toMMMYY(date)}-${discount}`).digest().subarray(0, 6)
 
 export const generateCoupon = (discount: number, date = new Date()) => {
-  const value = Number.isInteger(discount) && discount >= 1 && discount <= 99 ? discount : 0
+  const percent = Math.floor(discount)
+  const value = percent >= 1 && percent <= 99 ? percent : 0
   return Buffer.concat([Buffer.from([value]), couponTag(value, date)]).toString('base64url')
 }
 

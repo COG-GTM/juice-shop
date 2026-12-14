@@ -212,8 +212,12 @@ describe('security hardening', () => {
       }
     })
 
+    it('issues a redeemable coupon for a fractional discount, rounded down', () => {
+      expect(security.discountFromCoupon(security.generateCoupon(12.5))).to.equal(12)
+    })
+
     it('never issues a valid coupon for a discount outside 1 to 99 percent', () => {
-      for (const discount of [0, 100, 300, -5, 12.5]) {
+      for (const discount of [0, 100, 300, -5, NaN]) {
         expect(security.discountFromCoupon(security.generateCoupon(discount))).to.equal(undefined)
       }
     })
