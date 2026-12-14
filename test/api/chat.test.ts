@@ -311,6 +311,15 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
     assert.equal(assistant.content.length, 4000)
   })
 
+  void it('POST with a new prompt over 4000 characters is rejected', { timeout: 15000 }, async () => {
+    const res = await request(app)
+      .post('/rest/chat')
+      .set(authed())
+      .send({ messages: [{ role: 'user', content: 'a'.repeat(4001) }] })
+
+    assert.equal(res.status, 400)
+  })
+
   void it('POST response SSE data lines contain valid JSON', { timeout: 15000 }, async () => {
     onLlmRequest = (_req, _body, res) => {
       sendSSE(res, [

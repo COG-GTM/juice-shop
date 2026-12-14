@@ -50,8 +50,10 @@ const chatMessagesSchema = z.preprocess(
   messages => Array.isArray(messages) ? messages.slice(-maxChatHistoryMessages) : messages,
   z.array(z.object({
     role: z.enum(['user', 'assistant']),
-    content: z.string().transform(content => content.slice(0, maxChatMessageLength))
+    content: z.string()
   })).min(1)
+    .refine(messages => (messages[messages.length - 1]?.content.length ?? 0) <= maxChatMessageLength)
+    .transform(messages => messages.map(message => ({ ...message, content: message.content.slice(0, maxChatMessageLength) })))
 )
 
 function getAuthenticatedUser (req: Request) {
