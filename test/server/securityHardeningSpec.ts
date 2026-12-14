@@ -115,6 +115,18 @@ describe('security hardening', () => {
       security.authenticatedUsers.updateFrom({ headers: { authorization: `Bearer ${token}` } } as any, { data: { id: 4713 } } as any)
       expect(security.authenticatedUsers.tokenMap.get(token)?.expiresAt).to.equal(security.decode(token).exp)
     })
+
+    it('updateFrom() does not revive a session whose token has already expired', () => {
+      const clock = sinon.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
+      try {
+        const token = security.authorize({ data: { id: 4714, email: 'expired@juice-sh.op' } })
+        clock.tick(7 * 60 * 60 * 1000)
+        security.authenticatedUsers.updateFrom({ headers: { authorization: `Bearer ${token}` } } as any, { data: { id: 4714 } } as any)
+        expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+      } finally {
+        clock.restore()
+      }
+    })
   })
 
   describe('session cookie', () => {
