@@ -36,6 +36,16 @@ describe('mongodb', () => {
     await expectRejection(db.ordersCollection.find({ orderId: { $regex: '.*' } }))
   })
 
+  it('rejects unsupported selectors even when no document is compared', async () => {
+    const empty = new db.Collection('empty')
+    await expectRejection(empty.find({ $where: 'true' }))
+    await expectRejection(empty.findOne({ orderId: { $regex: '.*' } }))
+    await expectRejection(empty.count({ $where: 'true' }))
+    await expectRejection(empty.update({ $where: 'true' }, { $set: { a: 1 } }))
+    await db.ordersCollection.insert({ orderId: 'mongodb-spec-short-circuit' })
+    await expectRejection(db.ordersCollection.find({ orderId: 'no-such-order', $where: 'true' }))
+  })
+
   it('finds documents by field equality and $ne/$in operators', async () => {
     const _id = await db.reviewsCollection.insert({ product: 4242, message: 'spec', author: 'a@b.c', likesCount: 0, likedBy: ['x@y.z'] })
     expect(await db.reviewsCollection.findOne({ _id })).to.include({ product: 4242, message: 'spec' })

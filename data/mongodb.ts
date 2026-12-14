@@ -40,13 +40,17 @@ function matchesCondition (fieldValue: unknown, condition: unknown) {
   })
 }
 
+const supportedQueryOperators = new Set(['$eq', '$ne', '$in', '$nin'])
+
+function assertSupportedQuery (query: Query) {
+  for (const [field, condition] of Object.entries(query)) {
+    const unsupported = field.startsWith('$') ? field : isOperatorObject(condition) ? Object.keys(condition).find(operator => !supportedQueryOperators.has(operator)) : undefined
+    if (unsupported !== undefined) throw new Error(`Unsupported query operator: ${unsupported}`)
+  }
+}
+
 function matches (doc: Document, query: Query) {
-  return Object.entries(query).every(([field, condition]) => {
-    if (field.startsWith('$')) {
-      throw new Error(`Unsupported query operator: ${field}`)
-    }
-    return matchesCondition(doc[field], condition)
-  })
+  return Object.entries(query).every(([field, condition]) => matchesCondition(doc[field], condition))
 }
 
 function applyModifier (doc: Document, modifier: Record<string, Record<string, any>>) {
@@ -86,19 +90,23 @@ export class Collection {
   }
 
   async find (query: Query = {}): Promise<any[]> {
+    assertSupportedQuery(query)
     return this.docs.filter(doc => matches(doc, query)).map(doc => structuredClone(doc))
   }
 
   async findOne (query: Query = {}): Promise<any> {
+    assertSupportedQuery(query)
     const doc = this.docs.find(doc => matches(doc, query))
     return doc === undefined ? undefined : structuredClone(doc)
   }
 
   async count (query: Query = {}): Promise<number> {
+    assertSupportedQuery(query)
     return this.docs.filter(doc => matches(doc, query)).length
   }
 
   async update (query: Query, modifier: Record<string, Record<string, any>>, { multi = false }: { multi?: boolean } = {}): Promise<UpdateResult> {
+    assertSupportedQuery(query)
     const targets = multi ? this.docs.filter(doc => matches(doc, query)) : this.docs.filter(doc => matches(doc, query)).slice(0, 1)
     const updatedDocs = targets.map(doc => {
       const updated = structuredClone(doc)
