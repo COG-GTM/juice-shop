@@ -70,7 +70,7 @@ describe('untrusted parsing regressions', () => {
     it('classifies public and non-public addresses', () => {
       expect(utils.isPublicIpAddress('93.184.216.34')).to.equal(true)
       expect(utils.isPublicIpAddress('2606:4700:4700::1111')).to.equal(true)
-      for (const address of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1']) {
+      for (const address of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', 'fec0::1', '64:ff9b:1::a00:1']) {
         expect(utils.isPublicIpAddress(address), address).to.equal(false)
       }
     })
