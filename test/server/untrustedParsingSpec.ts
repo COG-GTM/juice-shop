@@ -113,6 +113,22 @@ describe('untrusted parsing regressions', () => {
       expect(error).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
     })
 
+    it('closes the connection instead of reading the body of an error or redirect response', async () => {
+      sinon.stub(net.BlockList.prototype, 'check').returns(false)
+      for (const head of ['HTTP/1.1 500 Internal Server Error', `HTTP/1.1 302 Found\r\nLocation: ${baseUrl}/next`]) {
+        let closed = false
+        respond = (socket) => {
+          socket.write(`${head}\r\nContent-Length: 104857600\r\n\r\n`)
+          const timer = setInterval(() => { socket.write(Buffer.alloc(64 * 1024)) }, 10)
+          socket.on('close', () => { closed = true; clearInterval(timer) })
+          socket.on('error', () => { clearInterval(timer) })
+        }
+        try { await utils.fetchFromPublicUrl(`${baseUrl}/drain`, 1024, 5000, 0) } catch {}
+        await new Promise(resolve => setTimeout(resolve, 500))
+        expect(closed, head).to.equal(true)
+      }
+    })
+
     it('rejects an unexpected protocol upgrade instead of hanging', async () => {
       sinon.stub(net.BlockList.prototype, 'check').returns(false)
       respond = (socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n') }

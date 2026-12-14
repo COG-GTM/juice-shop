@@ -165,7 +165,7 @@ export const fetchFromPublicUrl = async (url: string, maxBytes: number, timeoutM
     const request = client.get(target, { lookup: publicOnlyLookup, signal: AbortSignal.timeout(timeoutMs) }, (response) => {
       const status = response.statusCode ?? 0
       if (status >= 300 && status < 400 && response.headers.location) {
-        response.resume()
+        response.destroy()
         if (redirectsLeft <= 0) {
           reject(new Error('Too many redirects'))
           return
@@ -181,7 +181,7 @@ export const fetchFromPublicUrl = async (url: string, maxBytes: number, timeoutM
         return
       }
       if (status < 200 || status >= 300) {
-        response.resume()
+        response.destroy()
         reject(new Error(`Unexpected status code ${status}`))
         return
       }
