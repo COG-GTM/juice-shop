@@ -33,14 +33,25 @@ export function resetPassword () {
       res.status(401).send(res.__('New and repeated password do not match.'))
       return
     }
-    const accountKey = String(email).toLowerCase()
-    const failures = failedResetAttempts.get(accountKey)
-    if (failures && Date.now() - failures.firstFailureAt > RESET_LOCKOUT_WINDOW_MS) {
+    const accountKey = String(email)
+    const now = Date.now()
+    let failures = failedResetAttempts.get(accountKey)
+    if (failures && now - failures.firstFailureAt > RESET_LOCKOUT_WINDOW_MS) {
       failedResetAttempts.delete(accountKey)
-    } else if (failures && failures.count >= MAX_FAILED_RESET_ATTEMPTS) {
+      failures = undefined
+    }
+    if (failures && failures.count >= MAX_FAILED_RESET_ATTEMPTS) {
       res.status(429).send('Too many failed attempts. Please try again later.')
       return
     }
+    if (!failures) {
+      for (const [key, entry] of failedResetAttempts) {
+        if (now - entry.firstFailureAt > RESET_LOCKOUT_WINDOW_MS) failedResetAttempts.delete(key)
+      }
+      failures = { count: 0, firstFailureAt: now }
+      failedResetAttempts.set(accountKey, failures)
+    }
+    failures.count++
     try {
       const data = await SecurityAnswerModel.findOne({
         include: [{
@@ -49,15 +60,12 @@ export function resetPassword () {
         }]
       })
       const user = data != null && security.hmac(String(answer)) === data.answer ? await UserModel.findByPk(data.UserId) : null
-      if (user && user.role !== security.roles.admin) {
+      if (user && user.role !== security.roles.admin && user.role !== security.roles.accounting) {
         failedResetAttempts.delete(accountKey)
         await user.update({ password: newPassword })
         verifySecurityAnswerChallenges(user)
         res.json({ user: { id: user.id, email: user.email } })
       } else {
-        const current = failedResetAttempts.get(accountKey) ?? { count: 0, firstFailureAt: Date.now() }
-        current.count++
-        failedResetAttempts.set(accountKey, current)
         res.status(401).send(res.__('Wrong answer to security question.'))
       }
     } catch (error) {
