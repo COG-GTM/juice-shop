@@ -6,6 +6,7 @@
 import { type Request, type Response, type NextFunction } from 'express'
 import { BasketItemModel } from '../models/basketitem'
 import { QuantityModel } from '../models/quantity'
+import { BasketModel } from '../models/basket'
 import * as challengeUtils from '../lib/challengeUtils'
 
 import * as utils from '../lib/utils'
@@ -27,16 +28,17 @@ export function addBasketItem () {
     const body = Object.fromEntries(result.map(({ key, value }) => [key, value]))
 
     const user = security.authenticatedUsers.from(req)
-    if (body.BasketId != null && body.BasketId !== 'undefined' && Number(user?.bid) !== Number(body.BasketId)) {
-      res.status(401).send('{\'error\' : \'Invalid BasketId\'}')
-      return
-    }
-    const basketItemInstance = BasketItemModel.build({
-      ProductId: body.ProductId,
-      BasketId: user?.bid as number,
-      quantity: body.quantity
-    })
     try {
+      const bid = user?.bid ?? (user?.data?.id ? (await BasketModel.findOne({ where: { UserId: user.data.id } }))?.id : undefined)
+      if (body.BasketId != null && body.BasketId !== 'undefined' && Number(bid) !== Number(body.BasketId)) {
+        res.status(401).send('{\'error\' : \'Invalid BasketId\'}')
+        return
+      }
+      const basketItemInstance = BasketItemModel.build({
+        ProductId: body.ProductId,
+        BasketId: bid as number,
+        quantity: body.quantity
+      })
       const addedBasketItem = await basketItemInstance.save()
       res.json({ status: 'success', data: addedBasketItem })
     } catch (error) {
@@ -59,6 +61,10 @@ export function quantityCheckBeforeBasketItemUpdate () {
       const item = await BasketItemModel.findOne({ where: { id: req.params.id } })
       const user = security.authenticatedUsers.from(req)
       challengeUtils.solveIf(challenges.basketManipulateChallenge, () => { return user && req.body.BasketId && user.bid != req.body.BasketId }) // eslint-disable-line eqeqeq
+      if (item != null && (await BasketModel.findOne({ where: { id: item.BasketId } }))?.UserId !== user?.data?.id) {
+        res.status(403).json({ error: 'Invalid BasketItem' })
+        return
+      }
       if (req.body.quantity !== undefined) {
         if (item == null) {
           throw new Error('No such item found!')

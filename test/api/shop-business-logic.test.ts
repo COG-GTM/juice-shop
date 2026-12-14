@@ -105,6 +105,26 @@ void describe('basket ownership', () => {
     assert.equal(res.status, 400)
     assert.equal(await BasketItemModel.count({ where: { BasketId: 1, ProductId: 1, quantity: 1 } }), 0)
   })
+
+  void it('PUT quantity of another customer\'s basket item is refused', async () => {
+    const item = await BasketItemModel.findOne({ where: { BasketId: 1 } })
+    assert.ok(item)
+    const res = await request(app).put('/api/BasketItems/' + item.id).set(jim.header).send({ quantity: 1 })
+    assert.equal(res.status, 403)
+    assert.equal((await BasketItemModel.findByPk(item.id))?.quantity, item.quantity)
+  })
+
+  void it('POST basket item still reaches the own basket after a session refresh without a basket id', async () => {
+    const user = await UserModel.findByPk(jim.id)
+    assert.ok(user)
+    const refreshedUser = utils.queryResultToJson(user)
+    const token = security.authorize(refreshedUser)
+    security.authenticatedUsers.put(token, refreshedUser)
+    const res = await request(app).post('/api/BasketItems').set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' }).send({ BasketId: jim.bid, ProductId: 5, quantity: 1 })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.BasketId, jim.bid)
+    await BasketItemModel.destroy({ where: { id: res.body.data.id } })
+  })
 })
 
 void describe('basket quantities', () => {
