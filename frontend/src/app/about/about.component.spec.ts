@@ -125,7 +125,7 @@ describe('AboutComponent', () => {
         expect(component.nftUrl).toBe('NFT')
     })
 
-    it('should render feedback comments in the slideshow as escaped text', () => {
+    it('should strip unsafe markup from feedback comments in the slideshow', () => {
         feedbackService.find.mockReturnValue(of([{ comment: '<iframe src="javascript:alert(`xss`)">', rating: 5 }]))
         const addImage = vi.fn()
         vi.spyOn(TestBed.inject(Gallery), 'ref').mockReturnValue({ addImage } as any)
@@ -133,6 +133,16 @@ describe('AboutComponent', () => {
 
         const args = addImage.mock.calls[0][0].args
         expect(typeof args).toBe('string')
-        expect(args).toContain('<p class="feedback-comment">&lt;iframe src="javascript:alert(`xss`)"&gt;</p>')
+        expect(args).not.toContain('iframe')
+        expect(args).not.toContain('javascript:')
+    })
+
+    it('should keep safe formatting of feedback comments in the slideshow', () => {
+        feedbackService.find.mockReturnValue(of([{ comment: 'Broken!<br><em>Support Team: Sorry</em>', rating: 2 }]))
+        const addImage = vi.fn()
+        vi.spyOn(TestBed.inject(Gallery), 'ref').mockReturnValue({ addImage } as any)
+        component.ngOnInit()
+
+        expect(addImage.mock.calls[0][0].args).toContain('<p class="feedback-comment">Broken!<br><em>Support Team: Sorry</em></p>')
     })
 })

@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Component, type OnInit, inject } from '@angular/core'
+import { Component, type OnInit, SecurityContext, inject } from '@angular/core'
+import { DomSanitizer } from '@angular/platform-browser'
 import { ConfigurationService } from '../Services/configuration.service'
 import { FeedbackService } from '../Services/feedback.service'
 import { Gallery, type GalleryRef, GalleryComponent, GalleryImageDef } from 'ng-gallery'
@@ -29,6 +30,7 @@ library.add(faFacebook, faTwitter, faSlack, faReddit, faNewspaper, faStar, fasSt
 export class AboutComponent implements OnInit {
   private readonly configurationService = inject(ConfigurationService)
   private readonly feedbackService = inject(FeedbackService)
+  private readonly sanitizer = inject(DomSanitizer)
   private readonly gallery = inject(Gallery)
 
   public blueSkyUrl?: string
@@ -111,10 +113,8 @@ export class AboutComponent implements OnInit {
       .subscribe((feedbacks) => {
         for (let i = 0; i < feedbacks.length; i++) {
 
-          const commentElement = document.createElement('p')
-          commentElement.className = 'feedback-comment'
-          commentElement.textContent = feedbacks[i].comment
-          feedbacks[i].comment = `<figcaption>${commentElement.outerHTML}<div class="feedback-stars">(${this.stars[feedbacks[i].rating]})</div></figcaption>`
+          const comment = this.sanitizer.sanitize(SecurityContext.HTML, feedbacks[i].comment) ?? ''
+          feedbacks[i].comment = `<figcaption><p class="feedback-comment">${comment}</p><div class="feedback-stars">(${this.stars[feedbacks[i].rating]})</div></figcaption>`
 
           this.galleryRef.addImage({
             src: this.images[i % this.images.length],
