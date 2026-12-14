@@ -122,6 +122,20 @@ void describe('WebSocket security', () => {
     assert.equal(challenges.closeNotificationsChallenge.solved, false)
   })
 
+  void it('a malformed handshake token is treated as anonymous without crashing the server', async () => {
+    challenges.closeNotificationsChallenge.solved = false
+    const malformed = await connect({ auth: { token: 'abc.def.ghi' } })
+    clients.push(malformed)
+
+    malformed.emit('verifyCloseNotificationsChallenge', [1, 2])
+    await settle()
+
+    assert.equal(challenges.closeNotificationsChallenge.solved, false)
+    const next = await connect()
+    clients.push(next)
+    assert.equal(next.connected, true)
+  })
+
   void it('a token cookie alone does not authenticate a socket', async () => {
     challenges.closeNotificationsChallenge.solved = false
     const cookieOnly = await connect({ extraHeaders: { cookie: `token=${token}` } })

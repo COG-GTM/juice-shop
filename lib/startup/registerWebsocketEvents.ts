@@ -39,7 +39,10 @@ const registerWebsocketEvents = (server: any) => {
     }
 
     const token: unknown = socket.handshake.auth?.token
-    const authenticated = typeof token === 'string' && security.verify(token) && !!(security.decode(token) as { data?: { id?: number } } | undefined)?.data?.id
+    let authenticated = false
+    try {
+      authenticated = typeof token === 'string' && security.verify(token) && !!(security.decode(token) as { data?: { id?: number } } | undefined)?.data?.id
+    } catch {}
     socket.join(authenticated ? challengeUtils.authenticatedSocketsRoom : challengeUtils.anonymousSocketsRoom)
 
     notifications.forEach((notification: any) => {
