@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: MIT
  */
 
+import crypto from 'node:crypto'
 import request from 'supertest'
 import { generateSync } from 'otplib'
 import type { Express } from 'express'
 import * as security from '../../../lib/insecurity'
+import { UserModel } from '../../../models/user'
 
 const jsonHeader = { 'content-type': 'application/json' }
 
@@ -79,4 +81,12 @@ export async function register (app: Express, { email, password, totpSecret }: {
   }
 
   return res
+}
+
+export async function setSeededUserPassword (email: string) {
+  const user = await UserModel.findOne({ where: { email } })
+  if (!user) throw new Error(`Seeded user '${email}' not found`)
+  const password = crypto.randomBytes(16).toString('hex')
+  await user.update({ password })
+  return password
 }

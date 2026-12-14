@@ -110,7 +110,7 @@ void describe('/rest/products/search', () => {
     assert.ok(benderMatch, 'Expected bender user in UNION SELECT results')
 
     const bjoernMatch = res.body.data.find((item: any) =>
-      item.id === 4 && item.price === 'bjoern.kimminich@gmail.com' && item.deluxePrice === security.hash('bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=')
+      item.id === 4 && item.price === 'bjoern.kimminich@gmail.com'
     )
     assert.ok(bjoernMatch, 'Expected bjoern user in UNION SELECT results')
 
@@ -118,11 +118,6 @@ void describe('/rest/products/search', () => {
       item.id === 5 && item.price === `ciso@${config.get<string>('application.domain')}` && item.deluxePrice === security.hash('mDLx?94T~1CfVfZMzw@sJ9f?s3L6lbMqE70FfI8^54jbNikY5fymx7c!YbJb')
     )
     assert.ok(cisoMatch, 'Expected ciso user in UNION SELECT results')
-
-    const supportMatch = res.body.data.find((item: any) =>
-      item.id === 6 && item.price === `support@${config.get<string>('application.domain')}` && item.deluxePrice === security.hash('J6aVjTgOpRs@?5l!Zkq2AYnCE@RF$P')
-    )
-    assert.ok(supportMatch, 'Expected support user in UNION SELECT results')
   })
 
   void it('GET product search can create UNION SELECT with sqlite_master table and required column', async () => {
