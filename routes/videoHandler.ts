@@ -4,6 +4,7 @@
  */
 
 import fs from 'node:fs'
+import path from 'node:path'
 import config from 'config'
 import { pipeline } from 'node:stream'
 import { type NextFunction, type Request, type Response } from 'express'
@@ -88,13 +89,17 @@ async function renderPromotionPage () {
 }
 
 function escapeScriptText (text: string) {
-  return text.replace(/<(\/|!--)/gi, '<\\$1')
+  return text.replace(/<(\/script|!--)/gi, '<\\$1')
 }
 
 function getSubsFromFile () {
   const subtitles = config.get<string>('application.promotion.subtitles') ?? 'owasp_promo.vtt'
-  const data = fs.readFileSync('frontend/dist/frontend/assets/public/videos/' + utils.extractFilename(subtitles), 'utf8')
-  return data.toString()
+  const videosFolder = path.resolve('frontend/dist/frontend/assets/public/videos')
+  const file = path.resolve(videosFolder, utils.isUrl(subtitles) ? utils.extractFilename(subtitles) : subtitles)
+  if (!file.startsWith(videosFolder + path.sep)) {
+    throw new Error('Subtitles file must be inside the videos folder')
+  }
+  return fs.readFileSync(file, 'utf8')
 }
 
 function videoPath () {
