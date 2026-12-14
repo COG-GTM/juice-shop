@@ -135,7 +135,7 @@ export class ChatConversationComponent implements OnInit {
           const updated = [...prev]
           updated[assistantIndex] = {
             role: 'assistant',
-            content: 'CHATBOT_ERROR_LLM_UNREACHABLE',
+            content: chunk.error === 'unauthorized' ? 'CHATBOT_ERROR_LOGIN_REQUIRED' : 'CHATBOT_ERROR_LLM_UNREACHABLE',
             error: true
           }
           return updated

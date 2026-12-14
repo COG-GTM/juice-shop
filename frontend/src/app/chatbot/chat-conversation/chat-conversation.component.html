@@ -12,6 +12,9 @@
     <div class="chat-bubble" [class.user]="message.role === 'user'" [class.assistant]="message.role === 'assistant'" [class.error]="message.error">
       @if (message.error) {
         <span class="message-content">{{ message.content.trim() | translate }}</span>
+        @if (message.content === 'CHATBOT_ERROR_LOGIN_REQUIRED') {
+          <a routerLink="/login" class="login-link">{{ 'BTN_LOGIN' | translate }}</a>
+        }
       } @else {
         <span class="message-content">{{ message.content.trim() }}</span>
       }

@@ -225,4 +225,17 @@ describe('ChatConversationComponent', () => {
         component.ngOnInit()
         expect(component.showToolCalls()).toBe(false)
     })
+
+    it('should ask anonymous users to log in instead of blaming the AI endpoint', async () => {
+        async function* unauthorizedStream() {
+            yield { error: 'unauthorized' }
+        }
+        chatService.streamMessages.mockReturnValue(unauthorizedStream())
+
+        await component.sendMessage('Hi')
+        fixture.detectChanges()
+
+        expect(component.messages()[1]).toEqual({ role: 'assistant', content: 'CHATBOT_ERROR_LOGIN_REQUIRED', error: true })
+        expect(fixture.nativeElement.querySelector('.chat-bubble.error .login-link')).toBeTruthy()
+    })
 })
