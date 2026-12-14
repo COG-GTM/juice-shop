@@ -77,7 +77,8 @@ describe('/rest/products/reviews', () => {
     it('should count concurrent likes of one user only once', () => {
       cy.window().then(async () => {
         const reviewsUrl = `${Cypress.config('baseUrl')}/rest/products/1/reviews`
-        const reviewId = (await (await fetch(reviewsUrl)).json()).data[0]._id
+        const reviews = await (await fetch(reviewsUrl, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })).json()
+        const reviewId = reviews.data.find((review: { liked: boolean }) => !review.liked)._id
         const like = async () => await fetch(`${Cypress.config('baseUrl')}/rest/products/reviews`, {
           method: 'POST',
           headers: {
@@ -87,7 +88,8 @@ describe('/rest/products/reviews', () => {
           body: JSON.stringify({ id: reviewId })
         })
         const statuses = (await Promise.all([like(), like(), like()])).map(response => response.status)
-        expect(statuses.filter(status => status === 200)).to.have.length.at.most(1)
+        expect(statuses.filter(status => status === 200)).to.have.length(1)
+        expect(statuses.filter(status => status === 403)).to.have.length(2)
       })
     })
   })
