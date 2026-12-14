@@ -16,6 +16,7 @@ import type { Express } from 'express'
 import * as security from '../../lib/insecurity'
 import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
+import { failedResetAttempts } from '../../routes/resetPassword'
 
 const jsonHeader = { 'content-type': 'application/json' }
 const domain = config.get<string>('application.domain')
@@ -216,6 +217,13 @@ void describe('password reset', () => {
 
     const res = await resetPassword(email, 'Correct Answer')
     assert.equal(res.status, 200)
+  })
+
+  void it('tracks failed attempts under a fixed-size key, whatever the address length', async () => {
+    await resetPassword(`${'a'.repeat(20000)}@juice-sh.op`, 'wrong')
+
+    assert.ok(failedResetAttempts.size > 0)
+    for (const key of failedResetAttempts.keys()) assert.equal(key.length, 64)
   })
 
   void it('does not allow resetting an accounting account with a security answer', async () => {

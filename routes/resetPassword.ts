@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import crypto from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 
 import { SecurityAnswerModel } from '../models/securityAnswer'
@@ -13,7 +14,7 @@ import { UserModel } from '../models/user'
 
 const MAX_FAILED_RESET_ATTEMPTS = 5
 const RESET_LOCKOUT_WINDOW_MS = 15 * 60 * 1000
-const failedResetAttempts = new Map<string, { count: number, firstFailureAt: number }>()
+export const failedResetAttempts = new Map<string, { count: number, firstFailureAt: number }>()
 let lastResetSweepAt = 0
 
 export function resetPassword () {
@@ -34,7 +35,7 @@ export function resetPassword () {
       res.status(401).send(res.__('New and repeated password do not match.'))
       return
     }
-    const accountKey = String(email)
+    const accountKey = crypto.createHash('sha256').update(String(email)).digest('hex')
     const now = Date.now()
     let failures = failedResetAttempts.get(accountKey)
     if (failures && now - failures.firstFailureAt > RESET_LOCKOUT_WINDOW_MS) {
