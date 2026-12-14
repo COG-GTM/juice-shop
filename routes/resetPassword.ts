@@ -14,6 +14,7 @@ import { UserModel } from '../models/user'
 const MAX_FAILED_RESET_ATTEMPTS = 5
 const RESET_LOCKOUT_WINDOW_MS = 15 * 60 * 1000
 const failedResetAttempts = new Map<string, { count: number, firstFailureAt: number }>()
+let lastResetSweepAt = 0
 
 export function resetPassword () {
   return async ({ body, connection }: Request, res: Response, next: NextFunction) => {
@@ -45,8 +46,11 @@ export function resetPassword () {
       return
     }
     if (!failures) {
-      for (const [key, entry] of failedResetAttempts) {
-        if (now - entry.firstFailureAt > RESET_LOCKOUT_WINDOW_MS) failedResetAttempts.delete(key)
+      if (now - lastResetSweepAt > RESET_LOCKOUT_WINDOW_MS) {
+        lastResetSweepAt = now
+        for (const [key, entry] of failedResetAttempts) {
+          if (now - entry.firstFailureAt > RESET_LOCKOUT_WINDOW_MS) failedResetAttempts.delete(key)
+        }
       }
       failures = { count: 0, firstFailureAt: now }
       failedResetAttempts.set(accountKey, failures)

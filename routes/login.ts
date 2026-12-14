@@ -18,11 +18,15 @@ import * as utils from '../lib/utils'
 const SECOND_FACTOR_TOKEN_TTL_MS = 5 * 60 * 1000
 export const MAX_SECOND_FACTOR_ATTEMPTS = 5
 export const pendingSecondFactorLogins = new Map<string, { userId: number, expiresAt: number, failedAttempts: number }>()
+let lastPendingSweepAt = 0
 
 function issueSecondFactorToken (userId: number) {
   const now = Date.now()
-  for (const [token, pending] of pendingSecondFactorLogins) {
-    if (pending.expiresAt <= now) pendingSecondFactorLogins.delete(token)
+  if (now - lastPendingSweepAt > SECOND_FACTOR_TOKEN_TTL_MS) {
+    lastPendingSweepAt = now
+    for (const [token, pending] of pendingSecondFactorLogins) {
+      if (pending.expiresAt <= now) pendingSecondFactorLogins.delete(token)
+    }
   }
   const tmpToken = crypto.randomBytes(32).toString('hex')
   pendingSecondFactorLogins.set(tmpToken, { userId, expiresAt: now + SECOND_FACTOR_TOKEN_TTL_MS, failedAttempts: 0 })
