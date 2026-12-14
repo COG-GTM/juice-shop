@@ -8,7 +8,17 @@ import { type Request, type Response } from 'express'
 
 export function repeatNotification () {
   return ({ query }: Request, res: Response) => {
-    const challengeName: string = decodeURIComponent(query.challenge as string)
+    if (typeof query.challenge !== 'string') {
+      res.sendStatus(200)
+      return
+    }
+    let challengeName: string
+    try {
+      challengeName = decodeURIComponent(query.challenge)
+    } catch {
+      res.sendStatus(200)
+      return
+    }
     const challenge = challengeUtils.findChallengeByName(challengeName)
 
     if (challenge?.solved) {

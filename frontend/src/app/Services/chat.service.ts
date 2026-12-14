@@ -81,8 +81,8 @@ export class ChatService {
           resolve?.()
         }
       },
-      error: () => {
-        chunks.push({ error: 'connection_failed' })
+      error: (err) => {
+        chunks.push({ error: err?.status === 401 ? 'unauthorized' : 'connection_failed' })
         done = true
         resolve?.()
       },

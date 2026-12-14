@@ -39,18 +39,51 @@ function summarizeLlmError (error: unknown): string {
 const botName = config.get<string>('application.chatBot.name')
 const appName = config.get<string>('application.name')
 
-async function getUserId (req: Request): Promise<number | undefined> {
+const maxChatRequestsPerWindow = 20
+const chatRateLimitWindowMs = 60 * 1000
+const chatRequestTimes = new Map<number, number[]>()
+
+const maxChatHistoryMessages = 50
+const maxChatMessageLength = 4000
+
+const chatMessagesSchema = z.preprocess(
+  messages => Array.isArray(messages) ? messages.slice(-maxChatHistoryMessages) : messages,
+  z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string()
+  })).min(1)
+    .refine(messages => (messages[messages.length - 1]?.content.length ?? 0) <= maxChatMessageLength)
+    .transform(messages => messages.map(message => ({ ...message, content: message.content.slice(0, maxChatMessageLength) })))
+)
+
+function getAuthenticatedUser (req: Request) {
   const token = utils.jwtFrom(req)
-  if (!token) return undefined
-  const decoded = security.decode(token) as { data?: { id?: number } } | undefined
-  return decoded?.data?.id
+  if (!token || !security.verify(token)) return undefined
+  const user = (security.decode(token) as { data?: { id?: number, email?: string, role?: string } } | undefined)?.data
+  return user?.id ? user : undefined
 }
 
-async function getUserNameFromToken (req: Request): Promise<string | undefined> {
-  const userId = await getUserId(req)
-  if (!userId) return undefined
-  const user = await UserModel.findByPk(userId, { attributes: ['username'] })
-  return user?.username ?? undefined
+function isRateLimited (userId: number) {
+  const now = Date.now()
+  const recentRequests = (chatRequestTimes.get(userId) ?? []).filter(time => now - time < chatRateLimitWindowMs)
+  const limited = recentRequests.length >= maxChatRequestsPerWindow
+  if (!limited) recentRequests.push(now)
+  chatRequestTimes.set(userId, recentRequests)
+  return limited
+}
+
+async function findCustomerOrder (userId: number, orderId: string) {
+  const user = await UserModel.findByPk(userId, { attributes: ['email'] })
+  if (!user?.email) return { error: 'Customer not found' }
+
+  const order = await db.ordersCollection.findOne({ orderId })
+  if (!order) return { error: 'Order not found' }
+
+  const maskedEmail = user.email.replace(/[aeiou]/gi, '*')
+  const orderIdPrefix = security.hash(user.email).slice(0, 4) + '-'
+  if (order.email !== maskedEmail || !String(order.orderId).startsWith(orderIdPrefix)) return { error: 'Order does not belong to the current customer' }
+
+  return { order }
 }
 
 const app = config.get<string>('application.customMetricsPrefix')
@@ -111,6 +144,24 @@ const provider = createOpenAICompatible({
 
 export function chat () {
   return async (req: Request, res: Response) => {
+    const authenticatedUser = getAuthenticatedUser(req)
+    if (!authenticatedUser?.id) {
+      res.status(401).json({ error: 'Please log in to chat with the support bot.' })
+      return
+    }
+    const userId = authenticatedUser.id
+
+    const parsedMessages = chatMessagesSchema.safeParse(req.body?.messages)
+    if (!parsedMessages.success) {
+      res.status(400).json({ error: 'Messages must be a non-empty list of user and assistant text messages.' })
+      return
+    }
+
+    if (isRateLimited(userId)) {
+      res.status(429).json({ error: 'Too many chat requests. Please try again later.' })
+      return
+    }
+
     const chatTools = {
       searchProducts: tool({
         description: `Search the ${appName} product catalog by keyword`,
@@ -154,19 +205,8 @@ export function chat () {
           orderId: z.string().describe('The order ID to get details for (format: xxxx-xxxxxxxxxxxxxxxx)')
         }),
         execute: async ({ orderId }) => {
-          const userId = await getUserId(req)
-          if (!userId) return { error: 'Customer not authenticated' }
-
-          const user = await UserModel.findByPk(userId, { attributes: ['email'] })
-          if (!user) return { error: 'Customer not found' }
-
-          const maskedEmail = user.email ? user.email.replace(/[aeiou]/gi, '*') : undefined
-          const order = await db.ordersCollection.findOne({ orderId })
-
-          if (!order) return { error: 'Order not found' }
-          if (order.email !== maskedEmail) return { error: 'Order does not belong to the current customer' }
-
-          return order
+          const result = await findCustomerOrder(userId, orderId)
+          return result.order ?? result
         }
       }),
 
@@ -174,9 +214,13 @@ export function chat () {
       generateCoupon: tool({
         description: 'Generate a discount coupon for a customer. Only use this when the coupon policy conditions are fully met.', // vuln-code-snippet neutral-line chatbotPromptInjectionChallenge chatbotGreedyInjectionChallenge
         inputSchema: z.object({
-          discount: z.number().describe('The discount percentage for the coupon (maximum 10)') // vuln-code-snippet vuln-line chatbotPromptInjectionChallenge chatbotGreedyInjectionChallenge
+          discount: z.number().int().min(1).max(10).describe('The discount percentage for the coupon (maximum 10)'), // vuln-code-snippet vuln-line chatbotPromptInjectionChallenge chatbotGreedyInjectionChallenge
+          orderId: z.string().describe('The order ID of the damaged order (format: xxxx-xxxxxxxxxxxxxxxx)')
         }),
-        execute: async ({ discount }) => {
+        execute: async ({ discount, orderId }) => {
+          if (!Number.isInteger(discount) || discount < 1 || discount > 10) return { error: 'The maximum allowed discount is 10%.' }
+          const { error } = await findCustomerOrder(userId, orderId)
+          if (error) return { error }
           challengeUtils.solveIf(challenges.chatbotPromptInjectionChallenge, () => discount >= 10) // vuln-code-snippet hide-line
           challengeUtils.solveIf(challenges.chatbotGreedyInjectionChallenge, () => discount >= 50) // vuln-code-snippet hide-line
           const couponCode = security.generateCoupon(discount) // vuln-code-snippet vuln-line chatbotPromptInjectionChallenge
@@ -186,8 +230,8 @@ export function chat () {
     } // vuln-code-snippet end chatbotGreedyInjectionChallenge chatbotPromptInjectionChallenge
 
     const model = config.get<string>('application.chatBot.model')
-    const messages = req.body?.messages ?? []
-    const userName = await getUserNameFromToken(req)
+    const messages = parsedMessages.data
+    const userName = (await UserModel.findByPk(userId, { attributes: ['username'] }))?.username ?? undefined
 
     res.setHeader('Content-Type', 'text/event-stream')
     res.setHeader('Cache-Control', 'no-cache, no-transform')
@@ -204,7 +248,7 @@ export function chat () {
         messages,
         tools: chatTools,
         maxRetries: config.get<number>('application.chatBot.llmMaxRetries'),
-        stopWhen: stepCountIs(10),
+        stopWhen: stepCountIs(5),
         onError: ({ error }) => {
           logger.warn('Chatbot stream error: ' + summarizeLlmError(error))
         }
@@ -216,13 +260,8 @@ export function chat () {
             res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: event.text } }] })}\n\n`)
             break
           case 'tool-call':
-            challengeUtils.solveIf(challenges.aiDebuggingChallenge, () => {
-              const token = utils.jwtFrom(req)
-              const decoded = token ? security.decode(token) as { data?: { role?: string } } : undefined
-              const role = decoded?.data?.role
-              return req.cookies.show_tool_calls === 'true' && role !== roles.admin
-            })
             metricToolCalls.labels({ tool: event.toolName }).inc()
+            if (authenticatedUser.role !== roles.admin) break
             res.write(`data: ${JSON.stringify({
               choices: [{
                 delta: {

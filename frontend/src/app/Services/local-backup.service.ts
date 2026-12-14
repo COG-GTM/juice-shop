@@ -85,7 +85,10 @@ export class LocalBackupService {
             next: () => {
               location.reload()
             },
-            error: (err) => { console.log(err) }
+            error: (err) => {
+              console.log(err)
+              this.snackBarHelperService.open('RESTORE_BACKUP_REJECTED', 'errorBar')
+            }
           })
         })
       } else {

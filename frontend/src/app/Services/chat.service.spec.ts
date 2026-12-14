@@ -138,4 +138,20 @@ describe('ChatService', () => {
     await processPromise
     expect(chunks).toEqual([{ error: 'connection_failed' }])
   })
+
+  it('should report an unauthorized error when the server answers 401', async () => {
+    const generator = service.streamMessages([{ role: 'user', content: 'hi' }])
+    const chunks: ChatChunk[] = []
+    const processPromise = (async () => {
+      for await (const chunk of generator) {
+        chunks.push(chunk)
+      }
+    })()
+
+    const req = httpMock.expectOne('http://localhost:3000/rest/chat')
+    req.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' })
+
+    await processPromise
+    expect(chunks).toEqual([{ error: 'unauthorized' }])
+  })
 })
