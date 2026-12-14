@@ -143,6 +143,20 @@ void describe('two-factor login', () => {
     assert.equal(res.status, 401)
   })
 
+  void it('accepts a temporary token only once when verifications overlap', async () => {
+    const email = uniqueEmail('totp')
+    const password = crypto.randomBytes(12).toString('hex')
+    const totpSecret = generateSecret()
+    await register(app, { email, password, totpSecret })
+
+    const loginRes = await request(app).post('/rest/user/login').set(jsonHeader).send({ email, password })
+    const tmpToken = loginRes.body.data.tmpToken
+    const totpToken = generateSync({ secret: totpSecret })
+    const results = await Promise.all([0, 1, 2].map(async () => await request(app).post('/rest/2fa/verify').set(jsonHeader).send({ tmpToken, totpToken })))
+
+    assert.equal(results.filter(r => r.status === 200).length, 1)
+  })
+
   void it('rejects 2FA setup confirmed with a password that was changed after the session started', async () => {
     const { email, password } = await createUserWithSecurityAnswer('Stale Answer')
     const { token: staleToken } = await login(app, { email, password })
@@ -185,6 +199,32 @@ void describe('password reset', () => {
     assert.equal(res.status, 429)
   })
 
+  void it('does not evaluate more answers than the limit when attempts overlap', async () => {
+    const { email } = await createUserWithSecurityAnswer('Correct Answer')
+    const results = await Promise.all(Array.from({ length: 10 }, async (_, i) => await resetPassword(email, `wrong ${i}`)))
+
+    assert.equal(results.filter(r => r.status === 401).length, 5)
+    const res = await resetPassword(email, 'Correct Answer')
+    assert.equal(res.status, 429)
+  })
+
+  void it('does not let failures on a case variant of an address lock out the account', async () => {
+    const { email } = await createUserWithSecurityAnswer('Correct Answer')
+    for (let i = 0; i < 5; i++) {
+      await resetPassword(email.toUpperCase(), `wrong ${i}`)
+    }
+
+    const res = await resetPassword(email, 'Correct Answer')
+    assert.equal(res.status, 200)
+  })
+
+  void it('does not allow resetting an accounting account with a security answer', async () => {
+    const { email } = await createUserWithSecurityAnswer('Accounting Answer', 'accounting')
+    const res = await resetPassword(email, 'Accounting Answer')
+
+    assert.equal(res.status, 401)
+  })
+
   void it('does not allow resetting an admin account with a security answer', async () => {
     const { email } = await createUserWithSecurityAnswer('Admin Answer', 'admin')
     const res = await resetPassword(email, 'Admin Answer')
@@ -204,6 +244,11 @@ void describe('security question lookup', () => {
 
     assert.equal(res.status, 200)
     assert.equal(typeof res.body.question?.question, 'string')
+  })
+
+  void it('does not derive decoy questions from the published HMAC key', () => {
+    const source = fs.readFileSync(path.resolve('routes/securityQuestion.ts'), 'utf8')
+    assert.doesNotMatch(source, /security\.hmac/)
   })
 })
 
@@ -234,8 +279,9 @@ void describe('change password', () => {
     const { token } = await login(app, { email, password })
 
     const res = await request(app)
-      .get(`/rest/user/change-password?current=${password}&new=foobar1&repeat=foobar1`)
+      .post(`/rest/user/change-password?current=${password}&new=foobar1&repeat=foobar1`)
       .set({ Authorization: 'Bearer ' + token })
+      .send({ current: password, new: 'foobar1', repeat: 'foobar1' })
 
     assert.notEqual(res.status, 200)
     await login(app, { email, password })
@@ -324,7 +370,7 @@ void describe('username change', () => {
     assert.equal(res.status, 403)
   })
 
-  void it('re-issues the session cookie with httpOnly, secure and sameSite flags', async () => {
+  void it('re-issues the session cookie with secure and sameSite flags, readable by logout', async () => {
     const agent = request(app)
     const res = await agent
       .post('/profile')
@@ -337,7 +383,7 @@ void describe('username change', () => {
     assert.equal(res.status, 302)
     const setCookie = ([] as string[]).concat(res.headers['set-cookie'] ?? []).find(c => c.startsWith('token='))
     assert.ok(setCookie)
-    assert.match(setCookie, /HttpOnly/i)
+    assert.doesNotMatch(setCookie, /HttpOnly/i)
     assert.match(setCookie, /Secure/i)
     assert.match(setCookie, /SameSite=Strict/i)
   })
