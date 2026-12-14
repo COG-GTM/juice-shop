@@ -13,6 +13,7 @@ import { ConfigurationService } from '../../Services/configuration.service'
 import { CookieService } from 'ngy-cookie'
 import { UserService } from '../../Services/user.service'
 import { LoginGuard } from '../../app.guard'
+import { roles } from '../../roles'
 import { ChatInputBoxComponent } from '../chat-input-box/chat-input-box.component'
 import { type ChatMessage, type StoredConversation } from '../chat.model'
 
@@ -65,7 +66,12 @@ export class ChatConversationComponent implements OnInit {
       error: (err) => { console.log(err) }
     })
 
-    this.showToolCalls.set(this.cookieService.get('show_tool_calls') === 'true')
+    if (this.cookieService.get('show_tool_calls') === 'true') {
+      this.userService.whoAmI(['role']).subscribe({
+        next: (user: any) => { this.showToolCalls.set(user?.role === roles.admin) },
+        error: () => { this.showToolCalls.set(false) }
+      })
+    }
 
     this.conversationId = this.route.snapshot.params['id']
     const existing = this.conversationStorage.getById(this.conversationId)

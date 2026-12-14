@@ -13,6 +13,7 @@ import { ReactiveFormsModule } from '@angular/forms'
 
 import { of } from 'rxjs'
 import { RouterTestingModule } from '@angular/router/testing'
+import { ActivatedRoute } from '@angular/router'
 import { DeluxeUserComponent } from './deluxe-user.component'
 import { UserService } from '../Services/user.service'
 import { CookieService } from 'ngy-cookie'
@@ -124,5 +125,13 @@ describe('DeluxeUserComponent', () => {
         console.log = vi.fn()
         component.ngOnInit()
         expect(console.log).toHaveBeenCalledWith('Error')
+    })
+
+    it('should ignore a testDecal parameter that is not a plain image file name', () => {
+        Object.defineProperty(TestBed.inject(ActivatedRoute).snapshot, 'queryParams', { value: { testDecal: '../../../../redirect?to=https://example.com/evil.svg' } })
+        configurationService.getApplicationConfiguration.mockReturnValue(of({ application: { logo: 'Logo' } }))
+        component.ngOnInit()
+
+        expect(component.logoSrc).toBe('assets/public/images/Logo')
     })
 })

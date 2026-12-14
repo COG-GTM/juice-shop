@@ -173,4 +173,16 @@ describe('AdministrationComponent', () => {
         expect(component.showToolCalls()).toBe(false)
         expect(cookieService.put).toHaveBeenCalledWith('show_tool_calls', 'false', expect.any(Object))
     })
+
+    it('should render user emails as escaped text', () => {
+        userService.find.mockReturnValue(of([{ email: '<iframe src="javascript:alert(`xss`)">' }]))
+        component.findAllUsers()
+        expect(component.userDataSource.data[0].email).toBe('<span class="error">&lt;iframe src="javascript:alert(`xss`)"&gt;</span>')
+    })
+
+    it('should not mark feedback comments as trusted HTML', () => {
+        feedbackService.find.mockReturnValue(of([{ comment: '<iframe src="javascript:alert(`xss`)">' }]))
+        component.findAllFeedbacks()
+        expect(component.feedbackDataSource.data[0].comment).toBe('<iframe src="javascript:alert(`xss`)">')
+    })
 })

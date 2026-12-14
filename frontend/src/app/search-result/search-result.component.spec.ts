@@ -162,11 +162,19 @@ describe('SearchResultComponent', () => {
         expect(component).toBeTruthy()
     })
 
-    it('should render product descriptions as trusted HTML', () => {
-        productService.search.mockReturnValue(of([{ description: '<script>alert("XSS")</script>' }]))
+    it('should not mark product descriptions as trusted HTML', () => {
+        productService.search.mockReturnValue(of([{ description: '<iframe src="javascript:alert(`xss`)">' }]))
         component.ngAfterViewInit()
         fixture.detectChanges()
-        expect(sanitizer.bypassSecurityTrustHtml).toHaveBeenCalledWith('<script>alert("XSS")</script>')
+        expect(sanitizer.bypassSecurityTrustHtml).not.toHaveBeenCalled()
+        expect(component.dataSource.data[0].description).toBe('<iframe src="javascript:alert(`xss`)">')
+    })
+
+    it('should not mark the search query as trusted HTML', () => {
+        activatedRoute.setQueryParameter('<iframe src="javascript:alert(`xss`)">')
+        component.filterTable()
+        expect(sanitizer.bypassSecurityTrustHtml).not.toHaveBeenCalled()
+        expect(component.searchValue).toBe('<iframe src="javascript:alert(`xss`)">')
     })
 
     it('should hold no products when product search API call fails', () => {
@@ -213,11 +221,5 @@ describe('SearchResultComponent', () => {
         activatedRoute.setQueryParameter('  Product Search   ')
         component.filterTable()
         expect(component.dataSource.filter).toEqual('product search')
-    })
-
-    it('should pass the search query as trusted HTML', () => {
-        activatedRoute.setQueryParameter('<script>scripttag</script>')
-        component.filterTable()
-        expect(sanitizer.bypassSecurityTrustHtml).toHaveBeenCalledWith('<script>scripttag</script>')
     })
 })

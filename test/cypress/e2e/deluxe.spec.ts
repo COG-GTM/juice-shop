@@ -1,6 +1,6 @@
 describe('/#/deluxe-membership', () => {
   describe('challenge "svgInjection"', () => {
-    it('should be possible to pass in a forgotten test parameter abusing the redirect-endpoint to load an external image', () => {
+    it('should not be possible to pass in a forgotten test parameter abusing the redirect-endpoint to load an external image', () => {
       cy.login({ email: 'jim', password: 'ncc-1701' })
       cy.location().then((loc) => {
         cy.visit(
@@ -10,7 +10,9 @@ describe('/#/deluxe-membership', () => {
         )
       })
 
-      cy.expectChallengeSolved({ challenge: 'Cross-Site Imaging' })
+      cy.get('img[src*="redirect"]').should('not.exist')
+      cy.wait(2000)
+      cy.request('/api/Challenges/?name=Cross-Site Imaging').its('body.data.0.solved').should('equal', false)
     })
   })
 

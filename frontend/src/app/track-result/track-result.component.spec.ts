@@ -59,12 +59,13 @@ describe('TrackResultComponent', () => {
         expect(component).toBeTruthy()
     })
 
-    it('should consider order number as trusted HTML', () => {
-        component.orderId = '<a src="link">Link</a>'
+    it('should render order number as escaped text', () => {
+        component.orderId = '<iframe src="javascript:alert(`xss`)">'
         trackOrderService.find.mockReturnValue(of({ data: [{ orderId: component.orderId }] }))
         component.ngOnInit()
 
-        expect(sanitizer.bypassSecurityTrustHtml).toHaveBeenCalledWith('<code><a src="link">Link</a></code>')
+        expect(sanitizer.bypassSecurityTrustHtml).not.toHaveBeenCalled()
+        expect(component.results.orderNo).toBe('<code>&lt;iframe src="javascript:alert(`xss`)"&gt;</code>')
     })
 
     it('should set "delivered" status for delivered orders', () => {

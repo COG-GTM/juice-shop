@@ -9,6 +9,8 @@ import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { RouterTestingModule } from '@angular/router/testing'
 import { ErrorPageComponent } from './error-page/error-page.component'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
+import { firstValueFrom, isObservable, of, throwError } from 'rxjs'
+import { UserService } from './Services/user.service'
 
 describe('LoginGuard', () => {
     beforeEach(() => {
@@ -68,8 +70,17 @@ describe('LoginGuard', () => {
 
 describe('AdminGuard', () => {
     let loginGuard: any
+    let userService: any
+
+    async function resolve (result: any) {
+        return isObservable(result) ? await firstValueFrom(result) : result
+    }
 
     beforeEach(() => {
+        userService = {
+            whoAmI: vi.fn().mockName("UserService.whoAmI")
+        }
+        userService.whoAmI.mockReturnValue(of({ role: 'admin' }))
         loginGuard = {
             tokenDecode: vi.fn().mockName("LoginGuard.tokenDecode"),
             forbidRoute: vi.fn().mockName("LoginGuard.forbidRoute")
@@ -82,6 +93,7 @@ describe('AdminGuard', () => {
             providers: [
                 AdminGuard,
                 { provide: LoginGuard, useValue: loginGuard },
+                { provide: UserService, useValue: userService },
                 provideHttpClient(withInterceptorsFromDi()),
                 provideHttpClientTesting()
             ]
@@ -94,11 +106,30 @@ describe('AdminGuard', () => {
         expect(guard).toBeTruthy()
     })
 
-    it('should open for admins', () => {
+    it('should open for admins confirmed by the server', async () => {
         const guard = TestBed.inject(AdminGuard)
 
         loginGuard.tokenDecode.mockReturnValue({ data: { role: 'admin' } })
-        expect(guard.canActivate()).toBe(true)
+        expect(await resolve(guard.canActivate())).toBe(true)
+        expect(userService.whoAmI).toHaveBeenCalledWith(['role'])
+    })
+
+    it('should close when the token claims admin but the server does not confirm it', async () => {
+        const guard = TestBed.inject(AdminGuard)
+
+        loginGuard.tokenDecode.mockReturnValue({ data: { role: 'admin' } })
+        userService.whoAmI.mockReturnValue(of({ role: 'customer' }))
+        expect(await resolve(guard.canActivate())).toBe(false)
+        expect(loginGuard.forbidRoute).toHaveBeenCalled()
+    })
+
+    it('should close when the server role lookup fails', async () => {
+        const guard = TestBed.inject(AdminGuard)
+
+        loginGuard.tokenDecode.mockReturnValue({ data: { role: 'admin' } })
+        userService.whoAmI.mockReturnValue(throwError(() => new Error('Error')))
+        expect(await resolve(guard.canActivate())).toBe(false)
+        expect(loginGuard.forbidRoute).toHaveBeenCalled()
     })
 
     it('should close for regular customers', () => {
