@@ -109,6 +109,14 @@ describe('security hardening', () => {
     })
   })
 
+  describe('session expiry', () => {
+    it('updateFrom() keeps the session bound to the token expiry instead of extending it', () => {
+      const token = security.authorize({ data: { id: 4713, email: 'expiry@juice-sh.op' } })
+      security.authenticatedUsers.updateFrom({ headers: { authorization: `Bearer ${token}` } } as any, { data: { id: 4713 } } as any)
+      expect(security.authenticatedUsers.tokenMap.get(token)?.expiresAt).to.equal(security.decode(token).exp)
+    })
+  })
+
   describe('session cookie', () => {
     it('updateAuthenticatedUsers() issues the token cookie as Secure and SameSite=Strict', async () => {
       const token = security.authorize({ data: { id: 4711, email: 'cookie@juice-sh.op' } })

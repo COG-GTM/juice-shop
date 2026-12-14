@@ -165,7 +165,7 @@ export const authenticatedUsers: IAuthenticatedUsers = {
   },
   updateFrom: function (req: Request, user: ResponseWithUser) {
     const token = utils.jwtFrom(req)
-    this.put(token, user)
+    this.put(token, { ...user, exp: user.exp ?? decode(token)?.exp })
   }
 }
 
