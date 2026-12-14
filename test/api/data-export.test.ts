@@ -13,6 +13,7 @@ import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 import * as security from '../../lib/insecurity'
 import { ImageCaptchaModel } from '../../models/imageCaptcha'
+import { BasketItemModel } from '../../models/basketitem'
 
 let app: Express
 
@@ -180,10 +181,12 @@ void describe('/rest/user/data-export', () => {
     const { token } = await login(app, { email: 'amy@' + config.get<string>('application.domain'), password: 'K1f.....................' })
     const authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
-    await request(app)
+    await BasketItemModel.create({ BasketId: 4, ProductId: 4, quantity: 2 })
+    const checkout = await request(app)
       .post('/rest/basket/4/checkout')
       .set(authHeader)
       .send({ orderDetails: { paymentId: 'wallet' } })
+    assert.equal(checkout.status, 200)
 
     const captchaRes = await request(app)
       .get('/rest/image-captcha')
