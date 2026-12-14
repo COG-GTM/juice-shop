@@ -107,4 +107,15 @@ describe('LocalBackupService', () => {
         expect(saveFileSpy).toHaveBeenCalled()
     })
 
+    it('should show an error when the server rejects the continue code of a restored backup', async () => {
+        const service = TestBed.inject(LocalBackupService)
+        snackBar.open.mockReturnValue({ onAction: () => of(undefined) })
+        challengeService.restoreProgress.mockReturnValue(throwError(() => ({ status: 404 })))
+        console.log = vi.fn()
+
+        await firstValueFrom(service.restore(new File(['{ "version": 1, "continueCode": "tampered" }'], 'test.json')))
+
+        expect(snackBar.open).toHaveBeenCalledWith('RESTORE_BACKUP_REJECTED', 'X', expect.objectContaining({ panelClass: ['errorBar', 'mat-body'] }))
+    })
+
 })
