@@ -36,6 +36,16 @@ describe('webhook', () => {
       }
     })
 
+    it('fails without exposing credentials or query secrets of the webhook URL', async () => {
+      try {
+        await webhook.notify(challenge, 0, 0, 0, 'https://user:webhook-password@localhost/hook?token=webhook-query-secret')
+        chai.assert.fail('Expected error was not thrown')
+      } catch (error) {
+        expect((error as Error).message).to.not.include('webhook-password')
+        expect((error as Error).message).to.not.include('webhook-query-secret')
+      }
+    })
+
     it('submits POST with payload to existing URL', async () => {
       const server = http.createServer((req, res) => {
         res.statusCode = 200
