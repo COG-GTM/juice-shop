@@ -336,7 +336,9 @@ void describe('order ownership', () => {
 
   void it('all-orders list stays available to an accountant whose session predates a password change', async () => {
     const accountant = await sessionFor(`accountant@${domain}`)
-    security.authenticatedUsers.get(accountant.token).data.password = security.hash('previous password')
+    const sessionUser = security.authenticatedUsers.get(accountant.token)
+    assert.ok(sessionUser)
+    sessionUser.data.password = security.hash('previous password')
     const list = await request(app).get('/rest/order-history/orders').set(accountant.header)
     assert.equal(list.status, 200)
   })
