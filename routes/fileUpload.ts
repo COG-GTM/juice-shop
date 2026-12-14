@@ -36,7 +36,11 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
       parser.on('entry', function (entry: any) {
         const target = path.join(complaintsFolder, crypto.randomUUID())
         entries++
-        if (entries > maxZipEntries || entry.type !== 'File') {
+        if (entries > maxZipEntries) {
+          parser.destroy(new Error('Archive has too many entries'))
+          return
+        }
+        if (entry.type !== 'File') {
           entry.autodrain()
           return
         }
@@ -48,6 +52,7 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
             entry.unpipe(output)
             output.destroy()
             fs.unlink(target, () => {})
+            parser.destroy(new Error('Archive is larger than ' + maxZipBytes + ' bytes'))
           }
         })
         entry.pipe(output)
