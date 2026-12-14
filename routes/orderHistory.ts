@@ -15,7 +15,7 @@ async function isVerifiedAccountant (req: Request) {
     return false
   }
   const user = await UserModel.findByPk(sessionUser.id)
-  return user?.role === security.roles.accounting && user.email === sessionUser.email && user.password === sessionUser.password
+  return user?.role === security.roles.accounting && user.email === sessionUser.email
 }
 
 export function orderHistory () {
