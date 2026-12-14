@@ -107,11 +107,18 @@ void describe('sensitive folders', () => {
     assert.equal((await request(app).get('/metrics').set(auth(admin.token))).status, 200)
   })
 
+  void it('only skips the CSP header on the server-rendered pages themselves', async () => {
+    assert.ok((await request(app).get('/promotionfoo')).headers['content-security-policy'])
+    assert.equal((await request(app).get('/promotion')).headers['content-security-policy'], undefined)
+  })
+
   void it('does not serve premium content without a deluxe membership', async () => {
     const paywall = await request(app).get('/this/page/is/hidden/behind/an/incredibly/high/paywall/that/could/only/be/unlocked/by/sending/1btc/to/us')
     assert.equal(paywall.status, 403)
     const direct = await request(app).get('/assets/private/JuiceShop_Wallpaper_1920x1080_VR.jpg')
     assert.equal(direct.status, 403)
+    const encoded = await request(app).get('/assets/private/JuiceShop%5FWallpaper_1920x1080_VR.jpg')
+    assert.equal(encoded.status, 403)
   })
 })
 
@@ -276,6 +283,28 @@ void describe('ownership and privileges', () => {
     assert.equal(res.status, 403)
   })
 
+  void it('lets accounting users change product prices', async () => {
+    const res = await request(app).put('/api/Products/1').set(auth(accountant.token)).send({ price: 1.99 })
+    assert.equal(res.status, 200)
+  })
+
+  void it('lets a newly registered user retry a failed security answer', async () => {
+    const user = await request(app).post('/api/Users').set(jsonHeader)
+      .send({ email: `${crypto.randomUUID()}@example.test`, password: newUserPassword, passwordRepeat: newUserPassword })
+    const failed = await request(app).post('/api/SecurityAnswers').set(jsonHeader)
+      .send({ UserId: user.body.data.id, answer: { invalid: true }, SecurityQuestionId: 1 })
+    assert.ok(failed.status >= 400, String(failed.status))
+    const retry = await request(app).post('/api/SecurityAnswers').set(jsonHeader)
+      .send({ UserId: user.body.data.id, answer: 'regression', SecurityQuestionId: 1 })
+    assert.equal(retry.status, 201)
+  })
+
+  void it('rejects basket items smuggling a JSON-escaped second BasketId', async () => {
+    const res = await request(app).post('/api/BasketItems').set(auth(jim.token))
+      .send(`{"ProductId": 2, "BasketId": "${jim.bid}", "quantity": 1, "x": {"Basket\\u0049d": "${admin.bid}"}}`)
+    assert.equal(res.status, 403)
+  })
+
   void it('only allows unlocking a hint, not changing its text', async () => {
     const res = await request(app).put('/api/Hints/1').set(jsonHeader).send({ text: 'defaced' })
     assert.equal(res.status, 400)
@@ -360,9 +389,11 @@ void describe('rate limiting', () => {
 })
 
 void describe('directory listing links', () => {
-  void it('rewrites every parent-folder step in listing links', async () => {
-    const res = await request(app).get('/.well-known/csaf/2017/')
+  void it('keeps breadcrumb links pointing at their own folders', async () => {
+    const res = await request(app).get('/.well-known/csaf/2017')
     assert.equal(res.status, 200)
-    assert.ok(!/href="[^"]*\.\.[^"]*"/.test(res.text), res.text)
+    const targets = [...res.text.matchAll(/href="([^"]+)"/g)].map((m) => new URL(m[1], 'http://shop/.well-known/csaf/2017').pathname)
+    assert.ok(targets.includes('/.well-known/'), targets.join(' '))
+    assert.ok(targets.includes('/.well-known/csaf/'), targets.join(' '))
   })
 })

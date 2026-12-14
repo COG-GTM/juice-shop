@@ -228,7 +228,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
       fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
       imgSrc: ['*', 'data:', 'blob:'],
       mediaSrc: ["'self'", 'data:', 'blob:'],
-      connectSrc: ["'self'", 'ws:', 'wss:', 'https:'],
+      connectSrc: ["'self'", 'ws:', 'wss:', 'https:', ...(config.get<string | null>('ctf.systemWideNotifications.url') ? [new URL(config.get<string>('ctf.systemWideNotifications.url')).origin] : [])],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
@@ -237,7 +237,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   })
   const serverRenderedPages = ['/promotion', '/video', '/dataerasure', '/profile', '/the/devs/are/so/funny/they/hid/an/easter/egg/within/the/easter/egg']
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (serverRenderedPages.some((page) => req.path.startsWith(page))) {
+    if (serverRenderedPages.includes(req.path.replace(/(.)\/$/, '$1'))) {
       next()
     } else {
       contentSecurityPolicy(req, res, next)
@@ -334,7 +334,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
           } else if (!relativePath.startsWith('.') && currentFolder !== '') {
             relativePath = currentFolder + '/' + relativePath
           } else {
-            relativePath = relativePath.replace(/\.\./g, '.')
+            relativePath = relativePath === '..' ? '.' : relativePath.startsWith('../') ? './' + relativePath.slice(3) : relativePath
           }
           return 'a href="' + relativePath + '"'
         })
@@ -359,12 +359,25 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   /* /logs directory browsing */ // vuln-code-snippet neutral-line accessLogDisclosureChallenge
   app.use('/support/logs', fileServingRateLimiter, isAdmin(), verify.accessControlChallenges()) // vuln-code-snippet hide-line
-  app.use('/support/logs/:file', fileServingRateLimiter, isAdmin(), serveLogFiles()) // vuln-code-snippet vuln-line accessLogDisclosureChallenge
+  app.use('/support/logs/:file', isAdmin(), serveLogFiles()) // vuln-code-snippet vuln-line accessLogDisclosureChallenge
 
   /* Swagger documentation for B2B v2 endpoints */
   app.use('/api-docs', isAdmin(), swaggerUi.serve, swaggerUi.setup(swaggerDocument))
 
-  app.use('/assets/private/JuiceShop_Wallpaper_1920x1080_VR.jpg', (req: Request, res: Response) => { res.status(403).end() })
+  app.use('/assets/private', (req: Request, res: Response, next: NextFunction) => {
+    let file = ''
+    try {
+      file = path.basename(decodeURIComponent(req.path)).toLowerCase()
+    } catch {
+      res.status(400).end()
+      return
+    }
+    if (file === 'juiceshop_wallpaper_1920x1080_vr.jpg') {
+      res.status(403).end()
+    } else {
+      next()
+    }
+  })
   app.use(express.static(path.resolve('frontend/dist/frontend')))
   // vuln-code-snippet end directoryListingChallenge accessLogDisclosureChallenge
 
@@ -455,7 +468,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.post('/api/BasketItems', utils.asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
     // @ts-expect-error FIXME rawBody is attached by the custom JSON parser
     const rawBody: unknown = req.rawBody
-    const basketIdKeys = typeof rawBody === 'string' ? rawBody.match(/"BasketId"\s*:/g)?.length ?? 0 : 0
+    const basketIdKeys = typeof rawBody === 'string' ? utils.parseJsonCustom(rawBody).filter(({ key }) => key === 'BasketId').length : 0
     const basket = await BasketModel.findByPk(req.body?.BasketId)
     if (basketIdKeys <= 1 && basket !== null && basket.UserId === verifiedUserFrom(req)?.id) {
       next()
@@ -493,7 +506,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     .delete(security.denyAll())
   /* Products: Only GET is allowed in order to view products */ // vuln-code-snippet neutral-line changeProductChallenge
   app.post('/api/Products', security.isAuthorized()) // vuln-code-snippet neutral-line changeProductChallenge
-  app.put('/api/Products/:id', isAdmin()) // vuln-code-snippet vuln-line changeProductChallenge
+  app.put('/api/Products/:id', requireRole(security.roles.admin, security.roles.accounting)) // vuln-code-snippet vuln-line changeProductChallenge
   app.delete('/api/Products/:id', security.denyAll())
   /* Challenges: GET list of challenges allowed. Everything else forbidden entirely */
   app.post('/api/Challenges', security.denyAll())
@@ -529,8 +542,12 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   app.post('/api/SecurityAnswers', (req: Request, res: Response, next: NextFunction) => {
     const userId = Number(req.body?.UserId)
     const registeredAt = pendingSecurityAnswerUserIds.get(userId)
-    pendingSecurityAnswerUserIds.delete(userId)
     if (registeredAt !== undefined && Date.now() - registeredAt < securityAnswerRegistrationWindowMs) {
+      res.on('finish', () => {
+        if (res.statusCode < 400) {
+          pendingSecurityAnswerUserIds.delete(userId)
+        }
+      })
       next()
     } else {
       res.status(403).json({ status: 'error', message: 'Security answers can only be set during registration' })

@@ -11,7 +11,8 @@ import * as security from '../lib/insecurity'
 
 export function servePremiumContent () {
   return (req: Request, res: Response) => {
-    if (!security.isDeluxe(req)) {
+    const cookieToken = req.cookies?.token
+    if (!security.isDeluxe(req) && !(cookieToken && security.isDeluxe({ headers: { authorization: 'Bearer ' + cookieToken } } as Request))) {
       res.status(403).json({ status: 'error', message: 'Premium content is available to deluxe members only.' })
       return
     }

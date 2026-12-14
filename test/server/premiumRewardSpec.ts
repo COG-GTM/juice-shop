@@ -43,6 +43,14 @@ describe('premiumReward', () => {
     expect(res.sendFile).to.have.been.calledWith(sinon.match(/frontend[/\\]dist[/\\]frontend[/\\]assets[/\\]private[/\\]JuiceShop_Wallpaper_1920x1080_VR\.jpg/))
   })
 
+  it('should serve premium content to deluxe members signed in with the token cookie', () => {
+    req.cookies = { token: security.authorize({ data: { email: 'ciso@juice-sh.op', role: security.roles.deluxe, deluxeToken: security.deluxeToken('ciso@juice-sh.op') } }) }
+
+    servePremiumContent()(req, res)
+
+    expect(res.sendFile).to.have.been.calledWith(sinon.match(/JuiceShop_Wallpaper_1920x1080_VR\.jpg/))
+  })
+
   it('should solve "premiumPaywallChallenge" for deluxe members', () => {
     challenges.premiumPaywallChallenge = { solved: false, save } as unknown as Challenge
     req.headers.authorization = 'Bearer ' + security.authorize({ data: { email: 'ciso@juice-sh.op', role: security.roles.deluxe, deluxeToken: security.deluxeToken('ciso@juice-sh.op') } })
