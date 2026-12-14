@@ -54,6 +54,23 @@ void describe('/rest/repeat-notification queue', () => {
     assert.equal(notifications.filter(({ key }) => key === 'privacyPolicyChallenge').length, 1)
   })
 
+  void it('GET with a challenge name encoded twice by the score board repeats its notification', async () => {
+    challenges.privacyPolicyChallenge.solved = true
+    notifications.splice(0, notifications.length)
+    const challengeName = encodeURIComponent(encodeURIComponent(challenges.privacyPolicyChallenge.name))
+
+    const res = await request(app).get(`/rest/repeat-notification?challenge=${challengeName}`)
+
+    assert.equal(res.status, 200)
+    assert.equal(notifications.filter(({ key }) => key === 'privacyPolicyChallenge').length, 1)
+  })
+
+  void it('GET with a malformed challenge name is ignored', async () => {
+    const res = await request(app).get('/rest/repeat-notification?challenge=%25E0%25A4%25A')
+
+    assert.equal(res.status, 200)
+  })
+
   void it('GET with a repeated challenge parameter is ignored', async () => {
     const res = await request(app).get('/rest/repeat-notification?challenge=a&challenge=b')
 

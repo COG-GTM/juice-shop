@@ -12,7 +12,14 @@ export function repeatNotification () {
       res.sendStatus(200)
       return
     }
-    const challenge = challengeUtils.findChallengeByName(query.challenge)
+    let challengeName: string
+    try {
+      challengeName = decodeURIComponent(query.challenge)
+    } catch {
+      res.sendStatus(200)
+      return
+    }
+    const challenge = challengeUtils.findChallengeByName(challengeName)
 
     if (challenge?.solved) {
       challengeUtils.sendNotification(challenge, true)
