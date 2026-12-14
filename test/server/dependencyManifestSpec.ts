@@ -38,7 +38,7 @@ describe('dependency manifest', () => {
     'sanitize-html': '2.18.2',
     'socket.io': '4.8.4',
     'socket.io-client': '4.8.4',
-    multer: '2.0.1',
+    multer: '2.1.0',
     unzipper: '0.12.5',
     zod: '4.6.6'
   }
