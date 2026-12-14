@@ -18,13 +18,15 @@ const customizeEasterEgg = async () => {
       const privateAssets = path.resolve('frontend/dist/frontend/assets/private')
       overlay = utils.extractFilename(overlay)
       const destination = path.resolve(privateAssets, overlay)
-      if (!destination.startsWith(privateAssets + path.sep)) {
+      if (destination.startsWith(privateAssets + path.sep)) {
+        await utils.downloadToFile(overlayUrl, destination)
+        replaceImagePath(overlay)
+      } else {
         logger.warn('Ignoring easter egg overlay map with invalid file name: ' + overlayUrl)
-        return
       }
-      await utils.downloadToFile(overlayUrl, destination)
+    } else {
+      replaceImagePath(overlay)
     }
-    replaceImagePath(overlay)
   }
   if (config.has('application.easterEggPlanet.name')) {
     replaceThreeJsTitleTag()
