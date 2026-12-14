@@ -50,6 +50,7 @@ function handleZipFileUpload ({ file }: Request, res: Response, next: NextFuncti
           extractedBytes += chunk.length
           if (extractedBytes > maxZipBytes) {
             entry.unpipe(output)
+            entry.destroy()
             output.destroy()
             fs.unlink(target, () => {})
             parser.destroy(new Error('Archive is larger than ' + maxZipBytes + ' bytes'))
