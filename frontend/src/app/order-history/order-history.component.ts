@@ -111,8 +111,11 @@ export class OrderHistoryComponent implements OnInit {
   }
 
   openConfirmationPDF (orderId: string) {
-    const redirectUrl = `${this.basketService.hostServer}/ftp/order_${orderId}.pdf`
-    window.open(redirectUrl, '_blank')
+    const pdfWindow = window.open('', '_blank')
+    this.orderHistoryService.getConfirmation(orderId).subscribe({
+      next: (pdf) => { if (pdfWindow) pdfWindow.location.href = URL.createObjectURL(pdf) },
+      error: () => pdfWindow?.close()
+    })
   }
 
   trackOrder (orderId) {

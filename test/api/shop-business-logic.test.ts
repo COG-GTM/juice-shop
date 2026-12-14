@@ -25,6 +25,7 @@ import { ImageCaptchaModel } from '../../models/imageCaptcha'
 import { MemoryModel } from '../../models/memory'
 import { placeOrder } from '../../routes/order'
 import { dataExport } from '../../routes/dataExport'
+import * as db from '../../data/mongodb'
 
 let app: Express
 const domain = config.get<string>('application.domain')
@@ -167,6 +168,7 @@ void describe('checkout payment', () => {
     const before = await walletBalance(jim.id)
     const res = await request(app).post(`/rest/basket/${jim.bid}/checkout`).set(jim.header).send({})
     assert.equal(res.status, 402)
+    assert.equal(res.body.error.message, 'Payment not accepted.')
     assert.equal(await walletBalance(jim.id), before)
     await BasketItemModel.destroy({ where: { BasketId: jim.bid } })
   })
@@ -214,6 +216,47 @@ void describe('checkout payment', () => {
     const res = await request(app).post(`/rest/basket/${shopper.bid}/checkout`).set(shopper.header).send({ orderDetails: { paymentId: 'wallet' } })
     assert.notEqual(res.status, 200)
     assert.equal((await QuantityModel.findOne({ where: { ProductId: 1 } }))?.quantity, stockBefore)
+  })
+})
+
+void describe('checkout persistence', () => {
+  void it('POST checkout that fails to record the order keeps the wallet and the basket unchanged', async () => {
+    await WalletModel.update({ balance: 1000 }, { where: { UserId: jim.id } })
+    await addItem(jim, 1, 1)
+    const insert = db.ordersCollection.insert
+    db.ordersCollection.insert = async () => { throw new Error('order store unavailable') }
+    try {
+      const res = await request(app).post(`/rest/basket/${jim.bid}/checkout`).set(jim.header).send({ orderDetails: { paymentId: 'wallet' } })
+      assert.equal(res.status, 500)
+    } finally {
+      db.ordersCollection.insert = insert
+    }
+    assert.equal(await walletBalance(jim.id), 1000)
+    assert.equal(await BasketItemModel.count({ where: { BasketId: jim.bid } }), 1)
+    await BasketItemModel.destroy({ where: { BasketId: jim.bid } })
+  })
+})
+
+void describe('order confirmations', () => {
+  void it('GET order confirmation PDF is served to the buyer only', async () => {
+    await addItem(jim, 1, 1)
+    const checkout = await request(app).post(`/rest/basket/${jim.bid}/checkout`).set(jim.header).send({ orderDetails: { paymentId: await firstCardId(jim) } })
+    assert.equal(checkout.status, 200)
+    const orderId = checkout.body.orderConfirmation
+    const own = await request(app).get('/rest/order-confirmation/' + orderId).set(jim.header)
+    assert.equal(own.status, 200)
+    assert.equal(own.headers['content-type'], 'application/pdf')
+    const foreign = await request(app).get('/rest/order-confirmation/' + orderId).set(demo.header)
+    assert.equal(foreign.status, 404)
+  })
+
+  void it('GET public order tracking does not reveal the buyer\'s account id', async () => {
+    const res = await request(app).get('/rest/track-order/%27%20%7C%7C%20true%20%7C%7C%20%27')
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.length > 0)
+    for (const order of res.body.data) {
+      assert.equal(order.UserId, undefined)
+    }
   })
 })
 

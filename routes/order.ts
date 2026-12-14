@@ -53,17 +53,17 @@ export function placeOrder () {
       const UserId = customer?.data?.id
       const email = customer?.data?.email ?? ''
       if (!UserId || basket.UserId !== UserId) {
-        res.status(403).json({ status: 'error', error: 'Invalid BasketId' })
+        res.status(403).json({ status: 'error', error: { message: 'Invalid BasketId' } })
         return
       }
 
       const basketItems = (basket.Products ?? []).filter((product): product is ProductModel & { BasketItem: BasketItemModel } => product.BasketItem != null)
       if (basketItems.length === 0) {
-        res.status(400).json({ status: 'error', error: 'Your basket is empty.' })
+        res.status(400).json({ status: 'error', error: { message: 'Your basket is empty.' } })
         return
       }
       if (basketItems.some(({ BasketItem }) => !Number.isInteger(BasketItem.quantity) || BasketItem.quantity < 1)) {
-        res.status(400).json({ status: 'error', error: 'Quantity must be a positive whole number.' })
+        res.status(400).json({ status: 'error', error: { message: 'Quantity must be a positive whole number.' } })
         return
       }
 
@@ -72,7 +72,7 @@ export function placeOrder () {
         const card = paymentId ? await CardModel.findOne({ where: { id: paymentId, UserId } }) : null
         const now = new Date()
         if (card == null || card.expYear < now.getFullYear() || (card.expYear === now.getFullYear() && card.expMonth - 1 < now.getMonth())) {
-          res.status(402).json({ status: 'error', error: 'Payment not accepted.' })
+          res.status(402).json({ status: 'error', error: { message: 'Payment not accepted.' } })
           return
         }
       }
@@ -112,10 +112,11 @@ export function placeOrder () {
       const deliveryAmount = isDeluxe ? deliveryMethod.deluxePrice : deliveryMethod.price
       totalPrice += deliveryAmount
       if (!(totalPrice >= 0)) {
-        res.status(400).json({ status: 'error', error: 'Invalid order total.' })
+        res.status(400).json({ status: 'error', error: { message: 'Invalid order total.' } })
         return
       }
 
+      const orderId = security.hash(email).slice(0, 4) + '-' + utils.randomHexString(16)
       try {
         await models.sequelize.transaction(async (transaction) => {
           const claimedItems = await BasketItemModel.destroy({ where: { BasketId: basket.id }, transaction })
@@ -145,31 +146,29 @@ export function placeOrder () {
               throw new CheckoutError(409, 'Your wallet changed during checkout. Please try again.')
             }
           }
+          await basket.update({ coupon: null }, { transaction })
+          await db.ordersCollection.insert({
+            promotionalAmount: discountAmount,
+            paymentId,
+            addressId: req.body.orderDetails ? req.body.orderDetails.addressId : null,
+            orderId,
+            delivered: false,
+            UserId,
+            email: (email ? email.replace(/[aeiou]/gi, '*') : undefined),
+            totalPrice,
+            products: basketProducts,
+            bonus: totalPoints,
+            deliveryPrice: deliveryAmount,
+            eta: deliveryMethod.eta.toString()
+          })
         })
       } catch (error) {
         if (error instanceof CheckoutError) {
-          res.status(error.status).json({ status: 'error', error: error.message })
+          res.status(error.status).json({ status: 'error', error: { message: error.message } })
           return
         }
         throw error
       }
-
-      await basket.update({ coupon: null })
-      const orderId = security.hash(email).slice(0, 4) + '-' + utils.randomHexString(16)
-      await db.ordersCollection.insert({
-        promotionalAmount: discountAmount,
-        paymentId,
-        addressId: req.body.orderDetails ? req.body.orderDetails.addressId : null,
-        orderId,
-        delivered: false,
-        UserId,
-        email: (email ? email.replace(/[aeiou]/gi, '*') : undefined),
-        totalPrice,
-        products: basketProducts,
-        bonus: totalPoints,
-        deliveryPrice: deliveryAmount,
-        eta: deliveryMethod.eta.toString()
-      })
 
       fs.mkdirSync(orderConfirmationsDir, { recursive: true })
       const { default: PDFDocument } = await import('pdfkit')
@@ -243,4 +242,20 @@ function calculateApplicableDiscount (basket: BasketModel, req: Request) {
     }
   }
   return 0
+}
+
+export function orderConfirmation () {
+  return async (req: Request, res: Response) => {
+    const UserId = security.authenticatedUsers.from(req)?.data?.id
+    const order = UserId ? await db.ordersCollection.findOne({ orderId: String(req.params.id), UserId }) : null
+    if (order == null) {
+      res.status(404).json({ status: 'error', error: { message: 'Order not found.' } })
+      return
+    }
+    res.sendFile(path.resolve(orderConfirmationsDir, `order_${order.orderId}.pdf`), (error) => {
+      if (error != null && !res.headersSent) {
+        res.status(404).json({ status: 'error', error: { message: 'Order confirmation not found.' } })
+      }
+    })
+  }
 }

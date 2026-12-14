@@ -5,6 +5,7 @@
 
 import { Component, type OnInit, inject } from '@angular/core'
 import { TrackOrderService } from '../Services/track-order.service'
+import { OrderHistoryService } from '../Services/order-history.service'
 import { ActivatedRoute, type ParamMap, RouterLink } from '@angular/router'
 import { MatTableDataSource, MatTable, MatColumnDef, MatHeaderCellDef, MatHeaderCell, MatCellDef, MatCell, MatFooterCellDef, MatFooterCell, MatHeaderRowDef, MatHeaderRow, MatRowDef, MatRow, MatFooterRowDef, MatFooterRow } from '@angular/material/table'
 import { BasketService } from '../Services/basket.service'
@@ -32,6 +33,7 @@ export class OrderCompletionComponent implements OnInit {
   private readonly configurationService = inject(ConfigurationService)
   private readonly addressService = inject(AddressService)
   private readonly trackOrderService = inject(TrackOrderService)
+  private readonly orderHistoryService = inject(OrderHistoryService)
   activatedRoute = inject(ActivatedRoute)
   private readonly basketService = inject(BasketService)
 
@@ -94,8 +96,11 @@ export class OrderCompletionComponent implements OnInit {
   }
 
   openConfirmationPDF () {
-    const redirectUrl = `${this.basketService.hostServer}/ftp/order_${this.orderId}.pdf`
-    window.open(redirectUrl, '_blank')
+    const pdfWindow = window.open('', '_blank')
+    this.orderHistoryService.getConfirmation(this.orderId).subscribe({
+      next: (pdf) => { if (pdfWindow) pdfWindow.location.href = URL.createObjectURL(pdf) },
+      error: () => pdfWindow?.close()
+    })
   }
 
   truncateTweet = (tweet: string, maxLength = 140) => {

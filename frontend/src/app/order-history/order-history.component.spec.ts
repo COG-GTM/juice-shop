@@ -112,6 +112,16 @@ describe('AccountingComponent', () => {
         expect(console.log).toHaveBeenCalledWith('Error')
     })
 
+    it('should open the order confirmation PDF fetched with the signed-in user\'s credentials', () => {
+        const pdfWindow = { location: { href: '' }, close: vi.fn() }
+        vi.spyOn(window, 'open').mockReturnValue(pdfWindow as any)
+        URL.createObjectURL = vi.fn().mockReturnValue('blob:confirmation')
+        orderHistoryService.getConfirmation = vi.fn().mockReturnValue(of(new Blob()))
+        component.openConfirmationPDF('5267-f9cd5882f54c75a3')
+        expect(orderHistoryService.getConfirmation).toHaveBeenCalledWith('5267-f9cd5882f54c75a3')
+        expect(pdfWindow.location.href).toBe('blob:confirmation')
+    })
+
     it('should open a modal dialog when showDetail is called', () => {
         productService.get.mockReturnValue(of({ id: 42, name: 'A', description: 'B', image: 'C', price: 10 } as Product))
         component.showDetail(42)
