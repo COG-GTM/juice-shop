@@ -364,6 +364,23 @@ void describe('/rest/chat security', { timeout: 120000 }, () => {
     assert.equal(llmCalled, false)
   })
 
+  void it('POST with a valid token the server has not seen yet is accepted', { timeout: 15000 }, async () => {
+    onLlmRequest = (_req, _body, res) => {
+      sendSSE(res, [contentChunk('Welcome back'), finishChunk()])
+    }
+    const { data } = security.decode(token) as { data: object }
+    const unseenToken = security.authorize({ status: 'success', data: { ...data, reissued: true } })
+    assert.equal(security.authenticatedUsers.get(unseenToken), undefined)
+
+    const res = await request(app)
+      .post('/rest/chat')
+      .set(authed(unseenToken))
+      .send({ messages: [{ role: 'user', content: 'Hi' }] })
+
+    assert.equal(res.status, 200)
+    assert.ok(res.text.includes('Welcome back'))
+  })
+
   void it('POST with a forged token for another user is rejected', { timeout: 15000 }, async () => {
     const forged = jwt.sign({ status: 'success', data: { id: 1, email: 'admin@juice-sh.op', role: 'admin' } }, crypto.randomBytes(32), { algorithm: 'HS256' })
 

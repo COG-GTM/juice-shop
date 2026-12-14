@@ -59,7 +59,8 @@ const chatMessagesSchema = z.preprocess(
 function getAuthenticatedUser (req: Request) {
   const token = utils.jwtFrom(req)
   if (!token || !security.verify(token)) return undefined
-  return security.authenticatedUsers.get(token)?.data
+  const user = (security.decode(token) as { data?: { id?: number, email?: string, role?: string } } | undefined)?.data
+  return user?.id ? user : undefined
 }
 
 function isRateLimited (userId: number) {
