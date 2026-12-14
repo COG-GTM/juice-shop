@@ -4,6 +4,7 @@
  */
 import express, { type NextFunction, type Request, type Response } from 'express'
 import config from 'config'
+import { rateLimit } from 'express-rate-limit'
 import { themes } from '../views/themes/themes'
 import * as utils from '../lib/utils'
 import { AllHtmlEntities as Entities } from 'html-entities'
@@ -67,7 +68,15 @@ interface DataErasureRequestParams {
   securityAnswer?: unknown
 }
 
-router.post('/', (req: Request<Record<string, unknown>, Record<string, unknown>, DataErasureRequestParams>, res: Response, next: NextFunction): void => {
+const answerGuessLimit = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  validate: false,
+  keyGenerator: (req: Request) => String(security.authenticatedUsers.get(req.cookies?.token)?.data?.id ?? req.ip)
+})
+
+router.post('/', answerGuessLimit, (req: Request<Record<string, unknown>, Record<string, unknown>, DataErasureRequestParams>, res: Response, next: NextFunction): void => {
   void (async () => {
     try {
       if (utils.isCrossSiteRequest(req)) {

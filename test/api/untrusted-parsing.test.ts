@@ -335,6 +335,17 @@ void describe('data erasure', () => {
       .send({ email: bjoern.email, securityAnswer })
     assert.equal(res.status, 403)
   })
+
+  void it('limits security answer guesses per user', async () => {
+    const { token } = await login(app, bjoern)
+    for (let i = 0; i < 10; i++) {
+      const res = await request(app).post('/dataerasure/').set('Cookie', `token=${token}`).send({ email: bjoern.email, securityAnswer: `guess ${i}` })
+      if (res.status === 429) break
+      assert.equal(res.status, 401)
+    }
+    const res = await request(app).post('/dataerasure/').set('Cookie', `token=${token}`).set('X-Forwarded-For', '203.0.113.7').send({ email: bjoern.email, securityAnswer })
+    assert.equal(res.status, 429)
+  })
 })
 
 void describe('promotion video', () => {
