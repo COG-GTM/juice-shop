@@ -76,6 +76,16 @@ describe('challengeUtils', () => {
       expect(notifications.length).to.equal(1)
     })
 
+    it('keeps the queued solve notification when it is repeated before delivery', () => {
+      globalWithSocketIO.io = undefined
+
+      challengeUtils.sendNotification(challenge, false)
+      challengeUtils.sendNotification(challenge, true)
+
+      expect(notifications.length).to.equal(1)
+      expect(notifications[0].isRestore).to.equal(false)
+    })
+
     it('sends the flag only to authenticated sockets', () => {
       const authenticatedEmit = sinon.spy()
       const anonymousEmit = sinon.spy()
