@@ -23,6 +23,7 @@ class FakeProvider {
   static failWith: Error | undefined
   websocket: any = {}
   destroy = sinon.stub().resolves()
+  getNetwork = sinon.stub().resolves({})
   constructor (public url: string) {
     if (FakeProvider.failWith) throw FakeProvider.failWith
     FakeProvider.instances.push(this)
@@ -174,11 +175,43 @@ describe('web3', () => {
       FakeContract.failWith = new Error('provider destroyed; cancelled request')
 
       await route.nftMintListener()(req, res)
-      await new Promise(resolve => setImmediate(resolve))
 
+      expect(res.status).to.have.been.calledOnceWith(500)
       expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
       await route.nftMintListener()(req, res)
       expect(res.status.lastCall).to.have.been.calledWith(503)
+    })
+
+    it('does not report success before the provider connection is established', async () => {
+      route.ethersLoader.load.resolves({ ...fakeEthers, WebSocketProvider: class extends FakeProvider { getNetwork = sinon.stub().returns(new Promise(() => {})) } })
+
+      const pending = route.nftMintListener()(req, res)
+      await new Promise(resolve => setImmediate(resolve))
+      expect(res.status).to.have.callCount(0)
+      FakeProvider.instances[0].websocket.onerror(new Error('connection refused'))
+      await pending
+
+      expect(res.status).to.have.been.calledOnceWith(500)
+      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+    })
+
+    it('does not leave an unhandled rejection when a real provider fails to connect', async () => {
+      const unhandled: unknown[] = []
+      const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+      const mochaListeners = process.listeners('unhandledRejection')
+      process.removeAllListeners('unhandledRejection')
+      process.on('unhandledRejection', onUnhandled)
+      try {
+        route.ethersLoader.load.resolves({ ...ethers, WebSocketProvider: class extends ethers.WebSocketProvider { constructor () { super('ws://127.0.0.1:1') } } })
+        await route.nftMintListener()(req, res)
+        await new Promise(resolve => setTimeout(resolve, 200))
+      } finally {
+        process.removeListener('unhandledRejection', onUnhandled)
+        mochaListeners.forEach(listener => process.on('unhandledRejection', listener))
+      }
+
+      expect(unhandled).to.have.lengthOf(0)
+      expect(res.status).to.have.been.calledOnceWith(500)
     })
 
     it('does not return internal error details when the listener cannot be created', async () => {
@@ -293,11 +326,45 @@ describe('web3', () => {
       FakeContract.failWith = new Error('provider destroyed; cancelled request')
 
       await route.contractExploitListener()(req, res)
-      await new Promise(resolve => setImmediate(resolve))
 
+      expect(res.status).to.have.been.calledOnceWith(500)
       expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
       await route.contractExploitListener()(req, res)
       expect(res.status.lastCall).to.have.been.calledWith(503)
+    })
+
+    it('does not report success before the provider connection is established', async () => {
+      req.body.walletAddress = addressFor(0)
+      route.ethersLoader.load.resolves({ ...fakeEthers, WebSocketProvider: class extends FakeProvider { getNetwork = sinon.stub().returns(new Promise(() => {})) } })
+
+      const pending = route.contractExploitListener()(req, res)
+      await new Promise(resolve => setImmediate(resolve))
+      expect(res.status).to.have.callCount(0)
+      FakeProvider.instances[0].websocket.onerror(new Error('connection refused'))
+      await pending
+
+      expect(res.status).to.have.been.calledOnceWith(500)
+      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+    })
+
+    it('does not leave an unhandled rejection when a real provider fails to connect', async () => {
+      req.body.walletAddress = addressFor(0)
+      const unhandled: unknown[] = []
+      const onUnhandled = (reason: unknown) => { unhandled.push(reason) }
+      const mochaListeners = process.listeners('unhandledRejection')
+      process.removeAllListeners('unhandledRejection')
+      process.on('unhandledRejection', onUnhandled)
+      try {
+        route.ethersLoader.load.resolves({ ...ethers, WebSocketProvider: class extends ethers.WebSocketProvider { constructor () { super('ws://127.0.0.1:1') } } })
+        await route.contractExploitListener()(req, res)
+        await new Promise(resolve => setTimeout(resolve, 200))
+      } finally {
+        process.removeListener('unhandledRejection', onUnhandled)
+        mochaListeners.forEach(listener => process.on('unhandledRejection', listener))
+      }
+
+      expect(unhandled).to.have.lengthOf(0)
+      expect(res.status).to.have.been.calledOnceWith(500)
     })
 
     it('does not return internal error details when the listener cannot be created', async () => {

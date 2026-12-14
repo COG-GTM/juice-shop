@@ -28,20 +28,21 @@ async function createMintListener () {
     const { WebSocketProvider, Contract } = await ethersLoader.load()
     provider = new WebSocketProvider(`wss://eth-sepolia.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY ?? ''}`)
     activeProvider = provider
-    provider.websocket.onerror = (error: any) => {
-      logger.error(`WebSocket error (NFT Mint Listener): ${error?.message ?? String(error)}`)
-      resetListener()
-    }
+    await new Promise<void>((resolve, reject) => {
+      provider.websocket.onerror = (error: any) => {
+        logger.error(`WebSocket error (NFT Mint Listener): ${error?.message ?? String(error)}`)
+        resetListener()
+        reject(error)
+      }
+      provider.getNetwork().then(() => { resolve() }, reject)
+    })
     const contract = new Contract(nftAddress, nftABI, provider)
-    contract.on('NFTMinted', (minter: string) => {
+    await contract.on('NFTMinted', (minter: string) => {
       addressesMinted.delete(minter)
       if (addressesMinted.size >= MAX_TRACKED_ADDRESSES) {
         addressesMinted.delete(addressesMinted.values().next().value as string)
       }
       addressesMinted.add(minter)
-    }).catch((error: any) => {
-      logger.error(`Subscription error (NFT Mint Listener): ${error?.message ?? String(error)}`)
-      resetListener()
     })
   } catch (error) {
     resetListener()
