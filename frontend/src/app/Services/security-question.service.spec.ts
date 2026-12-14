@@ -44,7 +44,7 @@ describe('SecurityQuestionService', () => {
 
         let res: any
         service.findBy('x@y.z').subscribe((data) => (res = data))
-        const req = httpMock.expectOne('http://localhost:3000/rest/user/security-question?email=x@y.z')
+        const req = httpMock.expectOne('http://localhost:3000/rest/user/security-question?email=x%40y.z')
         req.flush({ question: 'apiResponse' })
 
         expect(req.request.method).toBe('GET')
@@ -58,9 +58,21 @@ describe('SecurityQuestionService', () => {
 
         let capturedError: any
         service.findBy('e@x.ample').subscribe({ next: () => { throw new Error('expected error') }, error: (e) => { capturedError = e } })
-        const req = httpMock.expectOne('http://localhost:3000/rest/user/security-question?email=e@x.ample')
+        const req = httpMock.expectOne('http://localhost:3000/rest/user/security-question?email=e%40x.ample')
         req.error(new ErrorEvent('Request failed'), { status: 404, statusText: 'Not Found' })
         expect(capturedError.status).toBe(404)
+        httpMock.verify()
+    })
+
+    it('should encode plus-addressed emails when getting a security question', () => {
+        const service = TestBed.inject(SecurityQuestionService)
+        const httpMock = TestBed.inject(HttpTestingController)
+
+        let res: any
+        service.findBy('first+tag@y.z').subscribe((data) => (res = data))
+        const req = httpMock.expectOne('http://localhost:3000/rest/user/security-question?email=first%2Btag%40y.z')
+        req.flush({ question: 'apiResponse' })
+        expect(res).toBe('apiResponse')
         httpMock.verify()
     })
 })
