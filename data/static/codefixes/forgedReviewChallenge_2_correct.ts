@@ -7,7 +7,7 @@ export function updateProductReviews () {
       { multi: true }
     ).then(
       (result: { modified: number, original: Array<{ author: any }> }) => {
-        res.json(result)
+        res.json({ modified: result.modified })
       }, (err: unknown) => {
         res.status(500).json(err)
       })

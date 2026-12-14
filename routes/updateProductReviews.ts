@@ -33,7 +33,7 @@ export function updateProductReviews () {
           res.status(403).json({ error: 'Not allowed' })
           return
         }
-        res.json(result)
+        res.json({ modified: result.modified })
       }, () => {
         res.status(500).json({ error: 'Could not update review' })
       })
