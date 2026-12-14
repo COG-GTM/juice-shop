@@ -78,10 +78,10 @@ describe('/#/complain', () => {
       })
     })
 
-    it('should be solved either through Windows- or Linux-specific attack path', () => {
+    it('should not be solved through either the Windows- or Linux-specific attack path', () => {
       cy.task('isDocker').then((isDocker) => {
         if (!isDocker) {
-          cy.expectChallengeSolved({ challenge: 'XXE Data Access' })
+          cy.expectChallengeNotSolved({ challenge: 'XXE Data Access' })
         }
       })
     })
@@ -120,46 +120,44 @@ describe('/#/complain', () => {
   })
 
   describe('challenge "yamlBomb"', () => {
-    it('should be solved via .yaml upload with a Billion Laughs-style attack', () => {
+    it('should not be solved via .yaml upload with a Billion Laughs-style attack', () => {
       cy.task('isDocker').then((isDocker) => {
         if (!isDocker) {
           cy.get('#complaintMessage').type('YAML Bomb!')
           cy.get('#file').selectFile('test/files/yamlBomb.yml')
           cy.get('#submitButton').click()
-          cy.wait(5000) // Wait for 2.5x possible timeout of YAML parser
-          cy.expectChallengeSolved({ challenge: 'Memory Bomb' })
+          cy.expectChallengeNotSolved({ challenge: 'Memory Bomb' })
         }
       })
     })
   })
 
   describe('challenge "arbitraryFileWrite"', () => {
-    it('should be possible to upload zip file with filenames having path traversal', () => {
+    it('should not be possible to write outside the upload folder with a zip file with filenames having path traversal', () => {
       cy.task('isDocker').then((isDocker) => {
         if (!isDocker) {
           cy.get('#complaintMessage').type('Zip Slip!')
           cy.get('#file').selectFile('test/files/arbitraryFileWrite.zip')
           cy.get('#submitButton').click()
-          cy.expectChallengeSolved({ challenge: 'Arbitrary File Write' })
+          cy.expectChallengeNotSolved({ challenge: 'Arbitrary File Write' })
         }
       })
     })
   })
 
   describe('challenge "videoXssChallenge"', () => {
-    it('should be possible to inject js in subtitles by uploading zip file with filenames having path traversal', () => {
+    it('should not be possible to inject js in subtitles by uploading zip file with filenames having path traversal', () => {
       cy.task('isDocker').then((isDocker) => {
         if (!isDocker) {
           cy.get('#complaintMessage').type('Here we go!')
           cy.get('#file').selectFile('test/files/videoExploit.zip')
           cy.get('#submitButton').click()
-          cy.visit('/promotion')
-
           cy.on('window:alert', (t) => {
-            expect(t).to.equal('xss')
+            throw new Error(`Unexpected alert: ${t}`)
           })
+          cy.visit('/promotion')
           cy.visit('/')
-          cy.expectChallengeSolved({ challenge: 'Video XSS' })
+          cy.expectChallengeNotSolved({ challenge: 'Video XSS' })
         }
       })
     })

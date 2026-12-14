@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises'
+import fs, { type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import logger from './logger'
 
@@ -15,28 +15,38 @@ interface CachedCodeChallenge {
   neutralLines: number[]
 }
 
+const readFileOrDirectory = async (currPath: string): Promise<string | string[]> => {
+  let handle: FileHandle | undefined
+  try {
+    handle = await fs.open(currPath, 'r')
+    if (!(await handle.stat()).isDirectory()) return await handle.readFile('utf8')
+  } catch (e: any) {
+    if (e?.code !== 'EISDIR') throw e
+  } finally {
+    await handle?.close()
+  }
+  if ((await fs.lstat(currPath)).isSymbolicLink()) throw new Error(`${currPath} links to a directory`)
+  return await fs.readdir(currPath)
+}
+
 export const findFilesWithCodeChallenges = async (paths: readonly string[]): Promise<FileMatch[]> => {
   const matches = []
   for (const currPath of paths) {
+    let content: string | string[]
     try {
-      if ((await fs.lstat(currPath)).isDirectory()) {
-        const files = await fs.readdir(currPath)
-        const moreMatches = await findFilesWithCodeChallenges(
-          files.map(file => path.resolve(currPath, file))
-        )
-        matches.push(...moreMatches)
-      } else {
-        const code = await fs.readFile(currPath, 'utf8')
-        if (
-          // strings are split so that it doesn't find itself...
-          code.includes('// vuln-code' + '-snippet start') ||
-          code.includes('# vuln-code' + '-snippet start')
-        ) {
-          matches.push({ path: currPath, content: code })
-        }
-      }
-    } catch (e) {
+      content = await readFileOrDirectory(currPath)
+    } catch {
       logger.warn(`File ${currPath} could not be read. it might have been moved or deleted. If coding challenges are contained in the file, they will not be available.`)
+      continue
+    }
+    if (Array.isArray(content)) {
+      matches.push(...await findFilesWithCodeChallenges(content.map(file => path.resolve(currPath, file))))
+    } else if (
+      // strings are split so that it doesn't find itself...
+      content.includes('// vuln-code' + '-snippet start') ||
+      content.includes('# vuln-code' + '-snippet start')
+    ) {
+      matches.push({ path: currPath, content })
     }
   }
 
