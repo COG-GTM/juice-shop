@@ -40,6 +40,7 @@ function runStep (step: Step, context: Record<string, string>, cwd: string) {
 }
 
 const describeOnLinux = process.platform === 'linux' ? describe : describe.skip
+const describeOnLinuxWithJq = process.platform === 'linux' && spawnSync('jq', ['--version']).status === 0 ? describe : describe.skip
 
 const tempDirs: string[] = []
 const makeTempDir = () => {
@@ -153,7 +154,7 @@ describe('buildPipelineSecurity', () => {
   })
 
   for (const file of ['update-challenges-www.yml', 'update-challenges-www-legacy.yml']) {
-    describeOnLinux(file, () => {
+    describeOnLinuxWithJq(file, () => {
       const job = firstJob(file)
       const runChallengeSteps = (workspace: string, refName: string) => [
         runStep(findStep(job, 'Update challenges.yml'), { 'github.ref_name': refName }, workspace),
