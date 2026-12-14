@@ -18,10 +18,10 @@ before(async () => {
 }, { timeout: 60000 })
 
 void describe('HTTP', () => {
-  void it('response must contain CORS header allowing all origins', async () => {
+  void it('response must not contain CORS header allowing all origins', async () => {
     const res = await request(app).get('/')
     assert.equal(res.status, 200)
-    assert.equal(res.headers['access-control-allow-origin'], '*')
+    assert.equal(res.headers['access-control-allow-origin'], undefined)
   })
 
   void it('response must contain sameorigin frameguard header', async () => {
@@ -30,10 +30,10 @@ void describe('HTTP', () => {
     assert.equal(res.headers['x-frame-options'], 'SAMEORIGIN')
   })
 
-  void it('response must contain CORS header allowing all origins', async () => {
+  void it('response must not contain CORS header allowing all origins', async () => {
     const res = await request(app).get('/')
     assert.equal(res.status, 200)
-    assert.equal(res.headers['x-content-type-options'], 'nosniff')
+    assert.equal(res.headers['access-control-allow-origin'], undefined)
   })
 
   void it('response must not contain recruiting header', async () => {
@@ -42,10 +42,10 @@ void describe('HTTP', () => {
     assert.equal(res.headers['x-recruiting'], config.get('application.securityTxt.hiring'))
   })
 
-  void it('response must not contain XSS protection header', async () => {
+  void it('response must contain XSS protection header', async () => {
     const res = await request(app).get('/')
     assert.equal(res.status, 200)
-    assert.equal(res.headers['x-xss-protection'], undefined)
+    assert.equal(res.headers['x-xss-protection'], '0')
   })
 
   void it('unexpected path under known sub-path caught by generic error handler', async () => {

@@ -8,48 +8,45 @@ import { type Request, type Response, type NextFunction } from 'express'
 
 import * as utils from '../lib/utils'
 import * as security from '../lib/insecurity'
-import { challenges } from '../data/datacache'
-import * as challengeUtils from '../lib/challengeUtils'
+import * as db from '../data/mongodb'
+
+const publicFiles = new Set(['legal.md'])
+const orderConfirmationPattern = /^order_([0-9a-f]{4}-[0-9a-f]{16})\.pdf$/
 
 export function servePublicFiles () {
-  return ({ params, query }: Request, res: Response, next: NextFunction) => {
+  return async ({ params, headers, cookies }: Request, res: Response, next: NextFunction) => {
     const file = params.file
 
-    if (!file.includes('/')) {
-      verify(file, res, next)
-    } else {
+    if (!/^[\w.-]+$/.test(file)) {
       res.status(403)
-      next(new Error('File names cannot contain forward slashes!'))
+      next(new Error('Invalid file name!'))
+      return
     }
-  }
 
-  function verify (file: string, res: Response, next: NextFunction) {
-    if (file && (endsWithAllowlistedFileType(file) || (file === 'incident-support.kdbx'))) {
-      file = security.cutOffPoisonNullByte(file)
-
-      challengeUtils.solveIf(challenges.directoryListingChallenge, () => { return file.toLowerCase() === 'acquisitions.md' })
-      verifySuccessfulPoisonNullByteExploit(file)
-
-      res.sendFile(path.resolve('ftp/', file))
-    } else {
-      res.status(403)
-      next(new Error('Only .md and .pdf files are allowed!'))
+    if (publicFiles.has(file)) {
+      res.sendFile(file, { root: path.resolve('ftp/') })
+      return
     }
-  }
 
-  function verifySuccessfulPoisonNullByteExploit (file: string) {
-    challengeUtils.solveIf(challenges.easterEggLevelOneChallenge, () => { return file.toLowerCase() === 'eastere.gg' })
-    challengeUtils.solveIf(challenges.forgottenDevBackupChallenge, () => { return file.toLowerCase() === 'package.json.bak' })
-    challengeUtils.solveIf(challenges.forgottenBackupChallenge, () => { return file.toLowerCase() === 'coupons_2013.md.bak' })
-    challengeUtils.solveIf(challenges.misplacedSignatureFileChallenge, () => { return file.toLowerCase() === 'suspicious_errors.yml' })
+    const orderId = orderConfirmationPattern.exec(file)?.[1]
+    if (orderId !== undefined) {
+      const token = utils.jwtFrom({ headers }) ?? cookies?.token
+      const user = token ? security.authenticatedUsers.get(token)?.data : undefined
+      if (user?.email) {
+        try {
+          const order = await db.ordersCollection.findOne({ orderId })
+          if (order?.email === user.email.replace(/[aeiou]/gi, '*')) {
+            res.sendFile(file, { root: path.resolve('ftp/') })
+            return
+          }
+        } catch (err) {
+          next(err)
+          return
+        }
+      }
+    }
 
-    challengeUtils.solveIf(challenges.nullByteChallenge, () => {
-      return challenges.easterEggLevelOneChallenge.solved || challenges.forgottenDevBackupChallenge.solved || challenges.forgottenBackupChallenge.solved ||
-        challenges.misplacedSignatureFileChallenge.solved || file.toLowerCase() === 'encrypt.pyc'
-    })
-  }
-
-  function endsWithAllowlistedFileType (param: string) {
-    return utils.endsWith(param, '.md') || utils.endsWith(param, '.pdf')
+    res.status(403)
+    next(new Error('Access to this file is not allowed!'))
   }
 }

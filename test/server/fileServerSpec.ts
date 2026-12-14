@@ -6,9 +6,9 @@
 import sinon from 'sinon'
 import chai from 'chai'
 import sinonChai from 'sinon-chai'
-import { challenges } from '../../data/datacache'
 import { servePublicFiles } from '../../routes/fileServer'
-import { type Challenge } from 'data/types'
+import * as security from '../../lib/insecurity'
+import * as db from '../../data/mongodb'
 const expect = chai.expect
 chai.use(sinonChai)
 
@@ -16,106 +16,72 @@ describe('fileServer', () => {
   let req: any
   let res: any
   let next: any
-  let save: any
 
   beforeEach(() => {
     res = { sendFile: sinon.spy(), status: sinon.spy() }
-    req = { params: {}, query: {} }
+    req = { params: {}, query: {}, headers: {}, cookies: {} }
     next = sinon.spy()
-    save = () => ({
-      then () { }
-    })
   })
 
-  it('should serve PDF files from folder /ftp', () => {
-    req.params.file = 'test.pdf'
-
-    servePublicFiles()(req, res, next)
-
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/ftp[/\\]test\.pdf/))
+  afterEach(() => {
+    sinon.restore()
   })
 
-  it('should serve Markdown files from folder /ftp', () => {
-    req.params.file = 'test.md'
+  it('should serve the public legal notice from folder /ftp', async () => {
+    req.params.file = 'legal.md'
 
-    servePublicFiles()(req, res, next)
+    await servePublicFiles()(req, res, next)
 
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/ftp[/\\]test\.md/))
+    expect(res.sendFile).to.have.been.calledWith('legal.md', sinon.match({ root: sinon.match(/ftp$/) }))
   })
 
-  it('should serve incident-support.kdbx files from folder /ftp', () => {
-    req.params.file = 'incident-support.kdbx'
-
-    servePublicFiles()(req, res, next)
-
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/ftp[/\\]incident-support\.kdbx/))
-  })
-
-  it('should raise error for slashes in filename', () => {
-    req.params.file = '../../../../nice.try'
-
-    servePublicFiles()(req, res, next)
-
-    expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
-    expect(next).to.have.been.calledWith(sinon.match.instanceOf(Error))
-  })
-
-  it('should raise error for disallowed file type', () => {
-    req.params.file = 'nice.try'
-
-    servePublicFiles()(req, res, next)
-
-    expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
-    expect(next).to.have.been.calledWith(sinon.match.instanceOf(Error))
-  })
-
-  it('should solve "directoryListingChallenge" when requesting acquisitions.md', () => {
-    challenges.directoryListingChallenge = { solved: false, save } as unknown as Challenge
+  it('should not serve internal documents from folder /ftp', async () => {
     req.params.file = 'acquisitions.md'
 
-    servePublicFiles()(req, res, next)
+    await servePublicFiles()(req, res, next)
 
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/ftp[/\\]acquisitions\.md/))
-    expect(challenges.directoryListingChallenge.solved).to.equal(true)
+    expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
+    expect(res.status).to.have.been.calledWith(403)
   })
 
-  it('should solve "easterEggLevelOneChallenge" when requesting eastere.gg with Poison Null Byte attack', () => {
-    challenges.easterEggLevelOneChallenge = { solved: false, save } as unknown as Challenge
+  it('should raise error for slashes in filename', async () => {
+    req.params.file = '../../../../nice.try'
+
+    await servePublicFiles()(req, res, next)
+
+    expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
+    expect(next).to.have.been.calledWith(sinon.match.instanceOf(Error))
+  })
+
+  it('should not serve files requested with a Poison Null Byte attack', async () => {
     req.params.file = 'eastere.gg%00.md'
 
-    servePublicFiles()(req, res, next)
+    await servePublicFiles()(req, res, next)
 
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/ftp[/\\]eastere\.gg/))
-    expect(challenges.easterEggLevelOneChallenge.solved).to.equal(true)
+    expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
+    expect(next).to.have.been.calledWith(sinon.match.instanceOf(Error))
   })
 
-  it('should solve "forgottenDevBackupChallenge" when requesting package.json.bak with Poison Null Byte attack', () => {
-    challenges.forgottenDevBackupChallenge = { solved: false, save } as unknown as Challenge
-    req.params.file = 'package.json.bak%00.md'
+  it('should serve an order confirmation to the customer who placed the order', async () => {
+    req.params.file = 'order_1234-0123456789abcdef.pdf'
+    req.headers.authorization = 'Bearer token'
+    sinon.stub(security.authenticatedUsers, 'get').returns({ data: { email: 'jim@juice-sh.op' } } as any)
+    sinon.stub(db.ordersCollection, 'findOne').resolves({ email: 'j*m@j**c*-sh.*p' })
 
-    servePublicFiles()(req, res, next)
+    await servePublicFiles()(req, res, next)
 
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/ftp[/\\]package\.json\.bak/))
-    expect(challenges.forgottenDevBackupChallenge.solved).to.equal(true)
+    expect(res.sendFile).to.have.been.calledWith('order_1234-0123456789abcdef.pdf', sinon.match({ root: sinon.match(/ftp$/) }))
   })
 
-  it('should solve "forgottenBackupChallenge" when requesting coupons_2013.md.bak with Poison Null Byte attack', () => {
-    challenges.forgottenBackupChallenge = { solved: false, save } as unknown as Challenge
-    req.params.file = 'coupons_2013.md.bak%00.md'
+  it('should not serve an order confirmation to another customer', async () => {
+    req.params.file = 'order_1234-0123456789abcdef.pdf'
+    req.headers.authorization = 'Bearer token'
+    sinon.stub(security.authenticatedUsers, 'get').returns({ data: { email: 'bender@juice-sh.op' } } as any)
+    sinon.stub(db.ordersCollection, 'findOne').resolves({ email: 'j*m@j**c*-sh.*p' })
 
-    servePublicFiles()(req, res, next)
+    await servePublicFiles()(req, res, next)
 
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/ftp[/\\]coupons_2013\.md\.bak/))
-    expect(challenges.forgottenBackupChallenge.solved).to.equal(true)
-  })
-
-  it('should solve "misplacedSignatureFileChallenge" when requesting suspicious_errors.yml with Poison Null Byte attack', () => {
-    challenges.misplacedSignatureFileChallenge = { solved: false, save } as unknown as Challenge
-    req.params.file = 'suspicious_errors.yml%00.md'
-
-    servePublicFiles()(req, res, next)
-
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/ftp[/\\]suspicious_errors\.yml/))
-    expect(challenges.misplacedSignatureFileChallenge.solved).to.equal(true)
+    expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
+    expect(res.status).to.have.been.calledWith(403)
   })
 })

@@ -10,11 +10,11 @@ export function serveKeyFiles () {
   return ({ params }: Request, res: Response, next: NextFunction) => {
     const file = params.file
 
-    if (!file.includes('/')) {
-      res.sendFile(path.resolve('encryptionkeys/', file))
+    if (/^[\w.-]+$/.test(file) && !file.includes('..')) {
+      res.sendFile(file, { root: path.resolve('encryptionkeys/') })
     } else {
       res.status(403)
-      next(new Error('File names cannot contain forward slashes!'))
+      next(new Error('Invalid file name!'))
     }
   }
 }

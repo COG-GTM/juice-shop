@@ -2,7 +2,9 @@
  * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
  * SPDX-License-Identifier: MIT
  */
+import validator from 'validator'
 import express, { type NextFunction, type Request, type Response } from 'express'
+import fs from 'node:fs/promises'
 import path from 'node:path'
 import config from 'config'
 import { themes } from '../views/themes/themes'
@@ -12,12 +14,15 @@ import { AllHtmlEntities as Entities } from 'html-entities'
 import { SecurityQuestionModel } from '../models/securityQuestion'
 import { PrivacyRequestModel } from '../models/privacyRequests'
 import { SecurityAnswerModel } from '../models/securityAnswer'
-import * as challengeUtils from '../lib/challengeUtils'
-import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 
 const entities = new Entities()
+
+async function renderView (view: 'dataErasureForm' | 'dataErasureResult', vars: Record<string, string>) {
+  const template = await fs.readFile(path.resolve('views', view + '.hbs'), 'utf8')
+  return template.replace(/{{\s*(\w+)\s*}}/g, (_match, key: string) => validator.escape(vars[key] ?? ''))
+}
 
 const router = express.Router()
 
@@ -47,7 +52,7 @@ router.get('/', (req: Request, res: Response, next: NextFunction) => {
 
       const themeKey = config.get<string>('application.theme') as keyof typeof themes
       const theme = themes[themeKey] || themes['bluegrey-lightgreen']
-      res.render('dataErasureForm', {
+      res.type('html').send(await renderView('dataErasureForm', {
         userEmail: email,
         securityQuestion: question.question,
         _title_: entities.encode(config.get<string>('application.name')),
@@ -58,7 +63,7 @@ router.get('/', (req: Request, res: Response, next: NextFunction) => {
         _primLight_: theme.primLight,
         _primDark_: theme.primDark,
         _logo_: utils.extractFilename(config.get('application.logo'))
-      })
+      }))
     } catch (error) {
       next(error)
     }
@@ -66,7 +71,6 @@ router.get('/', (req: Request, res: Response, next: NextFunction) => {
 })
 
 interface DataErasureRequestParams {
-  layout?: string
   email: string
   securityAnswer: string
 }
@@ -100,31 +104,7 @@ router.post('/', (req: Request<Record<string, unknown>, Record<string, unknown>,
         _logo_: utils.extractFilename(config.get('application.logo'))
       }
 
-      if (req.body.layout) {
-        const filePath: string = path.resolve(req.body.layout).toLowerCase()
-        const isForbiddenFile: boolean = (filePath.includes('ftp') || filePath.includes('ctf.key') || filePath.includes('encryptionkeys'))
-        if (!isForbiddenFile) {
-          res.render('dataErasureResult', {
-            ...req.body,
-            ...themeVars
-          }, (error, html) => {
-            if (!html || error) {
-              next(new Error(error.message))
-            } else {
-              const sendlfrResponse: string = html.slice(0, 100) + '......'
-              res.send(sendlfrResponse)
-              challengeUtils.solveIf(challenges.lfrChallenge, () => { return true })
-            }
-          })
-        } else {
-          next(new Error('File access not allowed'))
-        }
-      } else {
-        res.render('dataErasureResult', {
-          ...req.body,
-          ...themeVars
-        })
-      }
+      res.type('html').send(await renderView('dataErasureResult', themeVars))
     } catch (error) {
       next(error)
     }

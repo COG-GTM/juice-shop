@@ -41,22 +41,21 @@ describe('/#/basket', () => {
     })
 
     describe('challenge "basketAccessChallenge"', () => {
-      it('should access basket with id from session storage instead of the one associated to logged-in user', () => {
+      it('should not show the basket of another user when the session storage id is changed', () => {
         cy.window().then(() => {
           window.sessionStorage.bid = 3
         })
 
         cy.visit('/#/basket')
 
-        // TODO Verify functionally that it's not the basket of the admin
-        cy.expectChallengeSolved({ challenge: 'View Basket' })
+        cy.expectChallengeNotSolved({ challenge: 'View Basket' })
       })
     })
 
     describe('challenge "basketManipulateChallenge"', () => {
-      it('should manipulate basket of other user instead of the one associated to logged-in user', () => {
+      it('should not let a user add items to the basket of another user', () => {
         cy.window().then(async () => {
-          await fetch(`${Cypress.config('baseUrl')}/api/BasketItems/`, {
+          const response = await fetch(`${Cypress.config('baseUrl')}/api/BasketItems/`, {
             method: 'POST',
             cache: 'no-cache',
             headers: {
@@ -65,8 +64,9 @@ describe('/#/basket', () => {
             },
             body: '{ "ProductId": 14,"BasketId":"1","quantity":1,"BasketId":"2" }'
           })
+          assert.notEqual(response.status, 200)
         })
-        cy.expectChallengeSolved({ challenge: 'Manipulate Basket' })
+        cy.expectChallengeNotSolved({ challenge: 'Manipulate Basket' })
       })
     })
   })
@@ -103,8 +103,8 @@ describe('/#/basket', () => {
     })
 
     describe('challenge "forgedCoupon"', () => {
-      it('should be able to access file /ftp/coupons_2013.md.bak with poison null byte attack', () => {
-        cy.request(`${Cypress.config('baseUrl')}/ftp/coupons_2013.md.bak%2500.md`)
+      it('should not be able to access file /ftp/coupons_2013.md.bak with poison null byte attack', () => {
+        cy.request({ url: `${Cypress.config('baseUrl')}/ftp/coupons_2013.md.bak%2500.md`, failOnStatusCode: false }).its('status').should('eq', 403)
       })
 
       it('should be possible to add a product in the basket', () => {

@@ -8,14 +8,16 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
-import * as security from '../../lib/insecurity'
+import config from 'config'
+import { loginSeeded } from './helpers/auth'
 
 let app: Express
-const authHeader = { Authorization: 'Bearer ' + security.authorize(), 'content-type': 'application/json' }
+let authHeader: { Authorization: string, 'content-type': string }
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  authHeader = { Authorization: `Bearer ${(await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)).token}`, 'content-type': 'application/json' }
 }, { timeout: 60000 })
 
 void describe('/api/PrivacyRequests', () => {

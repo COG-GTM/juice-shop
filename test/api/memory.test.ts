@@ -10,7 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import path from 'node:path'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { loginSeeded } from './helpers/auth'
 
 let app: Express
 
@@ -27,10 +27,7 @@ void describe('/rest/memories', () => {
   })
 
   void it('GET memories via a valid authorization token', async () => {
-    const { token } = await login(app, {
-      email: 'jim@' + config.get<string>('application.domain'),
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, 'jim@' + config.get<string>('application.domain'))
     const res = await request(app)
       .get('/rest/memories')
       .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
@@ -48,10 +45,7 @@ void describe('/rest/memories', () => {
 
   void it('POST new memory image file invalid type', async () => {
     const file = path.resolve(__dirname, '../files/invalidProfileImageType.docx')
-    const { token } = await login(app, {
-      email: 'jim@' + config.get<string>('application.domain'),
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, 'jim@' + config.get<string>('application.domain'))
     const res = await request(app)
       .post('/rest/memories')
       .set('Authorization', 'Bearer ' + token)
@@ -61,10 +55,7 @@ void describe('/rest/memories', () => {
   })
 
   void it('POST new memory image file is not passed - 1', async () => {
-    const { token } = await login(app, {
-      email: 'jim@' + config.get<string>('application.domain'),
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, 'jim@' + config.get<string>('application.domain'))
     const res = await request(app)
       .post('/rest/memories')
       .set('Authorization', 'Bearer ' + token)
@@ -73,10 +64,7 @@ void describe('/rest/memories', () => {
   })
 
   void it('POST new memory image file is not passed - 2', async () => {
-    const { token } = await login(app, {
-      email: 'jim@' + config.get<string>('application.domain'),
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, 'jim@' + config.get<string>('application.domain'))
     const res = await request(app)
       .post('/rest/memories')
       .set('Authorization', 'Bearer ' + token)
@@ -88,10 +76,7 @@ void describe('/rest/memories', () => {
 
   void it('POST new memory with valid for JPG format image', async () => {
     const file = path.resolve(__dirname, '../files/validProfileImage.jpg')
-    const { token } = await login(app, {
-      email: 'jim@' + config.get<string>('application.domain'),
-      password: 'ncc-1701'
-    })
+    const { token } = await loginSeeded(app, 'jim@' + config.get<string>('application.domain'))
     const res = await request(app)
       .post('/rest/memories')
       .set('Authorization', 'Bearer ' + token)
@@ -105,6 +90,7 @@ void describe('/rest/memories', () => {
   void it('Should not crash the node-js server when sending invalid content like described in CVE-2022-24434', async () => {
     const res = await request(app)
       .post('/rest/memories')
+      .set('Authorization', 'Bearer ' + (await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)).token)
       .set('Content-Type', 'multipart/form-data; boundary=----WebKitFormBoundaryoo6vortfDzBsDiro')
       .send('------WebKitFormBoundaryoo6vortfDzBsDiro\r\n Content-Disposition: form-data; name="bildbeschreibung"\r\n\r\n\r\n------WebKitFormBoundaryoo6vortfDzBsDiro--')
     assert.equal(res.status, 500)

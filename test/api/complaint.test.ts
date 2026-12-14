@@ -8,14 +8,16 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
-import * as security from '../../lib/insecurity'
+import config from 'config'
+import { loginSeeded } from './helpers/auth'
 
 let app: Express
-const authHeader = { Authorization: 'Bearer ' + security.authorize(), 'content-type': 'application/json' }
+let authHeader: { Authorization: string, 'content-type': string }
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
+  authHeader = { Authorization: `Bearer ${(await loginSeeded(app, `jim@${config.get<string>('application.domain')}`)).token}`, 'content-type': 'application/json' }
 }, { timeout: 60000 })
 
 void describe('/api/Complaints', () => {
@@ -39,11 +41,19 @@ void describe('/api/Complaints', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('GET all complaints', async () => {
+  void it('GET all complaints is forbidden for customers', async () => {
     const res = await request(app)
       .get('/api/Complaints')
       .set(authHeader)
+    assert.equal(res.status, 403)
+  })
+
+  void it('GET all complaints as admin', async () => {
+    const res = await request(app)
+      .get('/api/Complaints')
+      .set({ Authorization: `Bearer ${(await loginSeeded(app, `admin@${config.get<string>('application.domain')}`)).token}` })
     assert.equal(res.status, 200)
+    assert.ok(res.headers['content-type']?.includes('application/json'))
   })
 })
 

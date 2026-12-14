@@ -47,7 +47,7 @@ describe('/#/register', () => {
   })
 
   describe('challenge "registerAdmin"', () => {
-    it('should be possible to register admin user using REST API', () => {
+    it('should register a user asking for the admin role as a customer', () => {
       cy.window().then(async () => {
         const response = await fetch(`${Cypress.config('baseUrl')}/api/Users/`, {
           method: 'POST',
@@ -62,11 +62,10 @@ describe('/#/register', () => {
             role: 'admin'
           })
         })
-        if (response.status === 201) {
-          console.log('Success')
-        }
+        const body = await response.json()
+        assert.equal(body.data.role, 'customer')
       })
-      cy.expectChallengeSolved({ challenge: 'Admin Registration' })
+      cy.expectChallengeNotSolved({ challenge: 'Admin Registration' })
     })
   })
 
@@ -93,7 +92,7 @@ describe('/#/register', () => {
   })
 
   describe('challenge "registerEmptyUser"', () => {
-    it('should be possible to register a user with blank email/password', () => {
+    it('should reject registering a user with blank email/password', () => {
       cy.window().then(async () => {
         const response = await fetch(`${Cypress.config('baseUrl')}/api/Users`, {
           method: 'POST',
@@ -107,11 +106,9 @@ describe('/#/register', () => {
             passwordRepeat: ''
           })
         })
-        if (response.status === 201) {
-          console.log('Success')
-        }
+        assert.notEqual(response.status, 201)
       })
-      cy.expectChallengeSolved({ challenge: 'Empty User Registration' })
+      cy.expectChallengeNotSolved({ challenge: 'Empty User Registration' })
     })
   })
 })
