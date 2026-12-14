@@ -31,8 +31,10 @@ class FakeProvider {
 
 class FakeContract {
   static handlers: Record<string, (address: string) => void> = {}
+  static failWith: Error | undefined
   async on (event: string, handler: (address: string) => void) {
     FakeContract.handlers[event] = handler
+    if (FakeContract.failWith) throw FakeContract.failWith
   }
 }
 
@@ -63,6 +65,7 @@ describe('web3', () => {
     FakeProvider.instances = []
     FakeProvider.failWith = undefined
     FakeContract.handlers = {}
+    FakeContract.failWith = undefined
     sinon.stub(logger, 'error')
     clock = sinon.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
   })
@@ -155,6 +158,29 @@ describe('web3', () => {
       expect(res.status.lastCall).to.have.been.calledWith(200)
     })
 
+    it('retries after the listener fails before a provider connection exists', async () => {
+      route.ethersLoader.load.onFirstCall().rejects(new Error('module load failed'))
+
+      await route.nftMintListener()(req, res)
+      expect(res.status.lastCall).to.have.been.calledWith(500)
+
+      clock.tick(retryDelayMs + 1)
+      await route.nftMintListener()(req, res)
+      expect(FakeProvider.instances).to.have.lengthOf(1)
+      expect(res.status.lastCall).to.have.been.calledWith(200)
+    })
+
+    it('handles a failed event subscription by closing the provider and backing off', async () => {
+      FakeContract.failWith = new Error('provider destroyed; cancelled request')
+
+      await route.nftMintListener()(req, res)
+      await new Promise(resolve => setImmediate(resolve))
+
+      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      await route.nftMintListener()(req, res)
+      expect(res.status.lastCall).to.have.been.calledWith(503)
+    })
+
     it('does not return internal error details when the listener cannot be created', async () => {
       FakeProvider.failWith = new Error('connect failed for wss://provider.example/v2/some-key')
 
@@ -183,6 +209,17 @@ describe('web3', () => {
       expect(res.json.lastCall).to.have.been.calledWith(sinon.match({ success: false }))
 
       req.body.walletAddress = addressFor(1000)
+      await route.walletNFTVerify()(req, res)
+      expect(res.json.lastCall).to.have.been.calledWith(sinon.match({ success: true }))
+    })
+
+    it('does not evict another address when a tracked address mints again', async () => {
+      challenges.nftMintChallenge = { solved: false, save: () => ({ then () {} }) } as unknown as Challenge
+      await route.nftMintListener()(req, res)
+      for (let i = 0; i < 1000; i++) FakeContract.handlers.NFTMinted(ethers.getAddress(addressFor(i)))
+      FakeContract.handlers.NFTMinted(ethers.getAddress(addressFor(500)))
+
+      req.body.walletAddress = addressFor(0)
       await route.walletNFTVerify()(req, res)
       expect(res.json.lastCall).to.have.been.calledWith(sinon.match({ success: true }))
     })
@@ -236,6 +273,31 @@ describe('web3', () => {
       await route.contractExploitListener()(req, res)
       expect(FakeProvider.instances).to.have.lengthOf(2)
       expect(res.status.lastCall).to.have.been.calledWith(200)
+    })
+
+    it('retries after the listener fails before a provider connection exists', async () => {
+      req.body.walletAddress = addressFor(0)
+      route.ethersLoader.load.onFirstCall().rejects(new Error('module load failed'))
+
+      await route.contractExploitListener()(req, res)
+      expect(res.status.lastCall).to.have.been.calledWith(500)
+
+      clock.tick(retryDelayMs + 1)
+      await route.contractExploitListener()(req, res)
+      expect(FakeProvider.instances).to.have.lengthOf(1)
+      expect(res.status.lastCall).to.have.been.calledWith(200)
+    })
+
+    it('handles a failed event subscription by closing the provider and backing off', async () => {
+      req.body.walletAddress = addressFor(0)
+      FakeContract.failWith = new Error('provider destroyed; cancelled request')
+
+      await route.contractExploitListener()(req, res)
+      await new Promise(resolve => setImmediate(resolve))
+
+      expect(FakeProvider.instances[0].destroy.callCount).to.equal(1)
+      await route.contractExploitListener()(req, res)
+      expect(res.status.lastCall).to.have.been.calledWith(503)
     })
 
     it('does not return internal error details when the listener cannot be created', async () => {

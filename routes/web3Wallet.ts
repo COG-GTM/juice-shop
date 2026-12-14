@@ -16,27 +16,31 @@ let retryAfter = 0
 export const ethersLoader = { load: async () => await import('ethers') }
 
 async function createExploitListener () {
-  const { WebSocketProvider, Contract } = await ethersLoader.load()
-  const provider = new WebSocketProvider(`wss://eth-sepolia.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY ?? ''}`)
-  activeProvider = provider
+  let provider: any
   const resetListener = () => {
     if (activeProvider !== provider) return
     activeProvider = undefined
     listener = undefined
     retryAfter = Date.now() + LISTENER_RETRY_DELAY_MS
-    void provider.destroy()
+    provider?.destroy().catch(() => {})
   }
   try {
+    const { WebSocketProvider, Contract } = await ethersLoader.load()
+    provider = new WebSocketProvider(`wss://eth-sepolia.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY ?? ''}`)
+    activeProvider = provider
     provider.websocket.onerror = (error: any) => {
       logger.error(`WebSocket error (Contract Exploit Listener): ${error?.message ?? String(error)}`)
       resetListener()
     }
-    const contract = new Contract(web3WalletAddress, web3WalletABI, provider as any)
-    void contract.on('ContractExploited', (exploiter: string) => {
+    const contract = new Contract(web3WalletAddress, web3WalletABI, provider)
+    contract.on('ContractExploited', (exploiter: string) => {
       if (walletsConnected.has(exploiter)) {
         walletsConnected.delete(exploiter)
         challengeUtils.solveIf(challenges.web3WalletChallenge, () => true)
       }
+    }).catch((error: any) => {
+      logger.error(`Subscription error (Contract Exploit Listener): ${error?.message ?? String(error)}`)
+      resetListener()
     })
   } catch (error) {
     resetListener()

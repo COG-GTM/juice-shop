@@ -16,27 +16,32 @@ let retryAfter = 0
 export const ethersLoader = { load: async () => await import('ethers') }
 
 async function createMintListener () {
-  const { WebSocketProvider, Contract } = await ethersLoader.load()
-  const provider = new WebSocketProvider(`wss://eth-sepolia.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY ?? ''}`)
-  activeProvider = provider
+  let provider: any
   const resetListener = () => {
     if (activeProvider !== provider) return
     activeProvider = undefined
     listener = undefined
     retryAfter = Date.now() + LISTENER_RETRY_DELAY_MS
-    void provider.destroy()
+    provider?.destroy().catch(() => {})
   }
   try {
+    const { WebSocketProvider, Contract } = await ethersLoader.load()
+    provider = new WebSocketProvider(`wss://eth-sepolia.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY ?? ''}`)
+    activeProvider = provider
     provider.websocket.onerror = (error: any) => {
       logger.error(`WebSocket error (NFT Mint Listener): ${error?.message ?? String(error)}`)
       resetListener()
     }
-    const contract = new Contract(nftAddress, nftABI, provider as any)
-    void contract.on('NFTMinted', (minter: string) => {
+    const contract = new Contract(nftAddress, nftABI, provider)
+    contract.on('NFTMinted', (minter: string) => {
+      addressesMinted.delete(minter)
       if (addressesMinted.size >= MAX_TRACKED_ADDRESSES) {
         addressesMinted.delete(addressesMinted.values().next().value as string)
       }
       addressesMinted.add(minter)
+    }).catch((error: any) => {
+      logger.error(`Subscription error (NFT Mint Listener): ${error?.message ?? String(error)}`)
+      resetListener()
     })
   } catch (error) {
     resetListener()
