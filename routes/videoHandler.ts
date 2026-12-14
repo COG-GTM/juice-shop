@@ -30,7 +30,7 @@ export const getVideo = () => {
     const fileSize = stat.size
     const range = req.headers.range
     if (range) {
-      const parts = /^bytes=(\d+)-(\d*)(?:,.*)?$/.exec(range)
+      const parts = /^bytes=(\d+)-(\d*)(?:,\s*(?:\d+-\d*|-\d+))*$/.exec(range)
       const start = parts ? parseInt(parts[1], 10) : NaN
       const end = parts?.[2] ? Math.min(parseInt(parts[2], 10), fileSize - 1) : fileSize - 1
       if (isNaN(start) || start > end) {

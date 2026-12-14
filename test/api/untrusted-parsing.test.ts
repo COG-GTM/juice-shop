@@ -379,6 +379,11 @@ void describe('promotion video', () => {
     assert.equal(res.status, 206)
     assert.ok(String(res.headers['content-range']).startsWith('bytes 0-99/'))
   })
+
+  void it('rejects a multi-range request with a malformed range', async () => {
+    const res = await request(app).get('/video').set('Range', 'bytes=0-99,abc')
+    assert.equal(res.status, 416)
+  })
 })
 
 void describe('coding challenge snippets and fixes', () => {
