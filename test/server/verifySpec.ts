@@ -310,6 +310,20 @@ describe('verify', () => {
         expect(next).to.have.been.calledWith()
       })
 
+      it('are not run when the write is rejected', () => {
+        feedbackSearch.resolves({ count: 0, rows: [] })
+        complaintSearch.resolves({ count: 0, rows: [] })
+        req.method = 'POST'
+        req.path = '/api/Products/unknown'
+        res = Object.assign(new EventEmitter(), { statusCode: 404 })
+
+        verify.databaseRelatedChallenges()(req, res, next)
+        res.emit('finish')
+
+        expect(feedbackSearch.called).to.equal(false)
+        expect(next).to.have.been.calledWith()
+      })
+
       it('log failures instead of leaving unhandled rejections', async () => {
         feedbackSearch.rejects(new Error('database unavailable'))
         complaintSearch.rejects(new Error('database unavailable'))

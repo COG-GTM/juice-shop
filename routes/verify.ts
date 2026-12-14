@@ -168,7 +168,9 @@ const dataModifyingMethods = ['POST', 'PUT', 'PATCH', 'DELETE']
 
 export const databaseRelatedChallenges = () => (req: Request, res: Response, next: NextFunction) => {
   if (dataModifyingMethods.includes(req.method) && challengeRelevantDataModification.test(req.path ?? '')) {
-    res.on('finish', verifyDatabaseRelatedChallenges)
+    res.on('finish', () => {
+      if ((res.statusCode ?? 200) < 400) verifyDatabaseRelatedChallenges()
+    })
   }
   next()
 }
