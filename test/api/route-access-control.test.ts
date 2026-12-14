@@ -105,6 +105,7 @@ void describe('sensitive folders', () => {
     assert.equal((await request(app).get('/metrics')).status, 401)
     assert.equal((await request(app).get('/metrics').set(auth(jim.token))).status, 403)
     assert.equal((await request(app).get('/metrics').set(auth(admin.token))).status, 200)
+    assert.equal((await request(app).get('/metrics').set('Cookie', 'token=' + admin.token)).status, 200)
   })
 
   void it('only skips the CSP header on the server-rendered pages themselves', async () => {
@@ -119,6 +120,8 @@ void describe('sensitive folders', () => {
     assert.equal(direct.status, 403)
     const encoded = await request(app).get('/assets/private/JuiceShop%5FWallpaper_1920x1080_VR.jpg')
     assert.equal(encoded.status, 403)
+    const encodedFolder = await request(app).get('/assets/%70rivate/JuiceShop_Wallpaper_1920x1080_VR.jpg')
+    assert.equal(encodedFolder.status, 403)
   })
 })
 
@@ -286,6 +289,11 @@ void describe('ownership and privileges', () => {
   void it('lets accounting users change product prices', async () => {
     const res = await request(app).put('/api/Products/1').set(auth(accountant.token)).send({ price: 1.99 })
     assert.equal(res.status, 200)
+  })
+
+  void it('does not let accounting users change product descriptions', async () => {
+    const res = await request(app).put('/api/Products/1').set(auth(accountant.token)).send({ price: 1.99, description: 'regression' })
+    assert.equal(res.status, 403)
   })
 
   void it('lets a newly registered user retry a failed security answer', async () => {

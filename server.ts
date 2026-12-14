@@ -228,7 +228,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
       fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
       imgSrc: ['*', 'data:', 'blob:'],
       mediaSrc: ["'self'", 'data:', 'blob:'],
-      connectSrc: ["'self'", 'ws:', 'wss:', 'https:', ...(config.get<string | null>('ctf.systemWideNotifications.url') ? [new URL(config.get<string>('ctf.systemWideNotifications.url')).origin] : [])],
+      connectSrc: ["'self'", 'ws:', 'wss:', 'https:', ...(/^https?:\/\//i.test(config.get<string | null>('ctf.systemWideNotifications.url') ?? '') ? [new URL(config.get<string>('ctf.systemWideNotifications.url')).origin] : [])],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
@@ -364,7 +364,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   /* Swagger documentation for B2B v2 endpoints */
   app.use('/api-docs', isAdmin(), swaggerUi.serve, swaggerUi.setup(swaggerDocument))
 
-  app.use('/assets/private', (req: Request, res: Response, next: NextFunction) => {
+  app.use((req: Request, res: Response, next: NextFunction) => {
     let file = ''
     try {
       file = path.basename(decodeURIComponent(req.path)).toLowerCase()
@@ -506,7 +506,13 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     .delete(security.denyAll())
   /* Products: Only GET is allowed in order to view products */ // vuln-code-snippet neutral-line changeProductChallenge
   app.post('/api/Products', security.isAuthorized()) // vuln-code-snippet neutral-line changeProductChallenge
-  app.put('/api/Products/:id', requireRole(security.roles.admin, security.roles.accounting)) // vuln-code-snippet vuln-line changeProductChallenge
+  app.put('/api/Products/:id', requireRole(security.roles.admin, security.roles.accounting), (req: Request, res: Response, next: NextFunction) => { // vuln-code-snippet vuln-line changeProductChallenge
+    if (verifiedUserFrom(req)?.role === security.roles.accounting && Object.keys(req.body ?? {}).some((key) => key !== 'price')) {
+      res.status(403).json({ status: 'error', message: 'Accounting users can only change prices' })
+    } else {
+      next()
+    }
+  })
   app.delete('/api/Products/:id', security.denyAll())
   /* Challenges: GET list of challenges allowed. Everything else forbidden entirely */
   app.post('/api/Challenges', security.denyAll())
@@ -889,7 +895,7 @@ logger.info(`Entity models ${colors.bold(Object.keys(sequelize.models).length.to
 /* Serve metrics */
 let metricsUpdateLoop: any
 const Metrics = metrics.observeMetrics() // vuln-code-snippet neutral-line exposedMetricsChallenge
-const metricsRoute = [isAdmin(), utils.asyncHandler(metrics.serveMetrics())]
+const metricsRoute = [cookieParser(), isAdmin(), utils.asyncHandler(metrics.serveMetrics())]
 app.get('/metrics', ...metricsRoute) // vuln-code-snippet vuln-line exposedMetricsChallenge
 errorhandler.title = `${config.get<string>('application.name')} (Express ${utils.version('express')})`
 
