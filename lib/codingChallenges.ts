@@ -16,19 +16,17 @@ interface CachedCodeChallenge {
 }
 
 const readFileOrDirectory = async (currPath: string): Promise<string | string[]> => {
-  let handle: FileHandle
+  let handle: FileHandle | undefined
   try {
     handle = await fs.open(currPath, 'r')
+    if (!(await handle.stat()).isDirectory()) return await handle.readFile('utf8')
   } catch (e: any) {
-    if (e?.code === 'EISDIR') return await fs.readdir(currPath)
-    throw e
-  }
-  try {
-    if ((await handle.stat()).isDirectory()) return await fs.readdir(currPath)
-    return await handle.readFile('utf8')
+    if (e?.code !== 'EISDIR') throw e
   } finally {
-    await handle.close()
+    await handle?.close()
   }
+  if ((await fs.lstat(currPath)).isSymbolicLink()) throw new Error(`${currPath} links to a directory`)
+  return await fs.readdir(currPath)
 }
 
 export const findFilesWithCodeChallenges = async (paths: readonly string[]): Promise<FileMatch[]> => {

@@ -205,5 +205,18 @@ describe('untrusted parsing regressions', () => {
       const matches = await findFilesWithCodeChallenges(['./routes'])
       expect(matches.map(m => path.basename(m.path))).to.include('login.ts')
     })
+
+    it('does not follow links to other directories', async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'snippet-links-'))
+      const marker = '// vuln-code' + '-snippet start test\n'
+      fs.mkdirSync(path.join(root, 'scanned'))
+      fs.mkdirSync(path.join(root, 'outside'))
+      fs.writeFileSync(path.join(root, 'scanned', 'inside.ts'), marker)
+      fs.writeFileSync(path.join(root, 'outside', 'outside.ts'), marker)
+      fs.symlinkSync(path.join(root, 'outside'), path.join(root, 'scanned', 'linked'), 'junction')
+      const matches = await findFilesWithCodeChallenges([path.join(root, 'scanned')])
+      fs.rmSync(root, { recursive: true, force: true })
+      expect(matches.map(m => path.basename(m.path))).to.deep.equal(['inside.ts'])
+    })
   })
 })
