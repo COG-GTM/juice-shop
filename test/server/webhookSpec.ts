@@ -29,10 +29,10 @@ describe('webhook', () => {
 
     it('fails when supplied webhook is not a valid URL', async () => {
       try {
-        await webhook.notify(challenge, 0, 0, 0, 'localhorst')
+        await webhook.notify(challenge, 0, 0, 0, 'localhorst?secret=s3cr3t')
         chai.assert.fail('Expected error was not thrown')
       } catch (error) {
-        expect((error as Error).message).to.equal('Failed to parse URL from localhorst')
+        expect((error as Error).message).to.equal('Webhook URL is not a valid URL')
       }
     })
 

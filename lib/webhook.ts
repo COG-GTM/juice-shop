@@ -15,6 +15,12 @@ export const notify = async (challenge: { key: any, name: any }, cheatScore = -1
   if (!webhook) {
     return
   }
+  let webhookHost: string
+  try {
+    webhookHost = new URL(webhook).host
+  } catch {
+    throw new Error('Webhook URL is not a valid URL')
+  }
   const res = await fetch(webhook, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -37,5 +43,5 @@ export const notify = async (challenge: { key: any, name: any }, cheatScore = -1
       }
     })
   })
-  logger.info(`Webhook ${colors.bold(new URL(webhook).host)} notified about ${colors.cyan(challenge.key)} being solved: ${res.ok ? colors.green(res.status.toString()) : colors.red(res.status.toString())}`)
+  logger.info(`Webhook ${colors.bold(webhookHost)} notified about ${colors.cyan(challenge.key)} being solved: ${res.ok ? colors.green(res.status.toString()) : colors.red(res.status.toString())}`)
 }
