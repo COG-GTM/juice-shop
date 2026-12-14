@@ -103,6 +103,7 @@ describe('untrusted parsing regressions', () => {
       try { await utils.fetchFromPublicUrl(`${baseUrl}/redirect`, 1024) } catch (err) { error = err }
       expect(error).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
     })
+
   })
 
   describe('isCrossSiteRequest', () => {
@@ -173,6 +174,16 @@ describe('untrusted parsing regressions', () => {
       const lstat = sinon.spy(fsPromises, 'lstat')
       const matches = await findFilesWithCodeChallenges(['./routes/vulnCodeFixes.ts', './routes/login.ts'])
       expect(lstat.called).to.equal(false)
+      expect(matches.map(m => path.basename(m.path))).to.include('login.ts')
+    })
+
+    it('finds snippets in directories on platforms where reading a directory returns data', async () => {
+      const readFile = fsPromises.readFile.bind(fsPromises)
+      sinon.stub(fsPromises, 'readFile').callsFake(async (file: any, options?: any) => {
+        if (fs.statSync(file).isDirectory()) return ''
+        return await readFile(file, options)
+      })
+      const matches = await findFilesWithCodeChallenges(['./routes'])
       expect(matches.map(m => path.basename(m.path))).to.include('login.ts')
     })
   })

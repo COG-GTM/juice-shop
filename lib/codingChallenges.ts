@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises'
+import fs, { type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import logger from './logger'
 
@@ -15,27 +15,40 @@ interface CachedCodeChallenge {
   neutralLines: number[]
 }
 
+const readFileOrDirectory = async (currPath: string): Promise<string | string[]> => {
+  let handle: FileHandle
+  try {
+    handle = await fs.open(currPath, 'r')
+  } catch (e: any) {
+    if (e?.code === 'EISDIR') return await fs.readdir(currPath)
+    throw e
+  }
+  try {
+    if ((await handle.stat()).isDirectory()) return await fs.readdir(currPath)
+    return await handle.readFile('utf8')
+  } finally {
+    await handle.close()
+  }
+}
+
 export const findFilesWithCodeChallenges = async (paths: readonly string[]): Promise<FileMatch[]> => {
   const matches = []
   for (const currPath of paths) {
-    let code: string
+    let content: string | string[]
     try {
-      code = await fs.readFile(currPath, 'utf8')
-    } catch (e: any) {
-      if (e?.code === 'EISDIR') {
-        const files = await fs.readdir(currPath).catch(() => [])
-        matches.push(...await findFilesWithCodeChallenges(files.map(file => path.resolve(currPath, file))))
-      } else {
-        logger.warn(`File ${currPath} could not be read. it might have been moved or deleted. If coding challenges are contained in the file, they will not be available.`)
-      }
+      content = await readFileOrDirectory(currPath)
+    } catch {
+      logger.warn(`File ${currPath} could not be read. it might have been moved or deleted. If coding challenges are contained in the file, they will not be available.`)
       continue
     }
-    if (
+    if (Array.isArray(content)) {
+      matches.push(...await findFilesWithCodeChallenges(content.map(file => path.resolve(currPath, file))))
+    } else if (
       // strings are split so that it doesn't find itself...
-      code.includes('// vuln-code' + '-snippet start') ||
-      code.includes('# vuln-code' + '-snippet start')
+      content.includes('// vuln-code' + '-snippet start') ||
+      content.includes('# vuln-code' + '-snippet start')
     ) {
-      matches.push({ path: currPath, content: code })
+      matches.push({ path: currPath, content })
     }
   }
 
