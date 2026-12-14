@@ -73,7 +73,10 @@ const answerGuessLimit = rateLimit({
   max: 10,
   skipSuccessfulRequests: true,
   validate: false,
-  keyGenerator: (req: Request) => String(security.authenticatedUsers.get(req.cookies?.token)?.data?.id ?? req.ip)
+  keyGenerator: (req: Request) => {
+    const userId = security.authenticatedUsers.get(req.cookies?.token)?.data?.id
+    return userId != null ? `user:${userId}` : `ip:${req.ip}`
+  }
 })
 
 router.post('/', answerGuessLimit, (req: Request<Record<string, unknown>, Record<string, unknown>, DataErasureRequestParams>, res: Response, next: NextFunction): void => {

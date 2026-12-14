@@ -347,6 +347,17 @@ void describe('data erasure', () => {
     const res = await request(app).post('/dataerasure/').set('Cookie', `token=${token}`).set('X-Forwarded-For', '203.0.113.7').send({ email: bjoern.email, securityAnswer })
     assert.equal(res.status, 429)
   })
+
+  void it('does not let anonymous guesses use up a user\'s quota', async () => {
+    const jim = { email: 'jim@juice-sh.op', password: 'ncc-1701' }
+    const jimUser = await UserModel.findOne({ where: { email: jim.email } })
+    for (let i = 0; i < 11; i++) {
+      await request(app).post('/dataerasure/').set('X-Forwarded-For', String(jimUser?.id)).send({ email: jim.email, securityAnswer: `guess ${i}` })
+    }
+    const { token } = await login(app, jim)
+    const res = await request(app).post('/dataerasure/').set('Cookie', `token=${token}`).send({ email: jim.email, securityAnswer: 'wrong' })
+    assert.equal(res.status, 401)
+  })
 })
 
 void describe('promotion video', () => {
