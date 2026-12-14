@@ -94,7 +94,7 @@ export const checkVulnLines = () => async (req: Request<Record<string, unknown>,
     try {
       codingChallengeInfos = yaml.safeLoad(fs.readFileSync(infoFile, 'utf8'))
     } catch (err) {
-      logger.warn(`Ignoring unreadable coding challenge info file ${infoFile}: ${utils.getErrorMessage(err)}`)
+      logger.warn(`Ignoring unreadable coding challenge info file: ${utils.getErrorMessage(err)}`)
     }
     if (Array.isArray(codingChallengeInfos?.hints)) {
       if (accuracy.getFindItAttempts(key) > codingChallengeInfos.hints.length) {
