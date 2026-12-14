@@ -13,6 +13,7 @@ RUN chgrp -R 0 ftp/ frontend/dist/ logs/ data/ i18n/
 RUN chmod -R g=u ftp/ frontend/dist/ logs/ data/ i18n/
 RUN rm ftp/legal.md || true
 RUN rm i18n/*.json || true
+RUN mkdir /container-marker && touch /container-marker/.dockerenv
 
 # keep version in sync with package.json
 ARG CYCLONEDX_NPM_VERSION='^2.0.0||^3.0.0||^4.0.0'
@@ -36,6 +37,8 @@ LABEL maintainer="Bjoern Kimminich <bjoern.kimminich@owasp.org>" \
     org.opencontainers.image.created=$BUILD_DATE
 WORKDIR /juice-shop
 COPY --from=installer --chown=65532:0 /juice-shop .
+# Marks the image as a container on every runtime (containerd, Podman, ...) so safetyMode "auto" applies
+COPY --from=installer /container-marker/.dockerenv /.dockerenv
 USER 65532
 EXPOSE 3000
 CMD ["/juice-shop/build/app.js"]
