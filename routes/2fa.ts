@@ -23,11 +23,11 @@ export async function verify (req: Request, res: Response) {
       if (pending != null) pendingSecondFactorLogins.delete(tmpToken)
       throw new Error('Invalid or expired temporary token')
     }
+    pendingSecondFactorLogins.delete(tmpToken)
     const userId = pending.userId
 
     const user = await UserModel.findByPk(userId)
     if (user == null || !user.totpSecret) {
-      pendingSecondFactorLogins.delete(tmpToken)
       throw new Error('Two-factor authentication is not enabled for this user')
     }
 
@@ -35,10 +35,9 @@ export async function verify (req: Request, res: Response) {
 
     if (!isValid) {
       pending.failedAttempts++
-      if (pending.failedAttempts >= MAX_SECOND_FACTOR_ATTEMPTS) pendingSecondFactorLogins.delete(tmpToken)
+      if (pending.failedAttempts < MAX_SECOND_FACTOR_ATTEMPTS) pendingSecondFactorLogins.set(tmpToken, pending)
       return res.status(401).send()
     }
-    pendingSecondFactorLogins.delete(tmpToken)
 
     const plainUser = utils.queryResultToJson(user)
     challengeUtils.solveIf(challenges.twoFactorAuthUnsafeSecretStorageChallenge, () => { return user.email === 'wurstbrot@' + config.get<string>('application.domain') })
