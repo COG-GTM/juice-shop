@@ -164,9 +164,10 @@ async function checkPatternInFeedbackAndComplaints (
 }
 
 const challengeRelevantDataModification = /^\/api\/(Feedbacks|Complaints|Products)(\/|$)/i
+const dataModifyingMethods = ['POST', 'PUT', 'PATCH', 'DELETE']
 
 export const databaseRelatedChallenges = () => (req: Request, res: Response, next: NextFunction) => {
-  if (req.method !== 'GET' && challengeRelevantDataModification.test(req.path ?? '')) {
+  if (dataModifyingMethods.includes(req.method) && challengeRelevantDataModification.test(req.path ?? '')) {
     res.on('finish', verifyDatabaseRelatedChallenges)
   }
   next()
