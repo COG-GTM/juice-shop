@@ -271,6 +271,20 @@ void describe('order confirmations', () => {
     assert.equal(foreign.status, 404)
   })
 
+  void it('POST checkout reports success when the confirmation PDF cannot be written', async () => {
+    await addItem(jim, 1, 1)
+    const createWriteStream = fs.createWriteStream
+    fs.createWriteStream = ((...args: Parameters<typeof fs.createWriteStream>) => createWriteStream(path.join('data', 'missing-dir', 'order.pdf'), args[1])) as typeof fs.createWriteStream
+    let checkout
+    try {
+      checkout = await request(app).post(`/rest/basket/${jim.bid}/checkout`).set(jim.header).send({ orderDetails: { paymentId: await firstCardId(jim) } })
+    } finally {
+      fs.createWriteStream = createWriteStream
+    }
+    assert.equal(checkout.status, 200)
+    assert.ok(await db.ordersCollection.findOne({ orderId: checkout.body.orderConfirmation, UserId: jim.id }))
+  })
+
   void it('GET public order tracking does not reveal the buyer\'s account id', async () => {
     const res = await request(app).get('/rest/track-order/%27%20%7C%7C%20true%20%7C%7C%20%27')
     assert.equal(res.status, 200)

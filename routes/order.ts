@@ -178,7 +178,9 @@ export function placeOrder () {
       fileWriter.on('finish', () => {
         res.json({ orderConfirmation: orderId })
       })
-      fileWriter.on('error', next)
+      fileWriter.on('error', () => {
+        if (!res.headersSent) res.json({ orderConfirmation: orderId })
+      })
 
       doc.font('Times-Roman').fontSize(40).text(config.get<string>('application.name'), { align: 'center' })
       doc.moveTo(70, 115).lineTo(540, 115).stroke()
