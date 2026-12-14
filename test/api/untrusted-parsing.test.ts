@@ -366,6 +366,17 @@ void describe('data erasure', () => {
     assert.equal(res.status, 429)
   })
 
+  void it('does not let cross-site requests use up a user\'s quota', async () => {
+    const seededBender = (yaml.load(fs.readFileSync('data/static/users.yml', 'utf8')) as Array<{ email: string, password: string }>).find(user => user.email === 'bender') as { email: string, password: string }
+    const bender = { email: 'bender@juice-sh.op', password: seededBender.password }
+    const { token } = await login(app, bender)
+    for (let i = 0; i < 11; i++) {
+      await request(app).post('/dataerasure/').set('Cookie', `token=${token}`).set('Origin', 'https://attacker.example').send({ email: bender.email, securityAnswer: `guess ${i}` })
+    }
+    const res = await request(app).post('/dataerasure/').set('Cookie', `token=${token}`).send({ email: bender.email, securityAnswer: 'wrong' })
+    assert.equal(res.status, 401)
+  })
+
   void it('does not let anonymous guesses use up a user\'s quota', async () => {
     const jim = { email: 'jim@juice-sh.op', password: 'ncc-1701' }
     const jimUser = await UserModel.findOne({ where: { email: jim.email } })

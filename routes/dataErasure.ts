@@ -73,6 +73,7 @@ const answerGuessLimit = rateLimit({
   max: 10,
   skipSuccessfulRequests: true,
   validate: false,
+  skip: (req: Request) => utils.isCrossSiteRequest(req),
   keyGenerator: (req: Request) => {
     const userId = security.authenticatedUsers.get(req.cookies?.token)?.data?.id
     return userId != null ? `user:${userId}` : `ip:${req.ip}`
