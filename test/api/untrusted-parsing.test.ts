@@ -406,9 +406,15 @@ void describe('promotion video', () => {
   const subtitles = 'frontend/dist/frontend/assets/public/videos/owasp_promo.vtt'
 
   void it('escapes markup in subtitles', async () => {
-    await withTemporaryContent(subtitles, 'WEBVTT\n\n00:00.000 --> 00:01.000\n</script><script>alert(`xss`)</script>\n', async () => {
-      const res = await request(app).get('/promotion')
+    const content = 'WEBVTT\n\n00:00.000 --> 00:01.000\n</script><script>alert(`xss`)</script>\n'
+    await withTemporaryContent(subtitles, content, async () => {
+      let res = await request(app).get('/promotion')
+      for (let i = 0; i < 3 && !res.text.includes('<\\/script><script>alert(`xss`)<\\/script>'); i++) {
+        fs.writeFileSync(subtitles, content)
+        res = await request(app).get('/promotion')
+      }
       assert.equal(res.status, 200)
+      assert.ok(res.text.includes('<\\/script><script>alert(`xss`)<\\/script>'), 'the injected subtitles were not served escaped')
       assert.ok(!res.text.includes('</script><script>alert(`xss`)</script>'))
     })
   })
