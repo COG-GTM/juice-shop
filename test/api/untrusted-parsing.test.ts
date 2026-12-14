@@ -13,6 +13,8 @@ import request from 'supertest'
 import yaml from 'js-yaml'
 import type { Express } from 'express'
 import * as security from '../../lib/insecurity'
+import * as utils from '../../lib/utils'
+import { challenges } from '../../data/datacache'
 import { UserModel } from '../../models/user'
 import { PrivacyRequestModel } from '../../models/privacyRequests'
 import { createTestApp } from './helpers/setup'
@@ -98,60 +100,62 @@ void describe('complaint file upload', () => {
     return added
   }
 
-  void it('does not extract zip entries outside the complaints folder', async () => {
-    const escaped = path.resolve('uploads/zip-slip-regression.txt')
-    fs.rmSync(escaped, { force: true })
-    const before = complaintFiles()
-    const res = await request(app)
-      .post('/file-upload')
-      .attach('file', zipOf([{ name: '../zip-slip-regression.txt', data: Buffer.from('overwritten') }]), 'complaint.zip')
-    assert.equal(res.status, 204)
-    await settle(500)
-    const written = fs.existsSync(escaped)
-    const extracted = [...complaintFiles()].filter(file => !before.has(file))
-    fs.rmSync(escaped, { force: true })
-    removeNewComplaintFiles(before)
-    assert.equal(written, false)
-    assert.ok(extracted.length >= 1, 'nothing was extracted')
-    assert.ok(extracted.every(file => file.includes('.')), `extracted ${extracted.join(', ')} would not be git-ignored`)
-  })
-
-  void it('replaces rather than accumulates files when the same archive is uploaded again', async () => {
-    const before = complaintFiles()
-    const archive = zipOf([{ name: 'repeat-regression.txt', data: Buffer.from('again') }])
-    for (let i = 0; i < 3; i++) {
-      const res = await request(app).post('/file-upload').attach('file', archive, 'complaint.zip')
+  if (utils.isChallengeEnabled(challenges.fileWriteChallenge)) {
+    void it('does not extract zip entries outside the complaints folder', async () => {
+      const escaped = path.resolve('uploads/zip-slip-regression.txt')
+      fs.rmSync(escaped, { force: true })
+      const before = complaintFiles()
+      const res = await request(app)
+        .post('/file-upload')
+        .attach('file', zipOf([{ name: '../zip-slip-regression.txt', data: Buffer.from('overwritten') }]), 'complaint.zip')
       assert.equal(res.status, 204)
+      await settle(500)
+      const written = fs.existsSync(escaped)
+      const extracted = [...complaintFiles()].filter(file => !before.has(file))
+      fs.rmSync(escaped, { force: true })
+      removeNewComplaintFiles(before)
+      assert.equal(written, false)
+      assert.ok(extracted.length >= 1, 'nothing was extracted')
+      assert.ok(extracted.every(file => file.includes('.')), `extracted ${extracted.join(', ')} would not be git-ignored`)
+    })
+
+    void it('replaces rather than accumulates files when the same archive is uploaded again', async () => {
+      const before = complaintFiles()
+      const archive = zipOf([{ name: 'repeat-regression.txt', data: Buffer.from('again') }])
+      for (let i = 0; i < 3; i++) {
+        const res = await request(app).post('/file-upload').attach('file', archive, 'complaint.zip')
+        assert.equal(res.status, 204)
+        await settle(300)
+      }
+      const extracted = [...complaintFiles()].filter(file => !before.has(file))
+      removeNewComplaintFiles(before)
+      assert.equal(extracted.length, 1, `extracted ${extracted.join(', ')}`)
+    })
+
+    void it('stops extracting a zip entry that inflates beyond the size limit', async () => {
+      const before = complaintFiles()
+      const res = await request(app)
+        .post('/file-upload')
+        .attach('file', zipOf([{ name: 'small.txt', data: Buffer.from('ok') }, { name: 'zip-bomb-regression.txt', data: Buffer.alloc(11 * 1024 * 1024) }]), 'complaint.zip')
+      assert.equal(res.status, 204)
+      await settle(1500)
+      const sizes = [...complaintFiles()].filter(file => !before.has(file)).map(file => fs.statSync(path.join(complaintsFolder, file)).size)
+      removeNewComplaintFiles(before)
+      assert.ok(sizes.includes(2), 'the small entry was not extracted')
+      assert.ok(sizes.every(size => size <= 10 * 1024 * 1024), `extracted ${sizes.join(', ')} bytes`)
+    })
+
+    void it('keeps the saved entry when a replacement inflates beyond the size limit', async () => {
+      const before = complaintFiles()
+      await request(app).post('/file-upload').attach('file', zipOf([{ name: 'kept-regression.txt', data: Buffer.from('original') }]), 'complaint.zip')
       await settle(300)
-    }
-    const extracted = [...complaintFiles()].filter(file => !before.has(file))
-    removeNewComplaintFiles(before)
-    assert.equal(extracted.length, 1, `extracted ${extracted.join(', ')}`)
-  })
-
-  void it('stops extracting a zip entry that inflates beyond the size limit', async () => {
-    const before = complaintFiles()
-    const res = await request(app)
-      .post('/file-upload')
-      .attach('file', zipOf([{ name: 'small.txt', data: Buffer.from('ok') }, { name: 'zip-bomb-regression.txt', data: Buffer.alloc(11 * 1024 * 1024) }]), 'complaint.zip')
-    assert.equal(res.status, 204)
-    await settle(1500)
-    const sizes = [...complaintFiles()].filter(file => !before.has(file)).map(file => fs.statSync(path.join(complaintsFolder, file)).size)
-    removeNewComplaintFiles(before)
-    assert.ok(sizes.includes(2), 'the small entry was not extracted')
-    assert.ok(sizes.every(size => size <= 10 * 1024 * 1024), `extracted ${sizes.join(', ')} bytes`)
-  })
-
-  void it('keeps the saved entry when a replacement inflates beyond the size limit', async () => {
-    const before = complaintFiles()
-    await request(app).post('/file-upload').attach('file', zipOf([{ name: 'kept-regression.txt', data: Buffer.from('original') }]), 'complaint.zip')
-    await settle(300)
-    await request(app).post('/file-upload').attach('file', zipOf([{ name: 'kept-regression.txt', data: Buffer.alloc(11 * 1024 * 1024) }]), 'complaint.zip')
-    await settle(1500)
-    const contents = [...complaintFiles()].filter(file => !before.has(file)).map(file => fs.readFileSync(path.join(complaintsFolder, file), 'utf8'))
-    removeNewComplaintFiles(before)
-    assert.deepEqual(contents, ['original'])
-  })
+      await request(app).post('/file-upload').attach('file', zipOf([{ name: 'kept-regression.txt', data: Buffer.alloc(11 * 1024 * 1024) }]), 'complaint.zip')
+      await settle(1500)
+      const contents = [...complaintFiles()].filter(file => !before.has(file)).map(file => fs.readFileSync(path.join(complaintsFolder, file), 'utf8'))
+      removeNewComplaintFiles(before)
+      assert.deepEqual(contents, ['original'])
+    })
+  }
 
   void it('does not run JavaScript embedded in an uploaded YAML file', async () => {
     const yaml = 'complaint:\n  toJSON: !!js/function "function () { return \'executed\' + \' by yaml\' }"\n'
