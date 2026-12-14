@@ -104,6 +104,13 @@ describe('untrusted parsing regressions', () => {
       expect(error).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
     })
 
+    it('rejects an unexpected protocol upgrade instead of hanging', async () => {
+      sinon.stub(net.BlockList.prototype, 'check').returns(false)
+      respond = (socket) => { socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n') }
+      let error: unknown
+      try { await utils.fetchFromPublicUrl(`${baseUrl}/upgrade`, 1024, 5000) } catch (err) { error = err }
+      expect(error).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
+    })
   })
 
   describe('isCrossSiteRequest', () => {

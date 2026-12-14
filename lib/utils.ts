@@ -200,6 +200,10 @@ export const fetchFromPublicUrl = async (url: string, maxBytes: number, timeoutM
       response.on('error', reject)
       response.on('close', () => { if (!response.complete) reject(new Error('Download was interrupted')) })
     })
+    request.on('upgrade', (response, socket) => {
+      socket.destroy()
+      reject(new Error('Unexpected protocol upgrade'))
+    })
     request.on('error', reject)
   })
 }
