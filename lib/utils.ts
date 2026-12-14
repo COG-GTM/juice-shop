@@ -165,7 +165,14 @@ export const fetchFromPublicUrl = async (url: string, maxBytes: number, timeoutM
           reject(new Error('Too many redirects'))
           return
         }
-        fetchFromPublicUrl(new URL(response.headers.location, target).href, maxBytes, timeoutMs, redirectsLeft - 1).then(resolve, reject)
+        let location: string
+        try {
+          location = new URL(response.headers.location, target).href
+        } catch {
+          reject(new Error('Invalid redirect location'))
+          return
+        }
+        fetchFromPublicUrl(location, maxBytes, timeoutMs, redirectsLeft - 1).then(resolve, reject)
         return
       }
       if (status < 200 || status >= 300) {
@@ -201,7 +208,9 @@ export const isCrossSiteRequest = ({ headers }: { headers: Record<string, string
   const source = headers.origin ?? headers.referer
   if (source === undefined) return false
   try {
-    return new URL(String(source)).host !== headers.host
+    const sourceHost = new URL(String(source)).host
+    const forwardedHost = String(headers['x-forwarded-host'] ?? '').split(',')[0].trim()
+    return sourceHost !== headers.host && sourceHost !== forwardedHost
   } catch {
     return true
   }
@@ -209,7 +218,7 @@ export const isCrossSiteRequest = ({ headers }: { headers: Record<string, string
 
 export const downloadToFile = async (url: string, dest: string) => {
   try {
-    const { data } = await fetchFromPublicUrl(url, 10 * 1024 * 1024)
+    const { data } = await fetchFromPublicUrl(url, 100 * 1024 * 1024)
     fs.writeFileSync(dest, data)
   } catch (err) {
     logger.warn('Failed to download ' + url + ' (' + getErrorMessage(err) + ')')

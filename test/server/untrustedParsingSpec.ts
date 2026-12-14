@@ -92,6 +92,21 @@ describe('untrusted parsing regressions', () => {
       expect(error).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
       expect(Date.now() - started).to.be.below(1500)
     })
+
+    it('rejects a malformed redirect instead of throwing from the response callback', async () => {
+      sinon.stub(net.BlockList.prototype, 'check').returns(false)
+      respond = (socket) => { socket.end('HTTP/1.1 302 Found\r\nLocation: http://[\r\nConnection: close\r\n\r\n') }
+      let error: unknown
+      try { await utils.fetchFromPublicUrl(`${baseUrl}/redirect`, 1024) } catch (err) { error = err }
+      expect(error).to.be.instanceOf(Error).and.not.be.instanceOf(TypeError)
+    })
+  })
+
+  describe('isCrossSiteRequest', () => {
+    it('accepts same-site requests forwarded by a reverse proxy', () => {
+      expect(utils.isCrossSiteRequest({ headers: { origin: 'http://shop.example', host: 'localhost:3000', 'x-forwarded-host': 'shop.example' } })).to.equal(false)
+      expect(utils.isCrossSiteRequest({ headers: { origin: 'http://evil.example', host: 'localhost:3000', 'x-forwarded-host': 'shop.example' } })).to.equal(true)
+    })
   })
 
   describe('ctfFlag', () => {
