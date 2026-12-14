@@ -45,7 +45,7 @@ export function showProductReviews () {
         _id,
         product,
         message,
-        author: author === email ? author : author.replace(/^(.).*@.*$/, '$1***'),
+        author: author === email || author.indexOf('@') < 1 ? author : `${author.charAt(0)}***`,
         likesCount,
         liked: email === undefined || likedBy.includes(email)
       }))
