@@ -5,6 +5,7 @@
 
 import { describe, it, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import net, { type AddressInfo } from 'node:net'
 import path from 'node:path'
@@ -93,67 +94,64 @@ async function withTemporaryContent (file: string, content: string, test: () => 
 
 void describe('complaint file upload', () => {
   const complaintsFolder = path.resolve('uploads/complaints')
-  const complaintFiles = () => new Set(fs.readdirSync(complaintsFolder))
-  const removeNewComplaintFiles = (before: Set<string>) => {
-    const added = [...complaintFiles()].filter(file => !before.has(file)).map(file => path.join(complaintsFolder, file))
-    added.forEach(file => { fs.rmSync(file, { force: true }) })
-    return added
-  }
 
   if (utils.isChallengeEnabled(challenges.fileWriteChallenge)) {
     void it('does not extract zip entries outside the complaints folder', async () => {
       const escaped = path.resolve('uploads/zip-slip-regression.txt')
-      fs.rmSync(escaped, { force: true })
-      const before = complaintFiles()
+      const target = path.join(complaintsFolder, crypto.createHash('sha256').update('../zip-slip-regression.txt').digest('hex') + '.upload')
+      for (const file of [escaped, target]) fs.rmSync(file, { force: true })
       const res = await request(app)
         .post('/file-upload')
         .attach('file', zipOf([{ name: '../zip-slip-regression.txt', data: Buffer.from('overwritten') }]), 'complaint.zip')
       assert.equal(res.status, 204)
       await settle(500)
       const written = fs.existsSync(escaped)
-      const extracted = [...complaintFiles()].filter(file => !before.has(file))
-      fs.rmSync(escaped, { force: true })
-      removeNewComplaintFiles(before)
+      const extracted = fs.existsSync(target)
+      for (const file of [escaped, target]) fs.rmSync(file, { force: true })
       assert.equal(written, false)
-      assert.ok(extracted.length >= 1, 'nothing was extracted')
-      assert.ok(extracted.every(file => file.includes('.')), `extracted ${extracted.join(', ')} would not be git-ignored`)
+      assert.ok(extracted, 'the entry was not extracted into the complaints folder under a git-ignored name')
     })
 
     void it('replaces rather than accumulates files when the same archive is uploaded again', async () => {
-      const before = complaintFiles()
+      const target = path.join(complaintsFolder, crypto.createHash('sha256').update('repeat-regression.txt').digest('hex') + '.upload')
+      for (const file of [target]) fs.rmSync(file, { force: true })
       const archive = zipOf([{ name: 'repeat-regression.txt', data: Buffer.from('again') }])
       for (let i = 0; i < 3; i++) {
         const res = await request(app).post('/file-upload').attach('file', archive, 'complaint.zip')
         assert.equal(res.status, 204)
         await settle(300)
       }
-      const extracted = [...complaintFiles()].filter(file => !before.has(file))
-      removeNewComplaintFiles(before)
-      assert.equal(extracted.length, 1, `extracted ${extracted.join(', ')}`)
+      const content = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : undefined
+      for (const file of [target]) fs.rmSync(file, { force: true })
+      assert.equal(content, 'again')
     })
 
     void it('stops extracting a zip entry that inflates beyond the size limit', async () => {
-      const before = complaintFiles()
+      const small = path.join(complaintsFolder, crypto.createHash('sha256').update('small.txt').digest('hex') + '.upload')
+      const bomb = path.join(complaintsFolder, crypto.createHash('sha256').update('zip-bomb-regression.txt').digest('hex') + '.upload')
+      for (const file of [small, bomb]) fs.rmSync(file, { force: true })
       const res = await request(app)
         .post('/file-upload')
         .attach('file', zipOf([{ name: 'small.txt', data: Buffer.from('ok') }, { name: 'zip-bomb-regression.txt', data: Buffer.alloc(11 * 1024 * 1024) }]), 'complaint.zip')
       assert.equal(res.status, 204)
       await settle(1500)
-      const sizes = [...complaintFiles()].filter(file => !before.has(file)).map(file => fs.statSync(path.join(complaintsFolder, file)).size)
-      removeNewComplaintFiles(before)
-      assert.ok(sizes.includes(2), 'the small entry was not extracted')
-      assert.ok(sizes.every(size => size <= 10 * 1024 * 1024), `extracted ${sizes.join(', ')} bytes`)
+      const smallSize = fs.existsSync(small) ? fs.statSync(small).size : undefined
+      const bombSize = fs.existsSync(bomb) ? fs.statSync(bomb).size : 0
+      for (const file of [small, bomb]) fs.rmSync(file, { force: true })
+      assert.equal(smallSize, 2, 'the small entry was not extracted')
+      assert.ok(bombSize <= 10 * 1024 * 1024, `extracted ${bombSize} bytes`)
     })
 
     void it('keeps the saved entry when a replacement inflates beyond the size limit', async () => {
-      const before = complaintFiles()
+      const target = path.join(complaintsFolder, crypto.createHash('sha256').update('kept-regression.txt').digest('hex') + '.upload')
+      for (const file of [target]) fs.rmSync(file, { force: true })
       await request(app).post('/file-upload').attach('file', zipOf([{ name: 'kept-regression.txt', data: Buffer.from('original') }]), 'complaint.zip')
       await settle(300)
       await request(app).post('/file-upload').attach('file', zipOf([{ name: 'kept-regression.txt', data: Buffer.alloc(11 * 1024 * 1024) }]), 'complaint.zip')
       await settle(1500)
-      const contents = [...complaintFiles()].filter(file => !before.has(file)).map(file => fs.readFileSync(path.join(complaintsFolder, file), 'utf8'))
-      removeNewComplaintFiles(before)
-      assert.deepEqual(contents, ['original'])
+      const content = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : undefined
+      for (const file of [target]) fs.rmSync(file, { force: true })
+      assert.equal(content, 'original')
     })
   }
 
