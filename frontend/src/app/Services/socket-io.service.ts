@@ -34,10 +34,14 @@ export class SocketIoService {
         this._socket = io(environment.hostServer, { auth })
       }
     })
-    this.userService.getLoggedInState().subscribe(() => {
+    const reconnectIfTokenChanged = () => {
       if (localStorage.getItem('token') !== this.connectedToken) {
         this.ngZone.runOutsideAngular(() => this._socket.disconnect().connect())
       }
+    }
+    this.userService.getLoggedInState().subscribe(reconnectIfTokenChanged)
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'token') reconnectIfTokenChanged()
     })
   }
 

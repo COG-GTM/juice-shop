@@ -66,6 +66,14 @@ describe('SocketIoService', () => {
     expect(service.socket().connect).not.toHaveBeenCalled()
   })
 
+  it('reconnects when another tab logs in', () => {
+    authPayload()
+    localStorage.setItem('token', 'header.payload.signature')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'token' }))
+
+    expect(service.socket().connect).toHaveBeenCalledTimes(1)
+  })
+
   it('reconnects without a token after logout', () => {
     localStorage.setItem('token', 'header.payload.signature')
     authPayload()
