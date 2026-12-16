@@ -159,6 +159,30 @@ void describe('/rest/order-history/:id/invoice', () => {
     assert.ok(res.headers['content-type']?.includes('application/pdf'))
   })
 
+  void it('GET own order invoice with lowercase bearer scheme', async () => {
+    const { token } = await login(app, jimCredentials)
+    const orderId = await placeOrder(token)
+
+    const res = await request(app)
+      .get(`/rest/order-history/${orderId}/invoice`)
+      .set({ Authorization: 'bearer ' + token })
+      .buffer(true)
+
+    assert.equal(res.status, 200)
+  })
+
+  void it('GET public order tracking does not reveal the buyer account', async () => {
+    const { token } = await login(app, jimCredentials)
+    const orderId = await placeOrder(token)
+
+    const res = await request(app)
+      .get(`/rest/track-order/${orderId}`)
+
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data[0].orderId, orderId)
+    assert.equal(res.body.data[0].UserId, undefined)
+  })
+
   void it('GET order invoice without authentication fails with a 401 error', async () => {
     const { token } = await login(app, jimCredentials)
     const orderId = await placeOrder(token)

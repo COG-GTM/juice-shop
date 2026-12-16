@@ -74,6 +74,14 @@ void describe('/ftp', () => {
     assert.equal(res.status, 403)
   })
 
+  for (const file of ['..%5C..%5Cpackage.json', '..%5Cacquisitions.md', 'doesnotexist.url', 'juicy_malware_macos_64.url%2500']) {
+    void it(`GET /ftp/quarantine/${file} outside the quarantine allowlist fails with a 403 error`, async () => {
+      const res = await request(app)
+        .get('/ftp/quarantine/' + file)
+      assert.equal(res.status, 403)
+    })
+  }
+
   void it('GET file /ftp/quarantine/juicy_malware_linux_amd_64.url', async () => {
     const res = await request(app)
       .get('/ftp/quarantine/juicy_malware_linux_amd_64.url')
