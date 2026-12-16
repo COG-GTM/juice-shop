@@ -71,11 +71,11 @@ describe('/', () => {
     })
   })
 
-  describe('challenge "emailLeak"', () => {
-    it('should be able to request the callback on /rest/user/whoami', () => {
-      // cy.visit requires a text/html response and this is a text/javascript hence cy.request has been used
-      cy.request('/rest/user/whoami?callback=func')
-      cy.expectChallengeSolved({ challenge: 'Email Leak' })
+  describe('/rest/user/whoami', () => {
+    it('should answer a callback request with plain JSON instead of JSONP', () => {
+      cy.request('/rest/user/whoami?callback=func').then((res) => {
+        expect(res.headers['content-type']).to.include('application/json')
+      })
     })
   })
 
