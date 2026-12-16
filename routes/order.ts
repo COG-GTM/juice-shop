@@ -65,6 +65,9 @@ async function checkout (req: Request, res: Response) {
   for (const { BasketItem, price, deluxePrice, name, id } of basket.Products ?? []) {
     if (BasketItem != null) {
       challengeUtils.solveIf(challenges.christmasSpecialChallenge, () => { return BasketItem.ProductId === products.christmasSpecial.id })
+      if (!Number.isInteger(BasketItem.quantity)) {
+        throw new Error(`Invalid quantity for basket item ${BasketItem.id}.`)
+      }
       const itemPrice = security.isDeluxe(req) ? deluxePrice : price
       const itemTotal = itemPrice * BasketItem.quantity
       const itemBonus = Math.round(itemPrice / 10) * BasketItem.quantity
@@ -157,7 +160,7 @@ async function checkout (req: Request, res: Response) {
   try {
     await writeInvoice(req, `order_${orderId}.pdf`, { email, orderId, date, basketProducts, discount, discountAmount, deliveryAmount, totalPrice, totalPoints })
   } catch (error) {
-    logger.error(`Invoice for order ${orderId} could not be written: ${utils.getErrorMessage(error)}`)
+    logger.error(`Invoice could not be written: ${utils.getErrorMessage(error)}`)
   }
   res.json({ orderConfirmation: orderId })
 }
