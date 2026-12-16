@@ -209,9 +209,11 @@ describe('ContactComponent', () => {
     it('should clear the form display error if saving feedback fails', () => {
         feedbackService.save.mockReturnValue(throwError({ error: 'Error' }))
         vi.spyOn(component, 'resetCaptcha')
+        vi.spyOn(component, 'getNewCaptcha')
         component.save()
         expect(snackBar.open).toHaveBeenCalled()
         expect(component.resetCaptcha).toHaveBeenCalled()
+        expect(component.getNewCaptcha).toHaveBeenCalled()
     })
 
     it('should clear the feedback object if saving feedback fails', () => {
