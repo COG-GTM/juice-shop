@@ -164,6 +164,12 @@ void describe('/rest/basket/:id/checkout', () => {
   })
 
   void it('POST placing an order for a basket with 99% discount is possible', async () => {
+    const itemRes = await request(app)
+      .post('/api/BasketItems')
+      .set(authHeader)
+      .send({ BasketId: 2, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+
     const couponRes = await request(app)
       .put('/rest/basket/2/coupon/' + encodeURIComponent(forgedCoupon))
       .set(authHeader)
@@ -213,7 +219,7 @@ void describe('/rest/basket/:id/coupon/:coupon', () => {
       .put('/rest/basket/1/coupon/' + encodeURIComponent(validCoupon))
       .set(adminAuthHeader)
     const res = await request(app)
-      .put('/rest/basket/1/coupon/xxxxxxxxxx')
+      .put('/rest/basket/1/coupon/' + encodeURIComponent(forgedCoupon))
       .set(authHeader)
     assert.equal(res.status, 404)
     const basket = await request(app).get('/rest/basket/1').set(adminAuthHeader)
