@@ -26,8 +26,16 @@ export function safeLoad (content: string, { maxLength = MAX_YAML_LENGTH, filena
   return yaml.load(content, { schema: yaml.DEFAULT_SCHEMA, filename })
 }
 
+// UTF-8 needs at most 4 bytes per character, so larger files cannot be within maxLength
+function readYamlFile (file: string, maxLength = MAX_YAML_LENGTH): string {
+  if (fs.statSync(file).size > maxLength * 4) {
+    throw new Error(`YAML document exceeds the maximum allowed length of ${maxLength} characters`)
+  }
+  return fs.readFileSync(file, 'utf8')
+}
+
 export function safeLoadFile (file: string, options: SafeLoadOptions = {}): unknown {
-  return safeLoad(fs.readFileSync(file, 'utf8'), { filename: path.basename(file), ...options })
+  return safeLoad(readYamlFile(file, options.maxLength), { filename: path.basename(file), ...options })
 }
 
 export interface CodingChallengeFixInfo {
@@ -71,7 +79,7 @@ export function loadCodingChallengeInfos (dir = './data/static/codefixes'): Map<
     if (file.endsWith(CODING_CHALLENGE_INFO_SUFFIX)) {
       const key = file.slice(0, -CODING_CHALLENGE_INFO_SUFFIX.length)
       try {
-        infos.set(key, parseCodingChallengeInfo(fs.readFileSync(path.join(dir, file), 'utf8'), file))
+        infos.set(key, parseCodingChallengeInfo(readYamlFile(path.join(dir, file)), file))
       } catch (error) {
         logger.warn(`Coding challenge info ${file} could not be loaded: ${error instanceof Error ? error.message : String(error)}`)
       }
