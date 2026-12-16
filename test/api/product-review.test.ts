@@ -32,9 +32,9 @@ void describe('/rest/products/:id/reviews', () => {
     assert.equal(typeof review.author, 'string')
   })
 
-  void it('GET product reviews does not execute an injected mongoDB sleep command', async () => {
+  void it('GET product reviews does not evaluate an injected always-true expression', async () => {
     const res = await request(app)
-      .get('/rest/products/sleep(1)/reviews')
+      .get('/rest/products/0%20%7C%7C%20true/reviews')
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.deepEqual(res.body.data, [])
@@ -56,6 +56,18 @@ void describe('/rest/products/:id/reviews', () => {
       })
     assert.equal(res.status, 201)
     assert.ok(res.headers['content-type']?.includes('application/json'))
+  })
+
+  void it('GET product reviews includes a newly created review', async () => {
+    const message = 'Freshly created review'
+    const put = await request(app)
+      .put('/rest/products/2/reviews')
+      .send({ message, author: 'Anonymous' })
+    assert.equal(put.status, 201)
+    const res = await request(app)
+      .get('/rest/products/2/reviews')
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.some((review: { message: string, product: number }) => review.message === message && review.product === 2))
   })
 })
 
