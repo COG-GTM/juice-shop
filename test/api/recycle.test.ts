@@ -114,6 +114,7 @@ void describe('/api/Recycles', () => {
     assert.ok(res.headers['content-type']?.includes('application/json'))
     const items = res.body.data
     assert.ok(Array.isArray(items))
+    assert.equal(items.length, 1)
     for (const item of items) {
       assert.equal(typeof item.id, 'number')
       assert.equal(typeof item.UserId, 'number')
