@@ -12,12 +12,15 @@ import { login } from './helpers/auth'
 
 let app: Express
 let authHeader: Record<string, string>
+let addressId: number
 
 before(async () => {
   const result = await createTestApp()
   app = result.app
   const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
   authHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+  const addresses = await request(app).get('/api/Addresss').set(authHeader)
+  addressId = addresses.body.data[0].id
 }, { timeout: 60000 })
 
 void describe('/api/Recycles', () => {
@@ -27,7 +30,7 @@ void describe('/api/Recycles', () => {
       .set(authHeader)
       .send({
         quantity: 200,
-        AddressId: '1',
+        AddressId: addressId,
         isPickup: true,
         date: '2017-05-31'
       })
@@ -38,13 +41,30 @@ void describe('/api/Recycles', () => {
     assert.equal(typeof res.body.data.updatedAt, 'string')
   })
 
+  void it('POST new recycle with address of another user is forbidden', async () => {
+    const otherUser = await login(app, { email: 'bender@juice-sh.op', password: 'OhG0dPlease1nsertLiquor!' })
+    const otherAddresses = await request(app)
+      .get('/api/Addresss')
+      .set({ Authorization: 'Bearer ' + otherUser.token })
+    const res = await request(app)
+      .post('/api/Recycles')
+      .set(authHeader)
+      .send({
+        quantity: 50,
+        AddressId: otherAddresses.body.data[0].id,
+        isPickup: true,
+        date: '2017-05-31'
+      })
+    assert.equal(res.status, 403)
+  })
+
   void it('POST new recycle is stored for the authenticated user regardless of passed user ID', async () => {
     const res = await request(app)
       .post('/api/Recycles')
       .set(authHeader)
       .send({
         quantity: 50,
-        AddressId: '1',
+        AddressId: addressId,
         isPickup: true,
         date: '2017-05-31',
         UserId: 1
@@ -68,7 +88,7 @@ void describe('/api/Recycles', () => {
       .set(authHeader)
       .send({
         quantity: 100,
-        AddressId: '1',
+        AddressId: addressId,
         isPickup: false,
         date: '2017-06-01'
       })

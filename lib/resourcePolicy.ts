@@ -5,6 +5,7 @@
 
 import { type Request, type Response } from 'express'
 import { Op, type WhereOptions } from 'sequelize'
+import { AddressModel } from '../models/address'
 import { BasketModel } from '../models/basket'
 import * as security from './insecurity'
 
@@ -57,6 +58,14 @@ const ownedByUserId: Ownership = {
   }
 }
 
+const ownedByUserIdAtOwnAddress: Ownership = {
+  scope: ownedByUserId.scope,
+  claim: async (req, context, userId) => {
+    if (req.body.AddressId !== undefined && await AddressModel.findOne({ where: { id: req.body.AddressId, UserId: userId } }) === null) return false
+    return await ownedByUserId.claim(req, context, userId)
+  }
+}
+
 const ownedViaBasket: Ownership = {
   scope: async (userId) => ({ BasketId: { [Op.in]: await basketIdsOf(userId) } }),
   claim: async (req, context, userId) => (await basketIdsOf(userId)).includes(Number(req.body.BasketId))
@@ -76,7 +85,7 @@ export const resourcePolicies: Record<string, ResourcePolicy> = {
   BasketItem: { ownership: ownedViaBasket, rules: allOwner },
   Challenge: { rules: { list: 'public', read: 'deny', create: 'deny', update: 'deny', delete: 'deny' } },
   Complaint: { ownership: ownedByUserId, rules: { list: 'admin', read: 'deny', create: 'owner', update: 'deny', delete: 'deny' } },
-  Recycle: { ownership: ownedByUserId, rules: { list: 'deny', read: 'owner', create: 'owner', update: 'deny', delete: 'deny' } },
+  Recycle: { ownership: ownedByUserIdAtOwnAddress, rules: { list: 'deny', read: 'owner', create: 'owner', update: 'deny', delete: 'deny' } },
   SecurityQuestion: { rules: { list: 'public', read: 'deny', create: 'deny', update: 'deny', delete: 'deny' } },
   // answers are posted by the registration form right after the account is created, before the user has a session
   SecurityAnswer: { rules: { list: 'deny', read: 'deny', create: 'public', update: 'deny', delete: 'deny' } },
