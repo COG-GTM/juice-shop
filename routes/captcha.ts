@@ -4,10 +4,15 @@
  */
 
 import { type Request, type Response, type NextFunction } from 'express'
+import { Op } from 'sequelize'
 import { CaptchaModel } from '../models/captcha'
+
+const CAPTCHA_TTL_MS = 5 * 60 * 1000
 
 export function captchas () {
   return async (req: Request, res: Response) => {
+    await CaptchaModel.destroy({ where: { createdAt: { [Op.lt]: new Date(Date.now() - CAPTCHA_TTL_MS) } } })
+
     const captchaId = req.app.locals.captchaId++
     const operators = ['*', '+', '-']
 
@@ -21,21 +26,22 @@ export function captchas () {
     const expression = firstTerm.toString() + firstOperator + secondTerm.toString() + secondOperator + thirdTerm.toString()
     const answer = eval(expression).toString() // eslint-disable-line no-eval
 
-    const captcha = {
+    const captchaInstance = CaptchaModel.build({
       captchaId,
       captcha: expression,
       answer
-    }
-    const captchaInstance = CaptchaModel.build(captcha)
+    })
     await captchaInstance.save()
-    res.json(captcha)
+    res.json({ captchaId, captcha: expression })
   }
 }
 
 export const verifyCaptcha = () => async (req: Request, res: Response, next: NextFunction) => {
   try {
     const captcha = await CaptchaModel.findOne({ where: { captchaId: req.body.captchaId } })
-    if ((captcha != null) && req.body.captcha === captcha.answer) {
+    const consumed = (captcha != null) && await CaptchaModel.destroy({ where: { id: captcha.id } }) > 0
+    const expired = (captcha == null) || captcha.createdAt.getTime() < Date.now() - CAPTCHA_TTL_MS
+    if (consumed && !expired && req.body.captcha === captcha.answer) {
       next()
     } else {
       res.status(401).send(res.__('Wrong answer to CAPTCHA. Please try again.'))
