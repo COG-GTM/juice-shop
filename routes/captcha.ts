@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import { randomInt } from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 import { Op } from 'sequelize'
 import { CaptchaModel } from '../models/captcha'
@@ -13,7 +14,7 @@ export function captchas () {
   return async (req: Request, res: Response) => {
     await CaptchaModel.destroy({ where: { createdAt: { [Op.lt]: new Date(Date.now() - CAPTCHA_TTL_MS) } } })
 
-    const captchaId = req.app.locals.captchaId++
+    const captchaId = randomInt(1, 2 ** 48)
     const operators = ['*', '+', '-']
 
     const firstTerm = Math.floor((Math.random() * 10) + 1)
