@@ -50,6 +50,11 @@ describe('yaml', () => {
   })
 
   describe('parseCodingChallengeInfo', () => {
+    it('should treat an empty or comment-only info file as having no fixes or hints', () => {
+      expect(parseCodingChallengeInfo('')).to.deep.equal({ fixes: [] })
+      expect(parseCodingChallengeInfo('# nothing here')).to.deep.equal({ fixes: [] })
+    })
+
     it('should accept well-formed coding challenge info', () => {
       expect(parseCodingChallengeInfo('fixes:\n  - id: 1\n    explanation: "x"\nhints:\n  - "h"')).to.deep.equal({
         fixes: [{ id: 1, explanation: 'x' }],

@@ -52,7 +52,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
 
 export function parseCodingChallengeInfo (content: string, filename?: string): CodingChallengeInfo {
-  const info = safeLoad(content, { filename })
+  const info = safeLoad(content, { filename }) ?? {}
   if (!isPlainObject(info)) {
     throw new Error(`Invalid coding challenge info${filename ? ' in ' + filename : ''}: expected a mapping`)
   }
