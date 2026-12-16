@@ -20,6 +20,7 @@ import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 import * as db from '../data/mongodb'
+import logger from '../lib/logger'
 
 interface Product {
   quantity: number
@@ -153,7 +154,11 @@ async function checkout (req: Request, res: Response) {
     eta: deliveryMethod.eta.toString()
   })
 
-  await writeInvoice(req, `order_${orderId}.pdf`, { email, orderId, date, basketProducts, discount, discountAmount, deliveryAmount, totalPrice, totalPoints })
+  try {
+    await writeInvoice(req, `order_${orderId}.pdf`, { email, orderId, date, basketProducts, discount, discountAmount, deliveryAmount, totalPrice, totalPoints })
+  } catch (error) {
+    logger.error(`Invoice for order ${orderId} could not be written: ${utils.getErrorMessage(error)}`)
+  }
   res.json({ orderConfirmation: orderId })
 }
 
