@@ -5,6 +5,7 @@
 
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
@@ -132,31 +133,25 @@ void describe('/public/images/padding', () => {
 })
 
 void describe('/encryptionkeys', () => {
-  void it('GET serves a directory listing', async () => {
+  void it('GET does not serve a directory listing', async () => {
     const res = await request(app)
       .get('/encryptionkeys')
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('text/html'))
-    assert.ok(res.text.includes('<title>listing directory /encryptionkeys</title>'))
+    assert.ok(!res.text.includes('listing directory /encryptionkeys'))
+    assert.ok(!res.text.includes('premium.key'))
+    assert.ok(!res.text.includes('jwt.pub'))
   })
 
-  void it('GET a non-existing file in will return a 404 error', async () => {
-    const res = await request(app)
-      .get('/encryptionkeys/doesnotexist.md')
-    assert.equal(res.status, 404)
-  })
-
-  void it('GET the Premium Content AES key', async () => {
+  void it('GET does not serve the Premium Content AES key', async () => {
+    const key = fs.readFileSync('encryptionkeys/premium.key', 'utf8').trim()
     const res = await request(app)
       .get('/encryptionkeys/premium.key')
-    assert.equal(res.status, 200)
+    assert.ok(!res.text.includes(key))
   })
 
-  void it('GET a key file whose name contains a "/" fails with a 403 error', async () => {
+  void it('GET does not serve the JWT public key', async () => {
     const res = await request(app)
-      .get('/encryptionkeys/%2fetc%2fos-release%2500.md')
-    assert.equal(res.status, 403)
-    assert.ok(res.text.includes('Error: File names cannot contain forward slashes!'))
+      .get('/encryptionkeys/jwt.pub')
+    assert.ok(!res.text.includes('PUBLIC KEY'))
   })
 })
 
