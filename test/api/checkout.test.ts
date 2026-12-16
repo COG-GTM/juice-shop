@@ -13,6 +13,7 @@ import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
 import * as security from '../../lib/insecurity'
 import { BasketItemModel } from '../../models/basketitem'
+import { BasketModel } from '../../models/basket'
 
 let app: Express
 
@@ -103,6 +104,43 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     assert.ok(balance >= 0)
     assert.ok(Math.abs(balance - 0.01) < 1e-9)
     assert.equal(await stockOf(authHeader, 1), stockBefore - 1)
+  })
+
+  void it('parallel checkouts of separate baskets are limited by the wallet balance', async () => {
+    const { authHeader, userId } = await newCustomer('wallet.guard@juice-sh.op')
+    await fundWallet(authHeader, 2)
+    const baskets = await Promise.all(Array.from({ length: 10 }, async () => {
+      const basket = await BasketModel.create({ UserId: userId })
+      await BasketItemModel.create({ BasketId: basket.id, ProductId: 1, quantity: 1 })
+      return basket.id
+    }))
+    const stockBefore = await stockOf(authHeader, 1)
+
+    const results = await Promise.all(baskets.map(async bid =>
+      await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
+        .send({ orderDetails: { paymentId: 'wallet' } })))
+
+    assert.equal(results.filter(r => r.status === 200).length, 1)
+    assert.equal(results.filter(r => r.text.includes('Insufficient wallet balance.')).length, 9)
+    assert.ok(Math.abs(await balanceOf(authHeader) - 0.01) < 1e-9)
+    assert.equal(await stockOf(authHeader, 1), stockBefore - 1)
+  })
+
+  void it('checkout with a fractional quantity has no side effects', async () => {
+    const email = 'fraction.checkout@juice-sh.op'
+    const { authHeader, bid, userId } = await newCustomer(email)
+    await fundWallet(authHeader, 10)
+    await BasketItemModel.create({ BasketId: bid, ProductId: 1, quantity: 1.5 })
+    const stockBefore = await stockOf(authHeader, 1)
+    const filesBefore = orderFilesOf(email)
+
+    const res = await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
+      .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })
+    assert.equal(res.status, 500)
+
+    assert.equal(await balanceOf(authHeader), 10)
+    assert.equal(await stockOf(authHeader, 1), stockBefore)
+    assert.deepEqual(orderFilesOf(email), filesBefore)
   })
 
   void it('error after the wallet debit rolls back debit, stock and bonus', async () => {
