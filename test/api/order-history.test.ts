@@ -133,3 +133,71 @@ void describe('/rest/order-history/:id/delivery-status', () => {
     assert.equal(res.status, 200)
   })
 })
+
+void describe('/rest/order-history/:id/invoice', () => {
+  const jimCredentials = { email: 'jim@' + config.get<string>('application.domain'), password: 'ncc-1701' }
+  const adminCredentials = { email: 'admin@' + config.get<string>('application.domain'), password: 'admin123' }
+
+  async function placeOrder (token: string) {
+    const res = await request(app)
+      .post('/rest/basket/2/checkout')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+    assert.equal(res.status, 200)
+    return res.body.orderConfirmation as string
+  }
+
+  void it('GET own order invoice as PDF', async () => {
+    const { token } = await login(app, jimCredentials)
+    const orderId = await placeOrder(token)
+
+    const res = await request(app)
+      .get(`/rest/order-history/${orderId}/invoice`)
+      .set({ Authorization: 'Bearer ' + token })
+      .buffer(true)
+
+    assert.equal(res.status, 200)
+    assert.ok(res.headers['content-type']?.includes('application/pdf'))
+  })
+
+  void it('GET order invoice without authentication fails with a 401 error', async () => {
+    const { token } = await login(app, jimCredentials)
+    const orderId = await placeOrder(token)
+
+    const res = await request(app)
+      .get(`/rest/order-history/${orderId}/invoice`)
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET order invoice of another customer fails with a 404 error', async () => {
+    const { token: jimToken } = await login(app, jimCredentials)
+    const orderId = await placeOrder(jimToken)
+    const { token: adminToken } = await login(app, adminCredentials)
+
+    const res = await request(app)
+      .get(`/rest/order-history/${orderId}/invoice`)
+      .set({ Authorization: 'Bearer ' + adminToken })
+
+    assert.equal(res.status, 404)
+  })
+
+  void it('GET order invoice with manipulated order id fails with a 404 error', async () => {
+    const { token } = await login(app, jimCredentials)
+
+    const res = await request(app)
+      .get('/rest/order-history/..%2F..%2Fftp%2Flegal/invoice')
+      .set({ Authorization: 'Bearer ' + token })
+
+    assert.equal(res.status, 404)
+  })
+
+  void it('GET order invoices are no longer served from the public /ftp folder', async () => {
+    const { token } = await login(app, jimCredentials)
+    const orderId = await placeOrder(token)
+
+    const res = await request(app)
+      .get(`/ftp/order_${orderId}.pdf`)
+
+    assert.equal(res.status, 403)
+  })
+})
