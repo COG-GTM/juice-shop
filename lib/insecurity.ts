@@ -74,12 +74,13 @@ export const verifyToken = (token?: string): JwtPayload | null => {
 
 export const isAuthorized = () => (req: Request, res: Response, next: NextFunction) => {
   const token = utils.jwtFrom(req)
-  if (!token) {
-    next(new UnauthorizedError('credentials_required', 'No Authorization header was found'))
-  } else if (typeof verifyToken(token)?.data !== 'object') {
+  const payload = verifyToken(token)
+  if (typeof payload?.data === 'object') {
+    next()
+  } else if (token) {
     next(new UnauthorizedError('invalid_token', 'invalid token'))
   } else {
-    next()
+    next(new UnauthorizedError('credentials_required', 'No Authorization header was found'))
   }
 }
 export const denyAll = () => (req: Request, res: Response, next: NextFunction) => {
@@ -227,20 +228,18 @@ export const appendUserId = () => {
 
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
   const token = req.cookies.token || utils.jwtFrom(req)
-  if (token) {
-    const { id, email } = verifyToken(token)?.data ?? {}
-    if (id !== undefined && email !== undefined && authenticatedUsers.get(token) === undefined) {
-      Promise.all([import('../models/user'), import('../models/basket')]).then(async ([{ UserModel }, { BasketModel }]) => {
-        const user = await UserModel.findOne({ where: { id, email } })
-        if (user) {
-          const basket = await BasketModel.findOne({ where: { UserId: user.id } })
-          authenticatedUsers.put(token, { ...utils.queryResultToJson(user), bid: basket?.id } as unknown as ResponseWithUser)
-          res.cookie('token', token)
-        }
-        next()
-      }).catch(next)
-      return
-    }
+  const { id, email } = verifyToken(token)?.data ?? {}
+  if (id !== undefined && email !== undefined && authenticatedUsers.get(token) === undefined) {
+    Promise.all([import('../models/user'), import('../models/basket')]).then(async ([{ UserModel }, { BasketModel }]) => {
+      const user = await UserModel.findOne({ where: { id, email } })
+      if (user) {
+        const basket = await BasketModel.findOne({ where: { UserId: user.id } })
+        authenticatedUsers.put(token, { ...utils.queryResultToJson(user), bid: basket?.id } as unknown as ResponseWithUser)
+        res.cookie('token', token)
+      }
+      next()
+    }).catch(next)
+    return
   }
   next()
 }

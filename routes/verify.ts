@@ -107,13 +107,11 @@ export const serverSideChallenges = () => (req: Request, res: Response, next: Ne
 
 function jwtChallenge (challenge: Challenge, req: Request, algorithm: string, email: string | RegExp) {
   const token = utils.jwtFrom(req)
-  if (token) {
-    const decoded = security.verifyToken(token)
-    if (decoded !== null) {
-      challengeUtils.solveIf(challenge, () => {
-        return hasAlgorithm(token, algorithm) && hasEmail(decoded as { data: { email: string } }, email)
-      })
-    }
+  const decoded = security.verifyToken(token)
+  if (decoded !== null) {
+    challengeUtils.solveIf(challenge, () => {
+      return hasAlgorithm(token ?? '', algorithm) && hasEmail(decoded as { data: { email: string } }, email)
+    })
   }
 }
 
