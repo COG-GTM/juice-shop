@@ -141,3 +141,21 @@ void describe('/rest/products/reviews', () => {
     assert.equal(res.body.modified, totalReviews)
   })
 })
+
+void describe('/rest/products/:id/reviews author', () => {
+  void it('PUT product review author is taken from the session instead of the request body', async () => {
+    const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+    const res = await request(app)
+      .put('/rest/products/2/reviews')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({
+        message: 'Written by Jim, not by the admin',
+        author: 'admin@juice-sh.op'
+      })
+    assert.equal(res.status, 201)
+
+    const reviewsRes = await request(app).get('/rest/products/2/reviews')
+    const review = reviewsRes.body.data.find((review: { message: string }) => review.message === 'Written by Jim, not by the admin')
+    assert.equal(review.author, 'jim@juice-sh.op')
+  })
+})

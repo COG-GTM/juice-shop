@@ -186,3 +186,37 @@ void describe('/api/Addresss/:id', () => {
     assert.equal(res.body.data, 'Malicious activity detected.')
   })
 })
+
+void describe('/api/Addresss/:id of other users', () => {
+  void it('PUT update address of another user is not found and leaves it unchanged', async () => {
+    const { token } = await login(app, {
+      email: 'bender@juice-sh.op',
+      password: 'OhG0dPlease1nsertLiquor!'
+    })
+    const benderHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+    const createRes = await request(app).post('/api/Addresss').set(benderHeader).send({
+      fullName: 'Bender',
+      mobileNum: '9800000001',
+      zipCode: 'NX 102',
+      streetAddress: 'Planet Express',
+      city: 'New New York',
+      state: 'NY',
+      country: 'USA'
+    })
+    assert.equal(createRes.status, 201)
+    assert.equal(createRes.body.data.UserId, 3)
+
+    const res = await request(app)
+      .put('/api/Addresss/' + createRes.body.data.id)
+      .set(authHeader)
+      .send({ fullName: 'Jim' })
+    assert.equal(res.status, 404)
+
+    const readRes = await request(app)
+      .get('/api/Addresss/' + createRes.body.data.id)
+      .set(benderHeader)
+    assert.equal(readRes.status, 200)
+    assert.equal(readRes.body.data.fullName, 'Bender')
+    assert.equal(readRes.body.data.UserId, 3)
+  })
+})

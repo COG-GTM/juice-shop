@@ -137,7 +137,7 @@ void describe('/api/BasketItems/:id', () => {
     assert.deepEqual(res.body.errors, [{ field: 'BasketId', message: '`BasketId` cannot be updated due `noUpdate` constraint' }])
   })
 
-  void it('PUT update basket ID of basket item without basket ID', async () => {
+  void it('PUT update basket ID of basket item without basket ID is not found', async () => {
     const createRes = await request(app)
       .post('/api/BasketItems')
       .set(authHeader)
@@ -149,8 +149,7 @@ void describe('/api/BasketItems/:id', () => {
       .put('/api/BasketItems/' + createRes.body.data.id)
       .set(authHeader)
       .send({ BasketId: 3 })
-    assert.equal(res.status, 200)
-    assert.equal(res.body.data.BasketId, 3)
+    assert.equal(res.status, 404)
   })
 
   void it('PUT update product ID of basket item is forbidden', async () => {
@@ -209,5 +208,42 @@ void describe('/api/BasketItems/:id', () => {
       .delete('/api/BasketItems/' + createRes.body.data.id)
       .set(authHeader)
     assert.equal(res.status, 200)
+  })
+})
+
+void describe('/api/BasketItems of other users', () => {
+  void it('GET all basket items only returns items of own basket', async () => {
+    const res = await request(app).get('/api/BasketItems').set(authHeader)
+    assert.equal(res.status, 200)
+    assert.ok(res.body.data.length > 0)
+    for (const item of res.body.data) {
+      assert.equal(item.BasketId, 2)
+    }
+  })
+
+  void it('GET basket item of another basket by id is not found', async () => {
+    const res = await request(app).get('/api/BasketItems/1').set(authHeader)
+    assert.equal(res.status, 404)
+  })
+
+  void it('PUT update quantity of basket item of another basket is not found', async () => {
+    const res = await request(app)
+      .put('/api/BasketItems/1')
+      .set(authHeader)
+      .send({ quantity: 3 })
+    assert.equal(res.status, 404)
+  })
+
+  void it('PUT update basket item of another basket without quantity is not found', async () => {
+    const res = await request(app)
+      .put('/api/BasketItems/1')
+      .set(authHeader)
+      .send({ ProductId: 2 })
+    assert.equal(res.status, 404)
+  })
+
+  void it('DELETE basket item of another basket is not found', async () => {
+    const res = await request(app).delete('/api/BasketItems/1').set(authHeader)
+    assert.equal(res.status, 404)
   })
 })
