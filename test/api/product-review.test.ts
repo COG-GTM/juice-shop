@@ -158,4 +158,17 @@ void describe('/rest/products/:id/reviews author', () => {
     const review = reviewsRes.body.data.find((review: { message: string }) => review.message === 'Written by Jim, not by the admin')
     assert.equal(review.author, 'jim@juice-sh.op')
   })
+
+  void it('PUT product review keeps an explicitly anonymous author', async () => {
+    const { token } = await login(app, { email: 'jim@juice-sh.op', password: 'ncc-1701' })
+    const res = await request(app)
+      .put('/rest/products/2/reviews')
+      .set({ Authorization: 'Bearer ' + token, 'content-type': 'application/json' })
+      .send({ message: 'Posted anonymously by Jim', author: 'Anonymous' })
+    assert.equal(res.status, 201)
+
+    const reviewsRes = await request(app).get('/rest/products/2/reviews')
+    const review = reviewsRes.body.data.find((review: { message: string }) => review.message === 'Posted anonymously by Jim')
+    assert.equal(review.author, 'Anonymous')
+  })
 })
