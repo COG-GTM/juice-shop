@@ -53,6 +53,18 @@ describe('currentUser', () => {
     expect(res.json).to.have.been.calledWith({ user: { id: 1, email: 'admin@juice-sh.op' } })
   })
 
+  it('should return no fields if only non-allowlisted fields are requested', () => {
+    req.cookies.token = 'eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJkYXRhIjp7ImlkIjoxLCJlbWFpbCI6ImFkbWluQGp1aWNlLXNoLm9wIiwibGFzdExvZ2luSXAiOiIwLjAuMC4wIiwicHJvZmlsZUltYWdlIjoiZGVmYXVsdC5zdmcifSwiaWF0IjoxNTgyMjIyMzY0fQ.CHiFQieZudYlrd1o8Ih-Izv7XY_WZupt8Our-CP9HqsczyEKqrWC7wWguOgVuSGDN_S3mP4FyuEFN8l60aAhVsUbqzFetvJkFwe5nKVhc9dHuen6cujQLMcTlHLKassOSDP41Q-MkKWcUOQu0xUkTMfEq2hPMHpMosDb4benzH0'
+    req.query.fields = 'password,totpSecret'
+    authenticatedUsers.put(
+      'eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJkYXRhIjp7ImlkIjoxLCJlbWFpbCI6ImFkbWluQGp1aWNlLXNoLm9wIiwibGFzdExvZ2luSXAiOiIwLjAuMC4wIiwicHJvZmlsZUltYWdlIjoiZGVmYXVsdC5zdmcifSwiaWF0IjoxNTgyMjIyMzY0fQ.CHiFQieZudYlrd1o8Ih-Izv7XY_WZupt8Our-CP9HqsczyEKqrWC7wWguOgVuSGDN_S3mP4FyuEFN8l60aAhVsUbqzFetvJkFwe5nKVhc9dHuen6cujQLMcTlHLKassOSDP41Q-MkKWcUOQu0xUkTMfEq2hPMHpMosDb4benzH0',
+      { data: { id: 1, email: 'admin@juice-sh.op', password: '0192023a7bbd73250516f069df18b500', totpSecret: 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH', lastLoginIp: '0.0.0.0', profileImage: 'default.svg' } as unknown as UserModel }
+    )
+    retrieveLoggedInUser()(req, res)
+
+    expect(res.json).to.have.been.calledWith({ user: {} })
+  })
+
   it('should answer with plain JSON instead of JSONP when a callback is requested', () => {
     req.cookies.token = ''
     req.query.callback = 'func'

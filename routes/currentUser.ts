@@ -21,9 +21,10 @@ export function retrieveLoggedInUser () {
       if (security.verify(req.cookies.token)) {
         const user = security.authenticatedUsers.get(req.cookies.token)
 
-        const fieldsParam = typeof req.query?.fields === 'string' ? req.query.fields : undefined
-        const requestedFields = fieldsParam ? fieldsParam.split(',').map(f => f.trim()).filter(isPublicUserField) : []
-        const fields: readonly PublicUserField[] = requestedFields.length > 0 ? requestedFields : publicUserFields
+        const fieldsParam = req.query?.fields
+        const fields: readonly PublicUserField[] = fieldsParam === undefined
+          ? publicUserFields
+          : typeof fieldsParam === 'string' ? fieldsParam.split(',').map(f => f.trim()).filter(isPublicUserField) : []
 
         const baseUser: Partial<Record<PublicUserField, unknown>> = {}
         for (const field of fields) {
