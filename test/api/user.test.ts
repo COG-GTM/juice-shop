@@ -249,6 +249,24 @@ void describe('/rest/user/whoami', () => {
     assert.equal(res.body.user.email, 'bjoern.kimminich@gmail.com')
   })
 
+  void it('GET who-am-i restores an uncached session from the database', async () => {
+    const token = security.authorize({ data: { id: 2, email: 'jim@juice-sh.op', role: 'customer' } })
+    const res = await request(app)
+      .get('/rest/user/whoami?fields=id,username,totpSecret')
+      .set({ Cookie: `token=${token}` })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.user, { id: 2, username: '', totpSecret: '' })
+  })
+
+  void it('GET who-am-i does not restore a session whose email no longer matches the user id', async () => {
+    const token = security.authorize({ data: { id: 2, email: 'previous.owner@juice-sh.op', role: 'customer' } })
+    const res = await request(app)
+      .get('/rest/user/whoami')
+      .set({ Cookie: `token=${token}` })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.user, {})
+  })
+
   void it('GET who-am-i request returns nothing on missing auth token', async () => {
     const res = await request(app).get('/rest/user/whoami')
     assert.equal(res.status, 200)

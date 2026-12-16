@@ -6,6 +6,7 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -30,6 +31,68 @@ describe('insecurity', () => {
     it('returns undefined if header "x-user-email" is not present', () => {
       expect(security.userEmailFrom({ headers: {} })).to.equal(undefined)
       expect(security.userEmailFrom({})).to.equal(undefined)
+    })
+  })
+
+  describe('authorize', () => {
+    it('signs only the minimal user claims into the token', () => {
+      const token = security.authorize({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin', password: '0192023a7bbd73250516f069df18b500', totpSecret: 'SECRET', lastLoginIp: '127.0.0.1', profileImage: 'default.svg' } })
+      const payload = security.verifyToken(token)
+      expect(payload?.data).to.deep.equal({ id: 1, email: 'admin@juice-sh.op', role: 'admin', lastLoginIp: '127.0.0.1', profileImage: 'default.svg' })
+      expect(payload?.exp).to.be.a('number')
+    })
+
+    it('signs RS256 tokens', () => {
+      const header = JSON.parse(Buffer.from(security.authorize({ data: { id: 1 } }).split('.')[0], 'base64url').toString())
+      expect(header.alg).to.equal('RS256')
+    })
+  })
+
+  describe('verifyToken', () => {
+    it('rejects unsigned tokens', () => {
+      expect(security.verifyToken('eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJkYXRhIjp7ImVtYWlsIjoiand0bjNkQGp1aWNlLXNoLm9wIn0sImlhdCI6MTUwODYzOTYxMiwiZXhwIjo5OTk5OTk5OTk5fQ.')).to.equal(null)
+    })
+
+    it('rejects tokens HMAC-signed with the public RSA key', () => {
+      expect(security.verifyToken('eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJkYXRhIjp7ImVtYWlsIjoicnNhX2xvcmRAanVpY2Utc2gub3AifSwiaWF0IjoxNTgyMjIxNTc1fQ.ycFwtqh4ht4Pq9K5rhiPPY256F9YCTIecd4FHFuSEAg')).to.equal(null)
+    })
+
+    it('rejects tampered tokens', () => {
+      const [header, , signature] = security.authorize({ data: { id: 1, role: 'customer' } }).split('.')
+      const payload = Buffer.from(JSON.stringify({ data: { id: 1, role: 'admin' } })).toString('base64url')
+      expect(security.verifyToken(`${header}.${payload}.${signature}`)).to.equal(null)
+    })
+
+    it('rejects missing tokens', () => {
+      expect(security.verifyToken(undefined)).to.equal(null)
+      expect(security.verify('')).to.equal(false)
+    })
+
+    it('rejects expired session tokens', () => {
+      const clock = sinon.useFakeTimers(Date.now() - 7 * 60 * 60 * 1000)
+      const token = security.authorize({ data: { id: 1, role: 'customer' } })
+      clock.restore()
+      expect(security.verifyToken(token)).to.equal(null)
+    })
+  })
+
+  describe('isAuthorized', () => {
+    const authorizeWith = (token: string) => {
+      let error: unknown = 'not called'
+      security.isAuthorized()({ headers: { authorization: `Bearer ${token}` } } as unknown as Request, {} as any, (err?: unknown) => { error = err })
+      return error
+    }
+
+    it('accepts session tokens', () => {
+      expect(authorizeWith(security.authorize({ data: { id: 1, role: 'customer' } }))).to.equal(undefined)
+    })
+
+    it('rejects second factor tokens', () => {
+      expect(authorizeWith(security.authorizeSecondFactor(1))).to.have.property('status', 401)
+    })
+
+    it('rejects TOTP setup tokens', () => {
+      expect(authorizeWith(security.authorizeTotpSetup('SECRET'))).to.have.property('status', 401)
     })
   })
 

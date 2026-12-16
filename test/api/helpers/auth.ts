@@ -66,10 +66,7 @@ export async function register (app: Express, { email, password, totpSecret }: {
       })
       .send({
         password,
-        setupToken: security.authorize({
-          secret: totpSecret,
-          type: 'totp_setup_secret'
-        }),
+        setupToken: security.authorizeTotpSetup(totpSecret),
         initialToken: generateSync({ secret: totpSecret })
       })
 
