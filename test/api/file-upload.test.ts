@@ -109,7 +109,7 @@ void describe('/file-upload', () => {
       const res = await request(app)
         .post('/file-upload')
         .attach('file', file)
-      assert.ok(res.status >= 410)
+      assert.equal(res.status, 503)
     })
   }
 
