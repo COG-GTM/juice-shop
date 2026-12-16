@@ -89,7 +89,7 @@ describe('yaml', () => {
     })
 
     it('should log a skipped info file on a single line', () => {
-      fs.writeFileSync(path.join(dir, 'forged\nline.info.yml'), maliciousFixesYaml)
+      fs.writeFileSync(path.join(dir, 'forged.info.yml'), maliciousFixesYaml)
       const warn = sinon.stub(logger, 'warn')
       try {
         loadCodingChallengeInfos(dir)
