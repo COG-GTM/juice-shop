@@ -6,6 +6,7 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -65,6 +66,13 @@ describe('insecurity', () => {
     it('rejects missing tokens', () => {
       expect(security.verifyToken(undefined)).to.equal(null)
       expect(security.verify('')).to.equal(false)
+    })
+
+    it('rejects expired session tokens', () => {
+      const clock = sinon.useFakeTimers(Date.now() - 7 * 60 * 60 * 1000)
+      const token = security.authorize({ data: { id: 1, role: 'customer' } })
+      clock.restore()
+      expect(security.verifyToken(token)).to.equal(null)
     })
   })
 
