@@ -58,6 +58,13 @@ void describe('/rest/products/:id/reviews', () => {
     assert.ok(res.headers['content-type']?.includes('application/json'))
   })
 
+  void it('PUT product review is rejected for a non-numeric product id', async () => {
+    const res = await request(app)
+      .put('/rest/products/kaboom/reviews')
+      .send({ message: 'Lorem Ipsum', author: 'Anonymous' })
+    assert.equal(res.status, 400)
+  })
+
   void it('GET product reviews includes a newly created review', async () => {
     const message = 'Freshly created review'
     const put = await request(app)
