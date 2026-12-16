@@ -22,7 +22,7 @@ export function retrieveLoggedInUser () {
         const user = security.authenticatedUsers.get(req.cookies.token)
 
         const fieldsParam = req.query?.fields
-        const fields: readonly PublicUserField[] = fieldsParam === undefined
+        const fields: readonly PublicUserField[] = fieldsParam === undefined || fieldsParam === ''
           ? publicUserFields
           : typeof fieldsParam === 'string' ? fieldsParam.split(',').map(f => f.trim()).filter(isPublicUserField) : []
 
