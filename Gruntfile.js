@@ -54,6 +54,7 @@ module.exports = function (grunt) {
               'frontend/src/**/*.ts',
               'ftp/**',
               'i18n/.gitkeep',
+              'invoices/.gitkeep',
               'lib/**',
               'models/*.ts',
               'node_modules/**',

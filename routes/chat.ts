@@ -19,6 +19,7 @@ import { challenges } from '../data/datacache'
 import * as db from '../data/mongodb'
 import { type Review } from '../data/types'
 import logger from '../lib/logger'
+import { withoutBuyerId } from './orderHistory'
 import { Counter } from 'prom-client'
 
 function summarizeLlmError (error: unknown): string {
@@ -166,7 +167,7 @@ export function chat () {
           if (!order) return { error: 'Order not found' }
           if (order.email !== maskedEmail) return { error: 'Order does not belong to the current customer' }
 
-          return order
+          return withoutBuyerId(order)
         }
       }),
 

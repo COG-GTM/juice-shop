@@ -21,20 +21,22 @@ describe('keyServer', () => {
     next = sinon.spy()
   })
 
-  it('should serve requested file from folder /encryptionkeys', () => {
-    req.params.file = 'test.file'
+  it('should serve the public JWT verification key from folder /encryptionkeys', () => {
+    req.params.file = 'jwt.pub'
 
     serveKeyFiles()(req, res, next)
 
-    expect(res.sendFile).to.have.been.calledWith(sinon.match(/encryptionkeys[/\\]test.file/))
+    expect(res.sendFile).to.have.been.calledWith(sinon.match(/encryptionkeys[/\\]jwt\.pub$/))
   })
 
-  it('should raise error for slashes in filename', () => {
-    req.params.file = '../../../../nice.try'
+  for (const file of ['premium.key', 'test.file', 'jwt.pub%00.md', 'jwt.pub\u0000', '..\\jwt.pub', '../../../../nice.try']) {
+    it(`should refuse non-public or manipulated key file ${JSON.stringify(file)}`, () => {
+      req.params.file = file
 
-    serveKeyFiles()(req, res, next)
+      serveKeyFiles()(req, res, next)
 
-    expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
-    expect(next).to.have.been.calledWith(sinon.match.instanceOf(Error))
-  })
+      expect(res.sendFile).to.have.not.been.calledWith(sinon.match.any)
+      expect(next).to.have.been.calledWith(sinon.match.instanceOf(Error))
+    })
+  }
 })
