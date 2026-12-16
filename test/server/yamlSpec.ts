@@ -109,6 +109,8 @@ describe('yaml', () => {
 
   describe('getCodingChallengeInfo', () => {
     it('should load all shipped coding challenge info files', () => {
+      const shippedInfoFiles = fs.readdirSync('./data/static/codefixes').filter(file => file.endsWith('.info.yml'))
+      expect(loadCodingChallengeInfos().size).to.equal(shippedInfoFiles.length)
       expect(getCodingChallengeInfo('weakPasswordChallenge')?.fixes).to.have.length(4)
     })
 
