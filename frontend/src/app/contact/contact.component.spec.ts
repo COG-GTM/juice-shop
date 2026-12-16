@@ -189,20 +189,20 @@ describe('ContactComponent', () => {
     it('should display thank-you message and reset feedback form on saving feedback', () => {
         feedbackService.save.mockReturnValue(of({ rating: 4 }))
         vi.spyOn(component, 'resetForm')
-        vi.spyOn(component, 'ngOnInit')
+        vi.spyOn(component, 'loadForm')
         component.save()
         expect(snackBar.open).toHaveBeenCalled()
-        expect(component.ngOnInit).toHaveBeenCalled()
+        expect(component.loadForm).toHaveBeenCalled()
         expect(component.resetForm).toHaveBeenCalled()
     })
 
     it('should display 5-star thank-you message and reset feedback form on saving 5-star feedback', () => {
         feedbackService.save.mockReturnValue(of({ rating: 5 }))
         vi.spyOn(component, 'resetForm')
-        vi.spyOn(component, 'ngOnInit')
+        vi.spyOn(component, 'loadForm')
         component.save()
         expect(snackBar.open).toHaveBeenCalled()
-        expect(component.ngOnInit).toHaveBeenCalled()
+        expect(component.loadForm).toHaveBeenCalled()
         expect(component.resetForm).toHaveBeenCalled()
     })
 

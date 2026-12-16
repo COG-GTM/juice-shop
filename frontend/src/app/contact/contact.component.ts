@@ -50,6 +50,11 @@ export class ContactComponent implements OnInit {
   public error: any
 
   ngOnInit (): void {
+    this.loadForm()
+    this.formSubmitService.attachEnterKeyHandler('feedback-form', 'submitButton', () => { this.save() })
+  }
+
+  loadForm () {
     this.userService.whoAmI(['id', 'email']).subscribe({
       next: (data: any) => {
         this.feedback = {}
@@ -64,8 +69,6 @@ export class ContactComponent implements OnInit {
       }
     })
     this.getNewCaptcha()
-
-    this.formSubmitService.attachEnterKeyHandler('feedback-form', 'submitButton', () => { this.save() })
   }
 
   getNewCaptcha () {
@@ -107,7 +110,7 @@ export class ContactComponent implements OnInit {
           })
         }
         this.feedback = {}
-        this.ngOnInit()
+        this.loadForm()
         this.resetForm()
       },
       error: (err) => {
