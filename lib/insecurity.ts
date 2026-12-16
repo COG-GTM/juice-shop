@@ -228,10 +228,16 @@ export const appendUserId = () => {
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
   const token = req.cookies.token || utils.jwtFrom(req)
   if (token) {
-    const decoded = verifyToken(token)
-    if (decoded !== null && authenticatedUsers.get(token) === undefined) {
-      authenticatedUsers.put(token, decoded as ResponseWithUser)
-      res.cookie('token', token)
+    const userId = verifyToken(token)?.data?.id
+    if (userId !== undefined && authenticatedUsers.get(token) === undefined) {
+      import('../models/user').then(async ({ UserModel }) => await UserModel.findByPk(userId)).then((user) => {
+        if (user) {
+          authenticatedUsers.put(token, utils.queryResultToJson(user) as unknown as ResponseWithUser)
+          res.cookie('token', token)
+        }
+        next()
+      }).catch(next)
+      return
     }
   }
   next()
