@@ -39,13 +39,17 @@ void describe('/rest/track-order/:id', () => {
     assert.deepEqual(res.body.data, [{ orderId: '5267-f9cd5882f54c75a3' }])
   })
 
-  void it('GET no orders when injecting into orderId', async () => {
+  void it('GET is rejected when injecting into orderId', async () => {
     const res = await request(app)
       .get('/rest/track-order/%27%20%7C%7C%20true%20%7C%7C%20%27')
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(res.body.data.length, 1)
-    assert.equal(res.body.data[0].email, undefined)
-    assert.equal(res.body.data[0].products, undefined)
+    assert.equal(res.status, 400)
+    assert.equal(res.body.data, undefined)
+  })
+
+  void it('GET is rejected for markup in orderId', async () => {
+    const res = await request(app)
+      .get('/rest/track-order/' + encodeURIComponent('<iframe src="javascript:alert(`xss`)">'))
+    assert.equal(res.status, 400)
+    assert.equal(res.body.data, undefined)
   })
 })
