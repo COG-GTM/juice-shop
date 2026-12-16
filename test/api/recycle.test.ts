@@ -81,9 +81,23 @@ void describe('/api/Recycles', () => {
     assert.equal(res.body.data.err, 'Sorry, this endpoint is not supported.')
   })
 
+  void it('GET recycle by id requires authentication', async () => {
+    const res = await request(app)
+      .get('/api/Recycles/1')
+    assert.equal(res.status, 401)
+  })
+
+  void it('GET recycle of another user returns no rows', async () => {
+    const { token } = await login(app, { email: 'bender@juice-sh.op', password: 'OhG0dPlease1nsertLiquor!' })
+    const res = await request(app)
+      .get('/api/Recycles/1')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.data, [])
+  })
+
   void it('Will GET existing recycle from this endpoint', async () => {
-    // First create a recycle so we can GET it
-    await request(app)
+    const created = await request(app)
       .post('/api/Recycles')
       .set(authHeader)
       .send({
@@ -94,7 +108,8 @@ void describe('/api/Recycles', () => {
       })
 
     const res = await request(app)
-      .get('/api/Recycles/1')
+      .get(`/api/Recycles/${created.body.data.id}`)
+      .set(authHeader)
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
     const items = res.body.data
