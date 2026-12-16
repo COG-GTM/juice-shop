@@ -270,6 +270,18 @@ void describe('/api/Feedbacks', () => {
     assert.equal(replay.status, 401)
   })
 
+  void it('POST feedback accepts only one of two concurrent submissions with the same CAPTCHA', async () => {
+    const captchaRes = await request(app)
+      .get('/rest/captcha')
+    const captcha = { captchaId: captchaRes.body.captchaId, captcha: await answerFor(captchaRes.body.captchaId) }
+
+    const responses = await Promise.all([1, 2].map(async () => await request(app)
+      .post('/api/Feedbacks')
+      .set(jsonHeader)
+      .send({ rating: 1, ...captcha })))
+    assert.deepEqual(responses.map(res => res.status).sort(), [201, 401])
+  })
+
   void it('POST feedback cannot retry a CAPTCHA after a wrong answer', async () => {
     const captchaRes = await request(app)
       .get('/rest/captcha')
