@@ -112,7 +112,7 @@ export class OrderHistoryComponent implements OnInit {
     const invoiceWindow = window.open('', '_blank')
     this.orderHistoryService.getInvoice(orderId).subscribe({
       next: (invoice: Blob) => {
-        if (invoiceWindow) invoiceWindow.location.href = URL.createObjectURL(invoice)
+        if (invoiceWindow) invoiceWindow.location.href = URL.createObjectURL(new Blob([invoice], { type: 'application/pdf' }))
       },
       error: (err) => {
         invoiceWindow?.close()

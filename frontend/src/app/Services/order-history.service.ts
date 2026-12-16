@@ -26,7 +26,7 @@ export class OrderHistoryService {
   }
 
   getInvoice (orderId: string) {
-    return this.http.get(`${this.host}/${orderId}/invoice`, { responseType: 'blob' }).pipe(catchError((err) => { throw err }))
+    return this.http.get(`${this.host}/${encodeURIComponent(orderId)}/invoice`, { responseType: 'blob' }).pipe(catchError((err) => { throw err }))
   }
 
   toggleDeliveryStatus (id: number, params) {
