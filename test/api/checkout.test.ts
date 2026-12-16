@@ -7,9 +7,12 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import request from 'supertest'
+import sinon from 'sinon'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login, register } from './helpers/auth'
+import * as security from '../../lib/insecurity'
+import { BasketItemModel } from '../../models/basketitem'
 
 let app: Express
 
@@ -36,17 +39,28 @@ async function balanceOf (authHeader: Record<string, string>): Promise<number> {
   return res.body.data
 }
 
-function orderFiles () {
-  return fs.readdirSync('ftp/').filter(file => file.startsWith('order_'))
+function orderFilesOf (email: string) {
+  const prefix = `order_${security.hash(email).slice(0, 4)}-`
+  return fs.readdirSync('ftp/').filter(file => file.startsWith(prefix))
+}
+
+async function fundWallet (authHeader: Record<string, string>, balance: number) {
+  const cardRes = await request(app).post('/api/Cards').set(authHeader)
+    .send({ fullName: 'Checkout Tester', cardNum: 1234567887654321, expMonth: 1, expYear: 2085 })
+  assert.equal(cardRes.status, 201)
+  const chargeRes = await request(app).put('/rest/wallet/balance').set(authHeader)
+    .send({ balance, paymentId: cardRes.body.data.id })
+  assert.equal(chargeRes.status, 200)
 }
 
 void describe('/rest/basket/:id/checkout with wallet payment', () => {
   void it('failing checkout leaves stock, basket and ftp folder unchanged', async () => {
-    const { authHeader, bid, userId } = await newCustomer('broke.checkout@juice-sh.op')
+    const email = 'broke.checkout@juice-sh.op'
+    const { authHeader, bid, userId } = await newCustomer(email)
     const itemRes = await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 1, quantity: 1 })
     assert.equal(itemRes.status, 200)
     const stockBefore = await stockOf(authHeader, 1)
-    const filesBefore = orderFiles()
+    const filesBefore = orderFilesOf(email)
 
     const res = await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
       .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })
@@ -54,33 +68,29 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     assert.ok(res.text.includes('Insufficient wallet balance.'))
 
     assert.equal(await stockOf(authHeader, 1), stockBefore)
-    assert.deepEqual(orderFiles(), filesBefore)
+    assert.deepEqual(orderFilesOf(email), filesBefore)
     const basketRes = await request(app).get(`/rest/basket/${bid}`).set(authHeader)
     assert.equal(basketRes.body.data.Products.length, 1)
   })
 
   void it('checkout with malformed coupon data has no side effects', async () => {
-    const { authHeader, bid, userId } = await newCustomer('coupon.checkout@juice-sh.op')
+    const email = 'coupon.checkout@juice-sh.op'
+    const { authHeader, bid, userId } = await newCustomer(email)
     await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 1, quantity: 1 })
     const stockBefore = await stockOf(authHeader, 1)
-    const filesBefore = orderFiles()
+    const filesBefore = orderFilesOf(email)
 
     const res = await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
       .send({ UserId: userId, couponData: { not: 'a string' } })
     assert.equal(res.status, 500)
 
     assert.equal(await stockOf(authHeader, 1), stockBefore)
-    assert.deepEqual(orderFiles(), filesBefore)
+    assert.deepEqual(orderFilesOf(email), filesBefore)
   })
 
   void it('parallel checkouts with a balance covering one order succeed exactly once', async () => {
     const { authHeader, bid, userId } = await newCustomer('racy.checkout@juice-sh.op')
-    const cardRes = await request(app).post('/api/Cards').set(authHeader)
-      .send({ fullName: 'Racy', cardNum: 1234567887654321, expMonth: 1, expYear: 2085 })
-    assert.equal(cardRes.status, 201)
-    const chargeRes = await request(app).put('/rest/wallet/balance').set(authHeader)
-      .send({ balance: 2, paymentId: cardRes.body.data.id })
-    assert.equal(chargeRes.status, 200)
+    await fundWallet(authHeader, 2)
     await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 1, quantity: 1 })
     const stockBefore = await stockOf(authHeader, 1)
 
@@ -93,5 +103,31 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     assert.ok(balance >= 0)
     assert.ok(Math.abs(balance - 0.01) < 1e-9)
     assert.equal(await stockOf(authHeader, 1), stockBefore - 1)
+  })
+
+  void it('error after the wallet debit rolls back debit, stock and bonus', async () => {
+    const email = 'rollback.checkout@juice-sh.op'
+    const { authHeader, bid, userId } = await newCustomer(email)
+    await fundWallet(authHeader, 10)
+    await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 1, quantity: 1 })
+    const stockBefore = await stockOf(authHeader, 1)
+    const filesBefore = orderFilesOf(email)
+
+    const destroy = sinon.stub(BasketItemModel, 'destroy').rejects(new Error('Simulated failure'))
+    let res
+    try {
+      res = await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
+        .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })
+    } finally {
+      destroy.restore()
+    }
+    assert.equal(res.status, 500)
+    assert.ok(destroy.calledOnce)
+
+    assert.equal(await balanceOf(authHeader), 10)
+    assert.equal(await stockOf(authHeader, 1), stockBefore)
+    assert.deepEqual(orderFilesOf(email), filesBefore)
+    const basketRes = await request(app).get(`/rest/basket/${bid}`).set(authHeader)
+    assert.equal(basketRes.body.data.Products.length, 1)
   })
 })
