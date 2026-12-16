@@ -233,8 +233,8 @@ export const updateAuthenticatedUsers = () => (req: Request, res: Response, next
       Promise.all([import('../models/user'), import('../models/basket')]).then(async ([{ UserModel }, { BasketModel }]) => {
         const user = await UserModel.findOne({ where: { id, email } })
         if (user) {
-          const [basket] = await BasketModel.findOrCreate({ where: { UserId: user.id } })
-          authenticatedUsers.put(token, { ...utils.queryResultToJson(user), bid: basket.id } as unknown as ResponseWithUser)
+          const basket = await BasketModel.findOne({ where: { UserId: user.id } })
+          authenticatedUsers.put(token, { ...utils.queryResultToJson(user), bid: basket?.id } as unknown as ResponseWithUser)
           res.cookie('token', token)
         }
         next()
