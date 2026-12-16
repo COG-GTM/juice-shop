@@ -143,7 +143,7 @@ describe('utils', () => {
         const challenge: ChallengeModel = { disabledEnv: testCase.name } as unknown as ChallengeModel
 
         const isEnvironmentFunctions = { ...defaultIsEnvironmentFunctions, [testCase.environmentFunction]: () => true }
-        expect(utils.getChallengeEnablementStatus(challenge, 'enabled', isEnvironmentFunctions))
+        expect(utils.getChallengeEnablementStatus(challenge, 'enabled', isEnvironmentFunctions, false))
           .to.deep.equal({ enabled: false, disabledBecause: testCase.name })
       })
 
@@ -151,18 +151,50 @@ describe('utils', () => {
         const challenge: ChallengeModel = { disabledEnv: testCase.name } as unknown as ChallengeModel
 
         const isEnvironmentFunctions = { ...defaultIsEnvironmentFunctions, [testCase.environmentFunction]: () => true }
-        expect(utils.getChallengeEnablementStatus(challenge, 'auto', isEnvironmentFunctions))
+        expect(utils.getChallengeEnablementStatus(challenge, 'auto', isEnvironmentFunctions, false))
           .to.deep.equal({ enabled: false, disabledBecause: testCase.name })
       })
 
-      it(`safetyMode: 'disabled': challenge with disabledOnEnv ${testCase.name} should be marked as enabled`, () => {
+      it(`safetyMode: 'disabled': challenge with disabledOnEnv ${testCase.name} should still be marked as disabled`, () => {
         const challenge: ChallengeModel = { disabledEnv: testCase.name } as unknown as ChallengeModel
 
         const isEnvironmentFunctions = { ...defaultIsEnvironmentFunctions, [testCase.environmentFunction]: () => true }
-        expect(utils.getChallengeEnablementStatus(challenge, 'disabled', isEnvironmentFunctions))
+        expect(utils.getChallengeEnablementStatus(challenge, 'disabled', isEnvironmentFunctions, false))
+          .to.deep.equal({ enabled: false, disabledBecause: testCase.name })
+      })
+
+      for (const safetyMode of ['disabled', 'auto'] as const) {
+        it(`safetyMode: '${safetyMode}' with isolatedHostOverride: challenge with disabledOnEnv ${testCase.name} should be marked as enabled`, () => {
+          const challenge: ChallengeModel = { disabledEnv: testCase.name } as unknown as ChallengeModel
+
+          const isEnvironmentFunctions = { ...defaultIsEnvironmentFunctions, [testCase.environmentFunction]: () => true }
+          expect(utils.getChallengeEnablementStatus(challenge, safetyMode, isEnvironmentFunctions, true))
+            .to.deep.equal({ enabled: true, disabledBecause: null })
+        })
+      }
+
+      it(`safetyMode: 'enabled' with isolatedHostOverride: challenge with disabledOnEnv ${testCase.name} should be marked as disabled by Safety Mode`, () => {
+        const challenge: ChallengeModel = { disabledEnv: testCase.name } as unknown as ChallengeModel
+
+        const isEnvironmentFunctions = { ...defaultIsEnvironmentFunctions, [testCase.environmentFunction]: () => true }
+        expect(utils.getChallengeEnablementStatus(challenge, 'enabled', isEnvironmentFunctions, true))
+          .to.deep.equal({ enabled: false, disabledBecause: 'Safety Mode' })
+      })
+
+      it(`safetyMode: 'disabled': challenge with disabledOnEnv ${testCase.name} should be marked as enabled outside of ${testCase.name}`, () => {
+        const challenge: ChallengeModel = { disabledEnv: testCase.name } as unknown as ChallengeModel
+
+        expect(utils.getChallengeEnablementStatus(challenge, 'disabled', defaultIsEnvironmentFunctions, false))
           .to.deep.equal({ enabled: true, disabledBecause: null })
       })
     }
+
+    it('isolatedHostOverride defaults to false from config', () => {
+      const challenge: ChallengeModel = { disabledEnv: 'Docker' } as unknown as ChallengeModel
+
+      expect(utils.getChallengeEnablementStatus(challenge, 'disabled', { ...defaultIsEnvironmentFunctions, isDocker: () => true }))
+        .to.deep.equal({ enabled: false, disabledBecause: 'Docker' })
+    })
   })
 
   describe('startsWith', () => {

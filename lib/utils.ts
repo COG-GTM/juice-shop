@@ -158,28 +158,27 @@ export function getChallengeEnablementStatus (challenge: Challenge,
     isHeroku: isEnvironmentFunction
     isWindows: isEnvironmentFunction
     isGitpod: isEnvironmentFunction
-  } = { isDocker, isHeroku, isWindows, isGitpod }): ChallengeEnablementStatus {
+  } = { isDocker, isHeroku, isWindows, isGitpod },
+  isolatedHostOverride: boolean = config.get<boolean>('challenges.isolatedHostOverride')): ChallengeEnablementStatus {
   if (!challenge?.disabledEnv) {
     return { enabled: true, disabledBecause: null }
   }
 
-  if (safetyModeSetting === 'disabled') {
-    return { enabled: true, disabledBecause: null }
+  if (!isolatedHostOverride) {
+    if (challenge.disabledEnv.includes('Docker') && isEnvironmentFunctions.isDocker()) {
+      return { enabled: false, disabledBecause: 'Docker' }
+    }
+    if (challenge.disabledEnv.includes('Heroku') && isEnvironmentFunctions.isHeroku()) {
+      return { enabled: false, disabledBecause: 'Heroku' }
+    }
+    if (challenge.disabledEnv.includes('Windows') && isEnvironmentFunctions.isWindows()) {
+      return { enabled: false, disabledBecause: 'Windows' }
+    }
+    if (challenge.disabledEnv.includes('Gitpod') && isEnvironmentFunctions.isGitpod()) {
+      return { enabled: false, disabledBecause: 'Gitpod' }
+    }
   }
-
-  if (challenge.disabledEnv?.includes('Docker') && isEnvironmentFunctions.isDocker()) {
-    return { enabled: false, disabledBecause: 'Docker' }
-  }
-  if (challenge.disabledEnv?.includes('Heroku') && isEnvironmentFunctions.isHeroku()) {
-    return { enabled: false, disabledBecause: 'Heroku' }
-  }
-  if (challenge.disabledEnv?.includes('Windows') && isEnvironmentFunctions.isWindows()) {
-    return { enabled: false, disabledBecause: 'Windows' }
-  }
-  if (challenge.disabledEnv?.includes('Gitpod') && isEnvironmentFunctions.isGitpod()) {
-    return { enabled: false, disabledBecause: 'Gitpod' }
-  }
-  if (challenge.disabledEnv && safetyModeSetting === 'enabled') {
+  if (safetyModeSetting === 'enabled') {
     return { enabled: false, disabledBecause: 'Safety Mode' }
   }
 
