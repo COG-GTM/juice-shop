@@ -7,7 +7,7 @@ import chai from 'chai'
 import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'util'
-import { safeLoad } from 'js-yaml'
+import { safeLoad } from '../../lib/yaml'
 import sinonChai from 'sinon-chai'
 const expect = chai.expect
 chai.use(sinonChai)

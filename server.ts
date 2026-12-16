@@ -4,8 +4,6 @@
  */
 import i18n from 'i18n'
 import cors from 'cors'
-import fs from 'node:fs'
-import yaml from 'js-yaml'
 import config from 'config'
 import morgan from 'morgan'
 import multer from 'multer'
@@ -125,6 +123,7 @@ import { upgradeToDeluxe, deluxeMembershipStatus } from './routes/deluxe'
 import { serveCodeSnippet, checkVulnLines } from './routes/vulnCodeSnippet'
 import { orderHistory, allOrders, toggleDeliveryStatus } from './routes/orderHistory'
 import { continueCode, continueCodeFindIt, continueCodeFixIt } from './routes/continueCode'
+import { safeLoadFile } from './lib/yaml'
 import { ensureFileIsPassed, handleZipFileUpload, checkUploadSize, checkFileType, handleXmlUpload, handleYamlUpload } from './routes/fileUpload'
 
 const app = express()
@@ -136,7 +135,7 @@ const errorhandler = require('errorhandler')
 
 const startTime = Date.now()
 
-const swaggerDocument = yaml.load(fs.readFileSync('./swagger.yml', 'utf8'))
+const swaggerDocument = safeLoadFile('./swagger.yml') as swaggerUi.JsonObject
 
 const appName = config.get<string>('application.customMetricsPrefix')
 const startupGauge = new Prometheus.Gauge({
