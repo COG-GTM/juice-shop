@@ -66,7 +66,7 @@ export const verifyToken = (token?: string): JwtPayload | null => {
   if (!token) return null
   try {
     const payload = jwt.verify(token, publicKey, { algorithms: [jwtAlgorithm] })
-    return typeof payload === 'object' ? payload : null
+    return typeof payload === 'object' && typeof payload.exp === 'number' ? payload : null
   } catch {
     return null
   }
@@ -76,7 +76,7 @@ export const isAuthorized = () => (req: Request, res: Response, next: NextFuncti
   const token = utils.jwtFrom(req)
   if (!token) {
     next(new UnauthorizedError('credentials_required', 'No Authorization header was found'))
-  } else if (verifyToken(token) === null) {
+  } else if (typeof verifyToken(token)?.data !== 'object') {
     next(new UnauthorizedError('invalid_token', 'invalid token'))
   } else {
     next()

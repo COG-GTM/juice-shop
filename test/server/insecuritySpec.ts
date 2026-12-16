@@ -68,6 +68,26 @@ describe('insecurity', () => {
     })
   })
 
+  describe('isAuthorized', () => {
+    const authorizeWith = (token: string) => {
+      let error: unknown = 'not called'
+      security.isAuthorized()({ headers: { authorization: `Bearer ${token}` } } as unknown as Request, {} as any, (err?: unknown) => { error = err })
+      return error
+    }
+
+    it('accepts session tokens', () => {
+      expect(authorizeWith(security.authorize({ data: { id: 1, role: 'customer' } }))).to.equal(undefined)
+    })
+
+    it('rejects second factor tokens', () => {
+      expect(authorizeWith(security.authorizeSecondFactor(1))).to.have.property('status', 401)
+    })
+
+    it('rejects TOTP setup tokens', () => {
+      expect(authorizeWith(security.authorizeTotpSetup('SECRET'))).to.have.property('status', 401)
+    })
+  })
+
   describe('generateCoupon', () => {
     it('returns base85-encoded month, year and discount as coupon code', () => {
       const coupon = security.generateCoupon(20, new Date('1980-01-02'))
