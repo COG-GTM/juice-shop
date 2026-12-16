@@ -61,7 +61,7 @@ const ownedByUserId: Ownership = {
 const ownedByUserIdAtOwnAddress: Ownership = {
   scope: ownedByUserId.scope,
   claim: async (req, context, userId) => {
-    if (req.body.AddressId !== undefined && await AddressModel.findOne({ where: { id: req.body.AddressId, UserId: userId } }) === null) return false
+    if (req.body.AddressId != null && await AddressModel.findOne({ where: { id: req.body.AddressId, UserId: userId } }) === null) return false
     return await ownedByUserId.claim(req, context, userId)
   }
 }
