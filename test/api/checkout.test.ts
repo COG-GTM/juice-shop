@@ -126,22 +126,24 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     assert.equal(await stockOf(authHeader, 1), stockBefore - 1)
   })
 
-  void it('checkout with a fractional quantity has no side effects', async () => {
-    const email = 'fraction.checkout@juice-sh.op'
-    const { authHeader, bid, userId } = await newCustomer(email)
-    await fundWallet(authHeader, 10)
-    await BasketItemModel.create({ BasketId: bid, ProductId: 1, quantity: 1.5 })
-    const stockBefore = await stockOf(authHeader, 1)
-    const filesBefore = orderFilesOf(email)
+  for (const [label, quantity] of [['a fractional', 1.5], ['an unsafe integer', -1e20]] as const) {
+    void it(`checkout with ${label} quantity has no side effects`, async () => {
+      const email = `quantity${quantity}.checkout@juice-sh.op`
+      const { authHeader, bid, userId } = await newCustomer(email)
+      await fundWallet(authHeader, 10)
+      await BasketItemModel.create({ BasketId: bid, ProductId: 1, quantity })
+      const stockBefore = await stockOf(authHeader, 1)
+      const filesBefore = orderFilesOf(email)
 
-    const res = await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
-      .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })
-    assert.equal(res.status, 500)
+      const res = await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
+        .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })
+      assert.equal(res.status, 500)
 
-    assert.equal(await balanceOf(authHeader), 10)
-    assert.equal(await stockOf(authHeader, 1), stockBefore)
-    assert.deepEqual(orderFilesOf(email), filesBefore)
-  })
+      assert.equal(await balanceOf(authHeader), 10)
+      assert.equal(await stockOf(authHeader, 1), stockBefore)
+      assert.deepEqual(orderFilesOf(email), filesBefore)
+    })
+  }
 
   void it('error after the wallet debit rolls back debit, stock and bonus', async () => {
     const email = 'rollback.checkout@juice-sh.op'

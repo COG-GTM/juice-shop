@@ -65,7 +65,7 @@ async function checkout (req: Request, res: Response) {
   for (const { BasketItem, price, deluxePrice, name, id } of basket.Products ?? []) {
     if (BasketItem != null) {
       challengeUtils.solveIf(challenges.christmasSpecialChallenge, () => { return BasketItem.ProductId === products.christmasSpecial.id })
-      if (!Number.isInteger(BasketItem.quantity)) {
+      if (!Number.isSafeInteger(BasketItem.quantity)) {
         throw new Error(`Invalid quantity for basket item ${BasketItem.id}.`)
       }
       const itemPrice = security.isDeluxe(req) ? deluxePrice : price
