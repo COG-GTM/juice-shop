@@ -7,6 +7,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import chai from 'chai'
+import sinon from 'sinon'
+import logger from '../../lib/logger'
 import { safeLoad, parseCodingChallengeInfo, loadCodingChallengeInfos, getCodingChallengeInfo } from '../../lib/yaml'
 import { checkCorrectFix } from '../../routes/vulnCodeFixes'
 
@@ -84,6 +86,18 @@ describe('yaml', () => {
 
     afterEach(() => {
       fs.rmSync(dir, { recursive: true, force: true })
+    })
+
+    it('should log a skipped info file on a single line', () => {
+      fs.writeFileSync(path.join(dir, 'forged\nline.info.yml'), maliciousFixesYaml)
+      const warn = sinon.stub(logger, 'warn')
+      try {
+        loadCodingChallengeInfos(dir)
+        expect(warn.calledOnce).to.equal(true)
+        expect(warn.firstCall.args[0]).to.not.match(/[\r\n]/)
+      } finally {
+        warn.restore()
+      }
     })
 
     it('should skip an info file with a !!js/function "fixes.find" without running it and still load the others', () => {

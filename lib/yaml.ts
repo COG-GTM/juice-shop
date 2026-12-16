@@ -82,7 +82,8 @@ export function loadCodingChallengeInfos (dir = './data/static/codefixes'): Map<
       try {
         infos.set(key, parseCodingChallengeInfo(readYamlFile(path.join(dir, file)), file))
       } catch (error) {
-        logger.warn(`Coding challenge info ${file} could not be loaded: ${error instanceof Error ? error.message : String(error)}`)
+        const reason = error instanceof Error ? error.message : String(error)
+        logger.warn(`Coding challenge info ${file} could not be loaded: ${reason}`.replace(/[\r\n]+/g, ' '))
       }
     }
   }
