@@ -9,8 +9,9 @@ import * as security from '../lib/insecurity'
 const publicUserFields = ['id', 'email', 'lastLoginIp', 'profileImage'] as const
 type PublicUserField = typeof publicUserFields[number]
 
-function isPublicUserField (field: string): field is PublicUserField {
-  return (publicUserFields as readonly string[]).includes(field)
+function selectPublicUserFields (fieldsParam: string): PublicUserField[] {
+  const requested = new Set(fieldsParam.split(',').map(f => f.trim()))
+  return publicUserFields.filter(field => requested.has(field))
 }
 
 export function retrieveLoggedInUser () {
@@ -24,7 +25,7 @@ export function retrieveLoggedInUser () {
         const fieldsParam = req.query?.fields
         const fields: readonly PublicUserField[] = fieldsParam === undefined || fieldsParam === ''
           ? publicUserFields
-          : typeof fieldsParam === 'string' ? fieldsParam.split(',').map(f => f.trim()).filter(isPublicUserField) : []
+          : typeof fieldsParam === 'string' ? selectPublicUserFields(fieldsParam) : []
 
         const baseUser: Partial<Record<PublicUserField, unknown>> = {}
         for (const field of fields) {
