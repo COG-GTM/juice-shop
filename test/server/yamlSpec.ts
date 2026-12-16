@@ -86,9 +86,11 @@ describe('yaml', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     })
 
-    it('should fail with a parse error on an info file with a !!js/function "fixes.find" and never run it', () => {
+    it('should skip an info file with a !!js/function "fixes.find" without running it and still load the others', () => {
       fs.writeFileSync(path.join(dir, 'weakPasswordChallenge.info.yml'), maliciousFixesYaml)
-      expect(() => loadCodingChallengeInfos(dir)).to.throw(/unknown tag/)
+      fs.writeFileSync(path.join(dir, 'someChallenge.info.yml'), 'fixes:\n  - id: 1\n    explanation: "x"')
+      const infos = loadCodingChallengeInfos(dir)
+      expect([...infos.keys()]).to.deep.equal(['someChallenge'])
       expect((global as any).yamlPayloadExecuted).to.equal(undefined)
     })
 

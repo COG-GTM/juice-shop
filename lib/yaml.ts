@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
+import logger from './logger'
 
 export const MAX_YAML_LENGTH = 1_000_000
 
@@ -69,7 +70,11 @@ export function loadCodingChallengeInfos (dir = './data/static/codefixes'): Map<
   for (const file of fs.readdirSync(dir)) {
     if (file.endsWith(CODING_CHALLENGE_INFO_SUFFIX)) {
       const key = file.slice(0, -CODING_CHALLENGE_INFO_SUFFIX.length)
-      infos.set(key, parseCodingChallengeInfo(fs.readFileSync(path.join(dir, file), 'utf8'), file))
+      try {
+        infos.set(key, parseCodingChallengeInfo(fs.readFileSync(path.join(dir, file), 'utf8'), file))
+      } catch (error) {
+        logger.warn(`Coding challenge info ${file} could not be loaded: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
   }
   return infos
