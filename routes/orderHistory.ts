@@ -22,8 +22,8 @@ export function orderHistory () {
 
 export function allOrders () {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const order = await ordersCollection.find()
-    res.status(200).json({ status: 'success', data: order.reverse() })
+    const orders = await ordersCollection.find()
+    res.status(200).json({ status: 'success', data: orders.map(({ UserId, ...order }: any) => order).reverse() })
   }
 }
 
