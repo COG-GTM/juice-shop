@@ -45,7 +45,7 @@ export function orderInvoice () {
     const orderId = req.params.id
     const order = loggedInUser?.data?.id && /^[0-9a-f]{4}-[0-9a-f]{16}$/.test(orderId) ? await ordersCollection.findOne({ orderId }) : null
     if (order?.UserId != null && order.UserId === loggedInUser?.data?.id) {
-      res.sendFile(path.resolve('invoices', `order_${orderId}.pdf`))
+      res.sendFile(`order_${order.orderId}.pdf`, { root: path.resolve('invoices') })
     } else {
       res.status(404)
       next(new Error('Order invoice not found!'))
