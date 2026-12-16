@@ -339,7 +339,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
 
   // vuln-code-snippet start resetPasswordMortyChallenge
   /* Rate limiting */
-  app.set('trust proxy', config.get<number>('server.trustProxy'))
+  app.set('trust proxy', config.get<number>('server.trustProxy')) // vuln-code-snippet neutral-line resetPasswordMortyChallenge
   app.use('/rest/user/reset-password', rateLimit({
     windowMs: 5 * 60 * 1000,
     max: 100
