@@ -109,11 +109,15 @@ export class OrderHistoryComponent implements OnInit {
   }
 
   openConfirmationPDF (orderId: string) {
+    const invoiceWindow = window.open('', '_blank')
     this.orderHistoryService.getInvoice(orderId).subscribe({
       next: (invoice: Blob) => {
-        window.open(URL.createObjectURL(invoice), '_blank')
+        if (invoiceWindow) invoiceWindow.location.href = URL.createObjectURL(invoice)
       },
-      error: (err) => { console.log(err) }
+      error: (err) => {
+        invoiceWindow?.close()
+        console.log(err)
+      }
     })
   }
 
