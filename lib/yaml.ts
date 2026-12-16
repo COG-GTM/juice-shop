@@ -75,6 +75,7 @@ let codingChallengeInfos: Map<string, CodingChallengeInfo> | undefined
 
 export function loadCodingChallengeInfos (dir = './data/static/codefixes'): Map<string, CodingChallengeInfo> {
   const infos = new Map<string, CodingChallengeInfo>()
+  if (!fs.existsSync(dir)) return infos
   for (const file of fs.readdirSync(dir)) {
     if (file.endsWith(CODING_CHALLENGE_INFO_SUFFIX)) {
       const key = file.slice(0, -CODING_CHALLENGE_INFO_SUFFIX.length)

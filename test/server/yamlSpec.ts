@@ -94,6 +94,10 @@ describe('yaml', () => {
       expect((global as any).yamlPayloadExecuted).to.equal(undefined)
     })
 
+    it('should return no infos when the directory does not exist', () => {
+      expect(loadCodingChallengeInfos(path.join(dir, 'missing')).size).to.equal(0)
+    })
+
     it('should index info files by challenge key', () => {
       fs.writeFileSync(path.join(dir, 'someChallenge.info.yml'), 'fixes:\n  - id: 1\n    explanation: "x"')
       fs.writeFileSync(path.join(dir, 'someChallenge_1_correct.ts'), '')
