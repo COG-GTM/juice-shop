@@ -49,6 +49,7 @@ export function orderInvoice () {
     const orderId = req.params.id
     const order = loggedInUser?.data?.id && /^[0-9a-f]{4}-[0-9a-f]{16}$/.test(orderId) ? await ordersCollection.findOne({ orderId }) : null
     if (order?.UserId != null && order.UserId === loggedInUser?.data?.id) {
+      res.set('Cache-Control', 'private, no-store')
       res.sendFile(`order_${order.orderId}.pdf`, { root: path.resolve('invoices') })
     } else {
       res.status(404)
