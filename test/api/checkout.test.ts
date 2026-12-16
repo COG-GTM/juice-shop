@@ -147,8 +147,10 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     const email = 'rollback.checkout@juice-sh.op'
     const { authHeader, bid, userId } = await newCustomer(email)
     await fundWallet(authHeader, 10)
-    await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 1, quantity: 1 })
-    const stockBefore = await stockOf(authHeader, 1)
+    const productRes = await request(app).get('/api/Products/3')
+    assert.ok(Math.round(productRes.body.data.price / 10) > 0)
+    await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 3, quantity: 1 })
+    const stockBefore = await stockOf(authHeader, 3)
     const filesBefore = orderFilesOf(email)
 
     const destroy = sinon.stub(BasketItemModel, 'destroy').rejects(new Error('Simulated failure'))
@@ -163,7 +165,7 @@ void describe('/rest/basket/:id/checkout with wallet payment', () => {
     assert.ok(destroy.calledOnce)
 
     assert.equal(await balanceOf(authHeader), 10)
-    assert.equal(await stockOf(authHeader, 1), stockBefore)
+    assert.equal(await stockOf(authHeader, 3), stockBefore)
     assert.deepEqual(orderFilesOf(email), filesBefore)
     const basketRes = await request(app).get(`/rest/basket/${bid}`).set(authHeader)
     assert.equal(basketRes.body.data.Products.length, 1)
