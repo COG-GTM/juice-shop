@@ -41,7 +41,7 @@ export function toggleDeliveryStatus () {
 
 export function orderInvoice () {
   return async (req: Request, res: Response, next: NextFunction) => {
-    const loggedInUser = security.authenticatedUsers.get(req.headers?.authorization?.replace('Bearer ', ''))
+    const loggedInUser = security.authenticatedUsers.from(req)
     const orderId = req.params.id
     const order = loggedInUser?.data?.id && /^[0-9a-f]{4}-[0-9a-f]{16}$/.test(orderId) ? await ordersCollection.findOne({ orderId }) : null
     if (order?.UserId != null && order.UserId === loggedInUser?.data?.id) {
