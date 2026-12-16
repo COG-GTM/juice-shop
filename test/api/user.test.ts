@@ -258,6 +258,15 @@ void describe('/rest/user/whoami', () => {
     assert.deepEqual(res.body.user, { id: 2, username: '', totpSecret: '' })
   })
 
+  void it('GET who-am-i does not restore a session whose email no longer matches the user id', async () => {
+    const token = security.authorize({ data: { id: 2, email: 'previous.owner@juice-sh.op', role: 'customer' } })
+    const res = await request(app)
+      .get('/rest/user/whoami')
+      .set({ Cookie: `token=${token}` })
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.user, {})
+  })
+
   void it('GET who-am-i request returns nothing on missing auth token', async () => {
     const res = await request(app).get('/rest/user/whoami')
     assert.equal(res.status, 200)

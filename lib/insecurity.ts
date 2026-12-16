@@ -228,11 +228,13 @@ export const appendUserId = () => {
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
   const token = req.cookies.token || utils.jwtFrom(req)
   if (token) {
-    const userId = verifyToken(token)?.data?.id
-    if (userId !== undefined && authenticatedUsers.get(token) === undefined) {
-      import('../models/user').then(async ({ UserModel }) => await UserModel.findByPk(userId)).then((user) => {
+    const { id, email } = verifyToken(token)?.data ?? {}
+    if (id !== undefined && email !== undefined && authenticatedUsers.get(token) === undefined) {
+      Promise.all([import('../models/user'), import('../models/basket')]).then(async ([{ UserModel }, { BasketModel }]) => {
+        const user = await UserModel.findOne({ where: { id, email } })
         if (user) {
-          authenticatedUsers.put(token, utils.queryResultToJson(user) as unknown as ResponseWithUser)
+          const [basket] = await BasketModel.findOrCreate({ where: { UserId: user.id } })
+          authenticatedUsers.put(token, { ...utils.queryResultToJson(user), bid: basket.id } as unknown as ResponseWithUser)
           res.cookie('token', token)
         }
         next()
