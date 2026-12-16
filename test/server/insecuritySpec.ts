@@ -33,6 +33,41 @@ describe('insecurity', () => {
     })
   })
 
+  describe('authorize', () => {
+    it('signs only the minimal user claims into the token', () => {
+      const token = security.authorize({ data: { id: 1, email: 'admin@juice-sh.op', role: 'admin', password: '0192023a7bbd73250516f069df18b500', totpSecret: 'SECRET', lastLoginIp: '127.0.0.1', profileImage: 'default.svg' } })
+      const payload = security.verifyToken(token)
+      expect(payload?.data).to.deep.equal({ id: 1, email: 'admin@juice-sh.op', role: 'admin', lastLoginIp: '127.0.0.1', profileImage: 'default.svg' })
+      expect(payload?.exp).to.be.a('number')
+    })
+
+    it('signs RS256 tokens', () => {
+      const header = JSON.parse(Buffer.from(security.authorize({ data: { id: 1 } }).split('.')[0], 'base64url').toString())
+      expect(header.alg).to.equal('RS256')
+    })
+  })
+
+  describe('verifyToken', () => {
+    it('rejects unsigned tokens', () => {
+      expect(security.verifyToken('eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJkYXRhIjp7ImVtYWlsIjoiand0bjNkQGp1aWNlLXNoLm9wIn0sImlhdCI6MTUwODYzOTYxMiwiZXhwIjo5OTk5OTk5OTk5fQ.')).to.equal(null)
+    })
+
+    it('rejects tokens HMAC-signed with the public RSA key', () => {
+      expect(security.verifyToken('eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJkYXRhIjp7ImVtYWlsIjoicnNhX2xvcmRAanVpY2Utc2gub3AifSwiaWF0IjoxNTgyMjIxNTc1fQ.ycFwtqh4ht4Pq9K5rhiPPY256F9YCTIecd4FHFuSEAg')).to.equal(null)
+    })
+
+    it('rejects tampered tokens', () => {
+      const [header, , signature] = security.authorize({ data: { id: 1, role: 'customer' } }).split('.')
+      const payload = Buffer.from(JSON.stringify({ data: { id: 1, role: 'admin' } })).toString('base64url')
+      expect(security.verifyToken(`${header}.${payload}.${signature}`)).to.equal(null)
+    })
+
+    it('rejects missing tokens', () => {
+      expect(security.verifyToken(undefined)).to.equal(null)
+      expect(security.verify('')).to.equal(false)
+    })
+  })
+
   describe('generateCoupon', () => {
     it('returns base85-encoded month, year and discount as coupon code', () => {
       const coupon = security.generateCoupon(20, new Date('1980-01-02'))

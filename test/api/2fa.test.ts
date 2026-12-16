@@ -34,10 +34,7 @@ before(async () => {
 
 void describe('/rest/2fa/verify', () => {
   void it('POST should return a valid authentication when a valid tmp token is passed', async () => {
-    const tmpTokenWurstbrot = security.authorize({
-      userId: 10,
-      type: 'password_valid_needs_second_factor_token'
-    })
+    const tmpTokenWurstbrot = security.authorizeSecondFactor(10)
 
     const totpToken = generateSync({ secret: 'IFTXE3SPOEYVURT2MRYGI52TKJ4HC3KH' })
 
@@ -58,10 +55,7 @@ void describe('/rest/2fa/verify', () => {
   })
 
   void it('POST should fail if a invalid totp token is used', async () => {
-    const tmpTokenWurstbrot = security.authorize({
-      userId: 10,
-      type: 'password_valid_needs_second_factor_token'
-    })
+    const tmpTokenWurstbrot = security.authorizeSecondFactor(10)
 
     const totpToken = generateSync({ secret: 'BI6KJAURX3LL5VQI2ZBFVLUWSBYBDX4H' })
 
@@ -154,10 +148,7 @@ void describe('/rest/2fa/setup', () => {
       })
       .send({
         password,
-        setupToken: security.authorize({
-          secret,
-          type: 'totp_setup_secret'
-        }),
+        setupToken: security.authorizeTotpSetup(secret),
         initialToken: generateSync({ secret })
       })
 
@@ -186,10 +177,7 @@ void describe('/rest/2fa/setup', () => {
       })
       .send({
         password: password + ' this makes the password wrong',
-        setupToken: security.authorize({
-          secret,
-          type: 'totp_setup_secret'
-        }),
+        setupToken: security.authorizeTotpSetup(secret),
         initialToken: generateSync({ secret })
       })
 
@@ -212,10 +200,7 @@ void describe('/rest/2fa/setup', () => {
       })
       .send({
         password,
-        setupToken: security.authorize({
-          secret,
-          type: 'totp_setup_secret'
-        }),
+        setupToken: security.authorizeTotpSetup(secret),
         initialToken: generateSync({ secret: 'OJQOJNTB46VLWUO4TVKXIULU2WLPFQOJ' })
       })
 
@@ -238,10 +223,7 @@ void describe('/rest/2fa/setup', () => {
       })
       .send({
         password,
-        setupToken: security.authorize({
-          secret,
-          type: 'totp_setup_secret_foobar'
-        }),
+        setupToken: security.authorizeSecondFactor(10),
         initialToken: generateSync({ secret })
       })
 
@@ -263,10 +245,7 @@ void describe('/rest/2fa/setup', () => {
       })
       .send({
         password,
-        setupToken: security.authorize({
-          secret: totpSecret,
-          type: 'totp_setup_secret'
-        }),
+        setupToken: security.authorizeTotpSetup(totpSecret),
         initialToken: generateSync({ secret: totpSecret })
       })
 

@@ -17,7 +17,7 @@ export async function verify (req: Request, res: Response) {
   const { tmpToken, totpToken } = req.body
 
   try {
-    const { userId, type } = security.verify(tmpToken) && security.decode(tmpToken)
+    const { userId, type } = security.verifyToken(tmpToken) ?? {}
 
     if (type !== 'password_valid_needs_second_factor_token') {
       throw new Error('Invalid token type')
@@ -70,10 +70,7 @@ export async function status (req: Request, res: Response) {
         setup: false,
         secret,
         email: user.email,
-        setupToken: security.authorize({
-          secret,
-          type: 'totp_setup_secret'
-        })
+        setupToken: security.authorizeTotpSetup(secret)
       })
     } else {
       res.json({
@@ -112,7 +109,7 @@ export async function setup (req: Request, res: Response) {
       throw new Error('User has 2fa already setup')
     }
 
-    const { secret, type } = security.verify(setupToken) && security.decode(setupToken)
+    const { secret, type } = security.verifyToken(setupToken) ?? {}
     if (type !== 'totp_setup_secret') {
       throw new Error('SetupToken is of wrong type')
     }

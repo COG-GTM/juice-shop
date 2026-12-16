@@ -7,9 +7,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { type Request, type Response, type NextFunction } from 'express'
 import { type UserModel } from 'models/user'
-import expressJwt from 'express-jwt'
-import jwt from 'jsonwebtoken'
-import jws from 'jws'
+import jwt, { type JwtPayload } from 'jsonwebtoken'
 import sanitizeHtmlLib from 'sanitize-html'
 import sanitizeFilenameLib from 'sanitize-filename'
 import * as utils from './utils'
@@ -51,11 +49,53 @@ export const cutOffPoisonNullByte = (str: string) => {
   return str
 }
 
-export const isAuthorized = () => expressJwt(({ secret: publicKey }) as any)
-export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
-export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: 'RS256' })
-export const verify = (token: string) => token ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
-export const decode = (token: string) => { return jws.decode(token)?.payload }
+const jwtAlgorithm = 'RS256'
+const tokenUserClaims = ['id', 'email', 'role', 'deluxeToken', 'lastLoginIp', 'profileImage'] as const
+
+class UnauthorizedError extends Error {
+  readonly status = 401
+  constructor (readonly code: string, message: string) {
+    super(message)
+    this.name = 'UnauthorizedError'
+  }
+}
+
+const sign = (claims: object, expiresIn: string) => jwt.sign(claims, privateKey, { expiresIn, algorithm: jwtAlgorithm, allowInsecureKeySizes: true } as jwt.SignOptions)
+
+export const verifyToken = (token?: string): JwtPayload | null => {
+  if (!token) return null
+  try {
+    const payload = jwt.verify(token, publicKey, { algorithms: [jwtAlgorithm] })
+    return typeof payload === 'object' ? payload : null
+  } catch {
+    return null
+  }
+}
+
+export const isAuthorized = () => (req: Request, res: Response, next: NextFunction) => {
+  const token = utils.jwtFrom(req)
+  if (!token) {
+    next(new UnauthorizedError('credentials_required', 'No Authorization header was found'))
+  } else if (verifyToken(token) === null) {
+    next(new UnauthorizedError('invalid_token', 'invalid token'))
+  } else {
+    next()
+  }
+}
+export const denyAll = () => (req: Request, res: Response, next: NextFunction) => {
+  next(new UnauthorizedError('invalid_token', 'invalid signature'))
+}
+export const authorize = (user: { data?: object } = {}) => {
+  const source = (user.data ?? {}) as Record<string, unknown>
+  const data: Record<string, unknown> = {}
+  for (const claim of tokenUserClaims) {
+    if (source[claim] !== undefined) data[claim] = source[claim]
+  }
+  return sign({ data }, '6h')
+}
+export const authorizeSecondFactor = (userId: number) => sign({ userId, type: 'password_valid_needs_second_factor_token' }, '5m')
+export const authorizeTotpSetup = (secret: string) => sign({ secret, type: 'totp_setup_secret' }, '10m')
+export const verify = (token: string) => verifyToken(token) !== null
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
 export const sanitizeLegacy = (input = '') => input.replace(/<(?:\w+)\W+?[\w]/gi, '')
@@ -155,7 +195,7 @@ export const deluxeToken = (email: string) => {
 
 export const isAccounting = () => {
   return (req: Request, res: Response, next: NextFunction) => {
-    const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
+    const decodedToken = verifyToken(utils.jwtFrom(req))
     if (decodedToken?.data?.role === roles.accounting) {
       next()
     } else {
@@ -165,12 +205,12 @@ export const isAccounting = () => {
 }
 
 export const isDeluxe = (req: Request) => {
-  const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
+  const decodedToken = verifyToken(utils.jwtFrom(req))
   return decodedToken?.data?.role === roles.deluxe && decodedToken?.data?.deluxeToken && decodedToken?.data?.deluxeToken === deluxeToken(decodedToken?.data?.email)
 }
 
 export const isCustomer = (req: Request) => {
-  const decodedToken = verify(utils.jwtFrom(req)) && decode(utils.jwtFrom(req))
+  const decodedToken = verifyToken(utils.jwtFrom(req))
   return decodedToken?.data?.role === roles.customer
 }
 
@@ -188,14 +228,11 @@ export const appendUserId = () => {
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
   const token = req.cookies.token || utils.jwtFrom(req)
   if (token) {
-    jwt.verify(token, publicKey, (err: Error | null, decoded: any) => {
-      if (err === null) {
-        if (authenticatedUsers.get(token) === undefined) {
-          authenticatedUsers.put(token, decoded)
-          res.cookie('token', token)
-        }
-      }
-    })
+    const decoded = verifyToken(token)
+    if (decoded !== null && authenticatedUsers.get(token) === undefined) {
+      authenticatedUsers.put(token, decoded as ResponseWithUser)
+      res.cookie('token', token)
+    }
   }
   next()
 }
