@@ -9,6 +9,10 @@ import { type Request, type Response, type NextFunction } from 'express'
 import { ordersCollection } from '../data/mongodb'
 import * as security from '../lib/insecurity'
 
+export function withoutBuyerId ({ UserId, ...order }: any) {
+  return order
+}
+
 export function orderHistory () {
   return async (req: Request, res: Response, next: NextFunction) => {
     const loggedInUser = security.authenticatedUsers.get(req.headers?.authorization?.replace('Bearer ', ''))
@@ -16,7 +20,7 @@ export function orderHistory () {
       const email = loggedInUser.data.email
       const updatedEmail = email.replace(/[aeiou]/gi, '*')
       const order = await ordersCollection.find({ email: updatedEmail })
-      res.status(200).json({ status: 'success', data: order })
+      res.status(200).json({ status: 'success', data: order.map(withoutBuyerId) })
     } else {
       next(new Error('Blocked illegal activity by ' + req.socket.remoteAddress))
     }
@@ -26,7 +30,7 @@ export function orderHistory () {
 export function allOrders () {
   return async (req: Request, res: Response, next: NextFunction) => {
     const order = await ordersCollection.find()
-    res.status(200).json({ status: 'success', data: order.reverse() })
+    res.status(200).json({ status: 'success', data: order.reverse().map(withoutBuyerId) })
   }
 }
 
