@@ -31,14 +31,14 @@ export function dataExport () {
         try {
           orders = await db.findOrdersOfUser(loggedInUser.data.id)
         } catch (error) {
-          next(new Error(`Error retrieving orders for ${email}`))
+          next(new Error('Error retrieving orders'))
           return
         }
 
         try {
           reviews = await db.reviewsCollection.find({ author: email })
         } catch (error) {
-          next(new Error(`Error retrieving reviews for ${email}`))
+          next(new Error('Error retrieving reviews'))
           return
         }
 
