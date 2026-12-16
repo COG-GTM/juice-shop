@@ -212,4 +212,12 @@ void describe('Hidden URL', () => {
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/octet-stream'))
   })
+
+  for (const file of ['..%5Cpackage.json', '..%5C..%5Cinvoices%5Corder_0000-0000000000000000.pdf', 'access.log%2500']) {
+    void it(`GET /support/logs/${file} outside the log folder fails with a 403 error`, async () => {
+      const res = await request(app)
+        .get('/support/logs/' + file)
+      assert.equal(res.status, 403)
+    })
+  }
 })

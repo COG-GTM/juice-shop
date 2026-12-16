@@ -171,6 +171,33 @@ void describe('/rest/order-history/:id/invoice', () => {
     assert.equal(res.status, 200)
   })
 
+  void it('GET order history does not reveal the buyer account', async () => {
+    const { token } = await login(app, jimCredentials)
+    const orderId = await placeOrder(token)
+
+    const res = await request(app)
+      .get('/rest/order-history')
+      .set({ Authorization: 'Bearer ' + token })
+
+    assert.equal(res.status, 200)
+    const order = res.body.data.find((o: { orderId: string }) => o.orderId === orderId)
+    assert.ok(order)
+    assert.equal(order.UserId, undefined)
+  })
+
+  void it('GET own order invoice is not cacheable by shared caches', async () => {
+    const { token } = await login(app, jimCredentials)
+    const orderId = await placeOrder(token)
+
+    const res = await request(app)
+      .get(`/rest/order-history/${orderId}/invoice`)
+      .set({ Authorization: 'Bearer ' + token })
+      .buffer(true)
+
+    assert.equal(res.status, 200)
+    assert.equal(res.headers['cache-control'], 'private, no-store')
+  })
+
   void it('GET public order tracking does not reveal the buyer account', async () => {
     const { token } = await login(app, jimCredentials)
     const orderId = await placeOrder(token)
