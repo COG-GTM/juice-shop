@@ -55,8 +55,9 @@ describe('yaml', () => {
       })
     })
 
-    it('should default missing fixes and hints to empty lists', () => {
-      expect(parseCodingChallengeInfo('{}')).to.deep.equal({ fixes: [], hints: [] })
+    it('should default missing fixes to an empty list and leave missing hints undefined', () => {
+      expect(parseCodingChallengeInfo('{}')).to.deep.equal({ fixes: [] })
+      expect(parseCodingChallengeInfo('hints: null')).to.deep.equal({ fixes: [] })
     })
 
     it('should reject fixes that are not a list of { id, explanation }', () => {

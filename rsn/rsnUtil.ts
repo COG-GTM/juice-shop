@@ -14,7 +14,7 @@ type CacheData = Record<string, {
 
 interface ChallengeInfo {
   fixes: Array<{ id: number, explanation: string }>
-  hints: string[]
+  hints?: string[]
 }
 
 interface DiffLine {

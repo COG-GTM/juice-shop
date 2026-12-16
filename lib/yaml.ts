@@ -36,7 +36,7 @@ export interface CodingChallengeFixInfo {
 
 export interface CodingChallengeInfo {
   fixes: CodingChallengeFixInfo[]
-  hints: string[]
+  hints?: string[]
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
@@ -48,16 +48,16 @@ export function parseCodingChallengeInfo (content: string, filename?: string): C
     throw new Error(`Invalid coding challenge info${filename ? ' in ' + filename : ''}: expected a mapping`)
   }
   const fixes = info.fixes ?? []
-  const hints = info.hints ?? []
+  const hints = info.hints ?? undefined
   if (!Array.isArray(fixes) || !fixes.every(fix => isPlainObject(fix) && Number.isInteger(fix.id) && typeof fix.explanation === 'string')) {
     throw new Error(`Invalid coding challenge info${filename ? ' in ' + filename : ''}: "fixes" must be a list of { id: number, explanation: string }`)
   }
-  if (!Array.isArray(hints) || !hints.every(hint => typeof hint === 'string')) {
+  if (hints !== undefined && (!Array.isArray(hints) || !hints.every(hint => typeof hint === 'string'))) {
     throw new Error(`Invalid coding challenge info${filename ? ' in ' + filename : ''}: "hints" must be a list of strings`)
   }
   return {
     fixes: fixes.map(({ id, explanation }) => ({ id: id as number, explanation: explanation as string })),
-    hints: [...hints]
+    ...(hints !== undefined && { hints: [...hints] })
   }
 }
 
