@@ -1,0 +1,97 @@
+/*
+ * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
+ * SPDX-License-Identifier: MIT
+ */
+
+import { describe, it, before } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import request from 'supertest'
+import type { Express } from 'express'
+import { createTestApp } from './helpers/setup'
+import { login, register } from './helpers/auth'
+
+let app: Express
+
+before(async () => {
+  const result = await createTestApp()
+  app = result.app
+}, { timeout: 60000 })
+
+async function newCustomer (email: string) {
+  await register(app, { email, password: 'checkout123' })
+  const { token, bid } = await login(app, { email, password: 'checkout123' })
+  const userId: number = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).data.id
+  const authHeader = { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+  return { authHeader, bid: bid as number, userId }
+}
+
+async function stockOf (authHeader: Record<string, string>, productId: number): Promise<number> {
+  const res = await request(app).get('/api/Quantitys').set(authHeader)
+  return res.body.data.find((q: { ProductId: number }) => q.ProductId === productId).quantity
+}
+
+async function balanceOf (authHeader: Record<string, string>): Promise<number> {
+  const res = await request(app).get('/rest/wallet/balance').set(authHeader)
+  return res.body.data
+}
+
+function orderFiles () {
+  return fs.readdirSync('ftp/').filter(file => file.startsWith('order_'))
+}
+
+void describe('/rest/basket/:id/checkout with wallet payment', () => {
+  void it('failing checkout leaves stock, basket and ftp folder unchanged', async () => {
+    const { authHeader, bid, userId } = await newCustomer('broke.checkout@juice-sh.op')
+    const itemRes = await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 1, quantity: 1 })
+    assert.equal(itemRes.status, 200)
+    const stockBefore = await stockOf(authHeader, 1)
+    const filesBefore = orderFiles()
+
+    const res = await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
+      .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('Insufficient wallet balance.'))
+
+    assert.equal(await stockOf(authHeader, 1), stockBefore)
+    assert.deepEqual(orderFiles(), filesBefore)
+    const basketRes = await request(app).get(`/rest/basket/${bid}`).set(authHeader)
+    assert.equal(basketRes.body.data.Products.length, 1)
+  })
+
+  void it('checkout with malformed coupon data has no side effects', async () => {
+    const { authHeader, bid, userId } = await newCustomer('coupon.checkout@juice-sh.op')
+    await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 1, quantity: 1 })
+    const stockBefore = await stockOf(authHeader, 1)
+    const filesBefore = orderFiles()
+
+    const res = await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
+      .send({ UserId: userId, couponData: { not: 'a string' } })
+    assert.equal(res.status, 500)
+
+    assert.equal(await stockOf(authHeader, 1), stockBefore)
+    assert.deepEqual(orderFiles(), filesBefore)
+  })
+
+  void it('parallel checkouts with a balance covering one order succeed exactly once', async () => {
+    const { authHeader, bid, userId } = await newCustomer('racy.checkout@juice-sh.op')
+    const cardRes = await request(app).post('/api/Cards').set(authHeader)
+      .send({ fullName: 'Racy', cardNum: 1234567887654321, expMonth: 1, expYear: 2085 })
+    assert.equal(cardRes.status, 201)
+    const chargeRes = await request(app).put('/rest/wallet/balance').set(authHeader)
+      .send({ balance: 2, paymentId: cardRes.body.data.id })
+    assert.equal(chargeRes.status, 200)
+    await request(app).post('/api/BasketItems').set(authHeader).send({ BasketId: bid, ProductId: 1, quantity: 1 })
+    const stockBefore = await stockOf(authHeader, 1)
+
+    const results = await Promise.all(Array.from({ length: 20 }, async () =>
+      await request(app).post(`/rest/basket/${bid}/checkout`).set(authHeader)
+        .send({ UserId: userId, orderDetails: { paymentId: 'wallet' } })))
+
+    assert.equal(results.filter(r => r.status === 200).length, 1)
+    const balance = await balanceOf(authHeader)
+    assert.ok(balance >= 0)
+    assert.ok(Math.abs(balance - 0.01) < 1e-9)
+    assert.equal(await stockOf(authHeader, 1), stockBefore - 1)
+  })
+})
