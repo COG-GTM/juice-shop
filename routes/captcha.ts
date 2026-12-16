@@ -33,6 +33,7 @@ export function captchas () {
       answer
     })
     await captchaInstance.save()
+    res.set('Cache-Control', 'no-store')
     res.json({ captchaId, captcha: expression })
   }
 }
