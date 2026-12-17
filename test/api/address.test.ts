@@ -179,6 +179,9 @@ void describe('/api/Addresss/:id', () => {
     const { token } = await login(app, { email, password })
     const attackerHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
 
+    const before = await request(app).get('/api/Addresss/' + addressId).set(authHeader)
+    assert.equal(before.status, 200)
+
     const emptyBody = await request(app).put('/api/Addresss/' + addressId).set(attackerHeader).send({})
     assert.equal(emptyBody.status, 400)
     const withFields = await request(app).put('/api/Addresss/' + addressId).set(attackerHeader).send({ fullName: 'Mallory' })
@@ -186,8 +189,8 @@ void describe('/api/Addresss/:id', () => {
 
     const res = await request(app).get('/api/Addresss/' + addressId).set(authHeader)
     assert.equal(res.status, 200)
-    assert.equal(res.body.data.fullName, 'Jimy')
-    assert.notEqual(res.body.data.UserId, registration.body.data.id)
+    assert.equal(res.body.data.fullName, before.body.data.fullName)
+    assert.equal(res.body.data.UserId, before.body.data.UserId)
   })
 
   void it('PUT update address ignores id and UserId in the request body', async () => {
