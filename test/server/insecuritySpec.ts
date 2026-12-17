@@ -188,6 +188,36 @@ describe('insecurity', () => {
     })
   })
 
+  describe('isAdmin', () => {
+    const run = (middleware: any, token: string, params = {}) => {
+      const result: { nextCalled: boolean, status?: number } = { nextCalled: false }
+      const req: any = { headers: { authorization: `Bearer ${token}` }, cookies: {}, params }
+      const res: any = { status: (code: number) => { result.status = code; return { json: () => {} } } }
+      middleware(req, res, () => { result.nextCalled = true })
+      return result
+    }
+
+    it('allows a verified token with admin role', () => {
+      expect(run(security.isAdmin(), security.authorize({ data: { role: security.roles.admin } })).nextCalled).to.equal(true)
+    })
+
+    it('rejects a verified token with customer role', () => {
+      expect(run(security.isAdmin(), security.authorize({ data: { role: security.roles.customer } }))).to.deep.equal({ nextCalled: false, status: 403 })
+    })
+
+    it('rejects a customer token whose payload was tampered to claim admin role', () => {
+      const [header, , signature] = security.authorize({ data: { role: security.roles.customer } }).split('.')
+      const tamperedPayload = Buffer.from(JSON.stringify({ data: { role: security.roles.admin } })).toString('base64url')
+      expect(run(security.isAdmin(), `${header}.${tamperedPayload}.${signature}`)).to.deep.equal({ nextCalled: false, status: 403 })
+    })
+
+    it('isAdminOrSelf allows users to access their own id only', () => {
+      const token = security.authorize({ data: { id: 2, role: security.roles.customer } })
+      expect(run(security.isAdminOrSelf(), token, { id: '2' }).nextCalled).to.equal(true)
+      expect(run(security.isAdminOrSelf(), token, { id: '1' })).to.deep.equal({ nextCalled: false, status: 403 })
+    })
+  })
+
   describe('hash', () => {
     it('returns MD5 hash for any input string', () => {
       expect(security.hash('admin123')).to.equal('0192023a7bbd73250516f069df18b500')
