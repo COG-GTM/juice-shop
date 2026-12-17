@@ -1,0 +1,100 @@
+/*
+ * Copyright (c) 2014-2026 Bjoern Kimminich & the OWASP Juice Shop contributors.
+ * SPDX-License-Identifier: MIT
+ */
+
+import sinon from 'sinon'
+import chai from 'chai'
+import sinonChai from 'sinon-chai'
+import config from 'config'
+import { legacyOAuthPassword, oauthLogin, rejectLegacyOAuthPassword } from '../../routes/oauthLogin'
+import { UserModel } from '../../models/user'
+
+const expect = chai.expect
+chai.use(sinonChai)
+
+describe('oauthLogin', () => {
+  let req: any
+  let res: any
+  let next: any
+  let fetchStub: sinon.SinonStub
+
+  beforeEach(() => {
+    req = { body: { accessToken: 'TOKEN' } }
+    res = { status: sinon.stub().returnsThis(), send: sinon.spy(), json: sinon.spy(), __: (s: string) => s }
+    next = sinon.spy()
+    fetchStub = sinon.stub(global, 'fetch')
+  })
+
+  afterEach(() => {
+    sinon.restore()
+  })
+
+  function tokenInfo (info: Record<string, unknown>, ok = true) {
+    fetchStub.resolves({ ok, json: async () => info } as unknown as Response)
+  }
+
+  it('rejects a request without an access token', async () => {
+    req.body = { email: 'victim@gmail.com' }
+    await oauthLogin()(req, res, next)
+    expect(res.status).to.have.been.calledWith(401)
+    expect(fetchStub.called).to.equal(false)
+  })
+
+  it('rejects an access token Google does not accept', async () => {
+    tokenInfo({ error: 'invalid_token' }, false)
+    await oauthLogin()(req, res, next)
+    expect(res.status).to.have.been.calledWith(401)
+  })
+
+  it('rejects an access token issued to another client', async () => {
+    tokenInfo({ aud: 'other-client', email: 'victim@gmail.com', email_verified: 'true', expires_in: '3599' })
+    await oauthLogin()(req, res, next)
+    expect(res.status).to.have.been.calledWith(401)
+  })
+
+  it('rejects an expired access token', async () => {
+    tokenInfo({ aud: config.get<string>('application.googleOauth.clientId'), email: 'victim@gmail.com', email_verified: 'true', expires_in: '0' })
+    await oauthLogin()(req, res, next)
+    expect(res.status).to.have.been.calledWith(401)
+  })
+
+  it('rejects an unverified email address', async () => {
+    tokenInfo({ aud: config.get<string>('application.googleOauth.clientId'), email: 'victim@gmail.com', email_verified: 'false', expires_in: '3599' })
+    await oauthLogin()(req, res, next)
+    expect(res.status).to.have.been.calledWith(401)
+  })
+
+  it('verifies the token with Google before looking up the user', async () => {
+    tokenInfo({ aud: config.get<string>('application.googleOauth.clientId'), email: 'victim@gmail.com', email_verified: 'true', expires_in: '3599' })
+    const findOrCreate = sinon.stub(UserModel, 'findOrCreate').rejects(new Error('stop'))
+    await oauthLogin()(req, res, next)
+    expect(fetchStub).to.have.been.calledWith('https://oauth2.googleapis.com/tokeninfo?access_token=TOKEN')
+    expect(findOrCreate.callCount).to.equal(1)
+    const options: any = findOrCreate.firstCall.args[0]
+    expect(options.where).to.deep.equal({ email: 'victim@gmail.com' })
+    expect(options.defaults.password).not.to.equal(legacyOAuthPassword('victim@gmail.com'))
+    expect(options.defaults.password).to.have.length(64)
+  })
+})
+
+describe('rejectLegacyOAuthPassword', () => {
+  let res: any
+  let next: any
+
+  beforeEach(() => {
+    res = { status: sinon.stub().returnsThis(), send: sinon.spy(), __: (s: string) => s }
+    next = sinon.spy()
+  })
+
+  it('rejects the base64-encoded reversed email as password', () => {
+    rejectLegacyOAuthPassword()({ body: { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' } } as any, res, next)
+    expect(res.status).to.have.been.calledWith(401)
+    expect(next.called).to.equal(false)
+  })
+
+  it('passes other credentials on to the login handler', () => {
+    rejectLegacyOAuthPassword()({ body: { email: 'bjoern.kimminich@gmail.com', password: 'something else' } } as any, res, next)
+    expect(next.callCount).to.equal(1)
+  })
+})

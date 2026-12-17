@@ -35,9 +35,10 @@ describe('OAuthComponent', () => {
             login: vi.fn().mockName("UserService.login"),
             save: vi.fn().mockName("UserService.save")
         }
-        userService.oauthLogin.mockReturnValue(of({ email: '' }))
+        userService.oauthLogin.mockReturnValue(of({ token: 'TOKEN', bid: 1 }))
         userService.login.mockReturnValue(of({}))
         userService.save.mockReturnValue(of({}))
+        sessionStorage.setItem('oauthState', 'STATE')
         userService.isLoggedIn = {
             next: vi.fn().mockName("userService.isLoggedIn.next")
         }
@@ -58,7 +59,7 @@ describe('OAuthComponent', () => {
                 MatTooltipModule,
                 OAuthComponent, LoginComponent],
             providers: [
-                { provide: ActivatedRoute, useValue: { snapshot: { data: { params: '?alt=json&access_token=TEST' } } } },
+                { provide: ActivatedRoute, useValue: { snapshot: { data: { params: '?alt=json&access_token=TEST&state=STATE' } } } },
                 { provide: UserService, useValue: userService },
                 provideHttpClient(withInterceptorsFromDi()),
                 provideHttpClientTesting()
@@ -77,32 +78,48 @@ describe('OAuthComponent', () => {
         expect(component).toBeTruthy()
     })
 
+    it('exchanges the Google access token with the server for a session', () => {
+        expect(userService.oauthLogin).toHaveBeenCalledWith('TEST')
+        expect(localStorage.getItem('token')).toBe('TOKEN')
+        expect(sessionStorage.getItem('bid')).toBe('1')
+    })
+
+    it('never derives a password or uses the password login endpoint', () => {
+        sessionStorage.setItem('oauthState', 'STATE')
+        component.ngOnInit()
+        expect(userService.save).not.toHaveBeenCalled()
+        expect(userService.login).not.toHaveBeenCalled()
+    })
+
+    it('rejects the redirect when the state does not match', () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {})
+        userService.oauthLogin.mockClear()
+        sessionStorage.setItem('oauthState', 'OTHER')
+        component.ngOnInit()
+        expect(userService.oauthLogin).not.toHaveBeenCalled()
+        expect(localStorage.getItem('token')).toBeNull()
+    })
+
+    it('rejects the redirect when no state was stored', () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {})
+        userService.oauthLogin.mockClear()
+        component.ngOnInit()
+        expect(userService.oauthLogin).not.toHaveBeenCalled()
+    })
+
     it('removes authentication token and basket id on failed OAuth login attempt', () => {
         vi.spyOn(console, 'log').mockImplementation(() => {})
-        userService.oauthLogin.mockReturnValue(throwError({ error: 'Error' }))
+        sessionStorage.setItem('oauthState', 'STATE')
+        userService.oauthLogin.mockReturnValue(throwError(() => ({ error: 'Error' })))
         component.ngOnInit()
         expect(localStorage.getItem('token')).toBeNull()
         expect(sessionStorage.getItem('bid')).toBeNull()
     })
 
-    it('will create regular user account with base64 encoded reversed email as password', () => {
-        userService.oauthLogin.mockReturnValue(of({ email: 'test@test.com' }))
+    it('stores the temporary token when the account requires a second factor', () => {
+        sessionStorage.setItem('oauthState', 'STATE')
+        userService.oauthLogin.mockReturnValue(throwError(() => ({ error: { status: 'totp_token_required', data: { tmpToken: 'TMP' } } })))
         component.ngOnInit()
-        expect(userService.save).toHaveBeenCalledWith({ email: 'test@test.com', password: 'bW9jLnRzZXRAdHNldA==', passwordRepeat: 'bW9jLnRzZXRAdHNldA==' })
-    })
-
-    it('logs in user even after failed account creation as account might already have existed from previous OAuth login', () => {
-        userService.oauthLogin.mockReturnValue(of({ email: 'test@test.com' }))
-        userService.save.mockReturnValue(throwError({ error: 'Account already exists' }))
-        component.ngOnInit()
-        expect(userService.login).toHaveBeenCalledWith({ email: 'test@test.com', password: 'bW9jLnRzZXRAdHNldA==', oauth: true })
-    })
-
-    it('removes authentication token and basket id on failed subsequent regular login attempt', () => {
-        vi.spyOn(console, 'log').mockImplementation(() => {})
-        userService.login.mockReturnValue(throwError({ error: 'Error' }))
-        component.login({ email: '' })
-        expect(localStorage.getItem('token')).toBeNull()
-        expect(sessionStorage.getItem('bid')).toBeNull()
+        expect(localStorage.getItem('totp_tmp_token')).toBe('TMP')
     })
 })
