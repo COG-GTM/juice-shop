@@ -33,7 +33,8 @@ export function orderConfirmation () {
       return
     }
     const pdfFile = path.resolve('orders/', String(userId), `order_${orderId}.pdf`)
-    res.sendFile(pdfFile, (err) => {
+    res.set('Cache-Control', 'no-store')
+    res.sendFile(pdfFile, { cacheControl: false }, (err) => {
       if (err && !res.headersSent) {
         res.status(404).json({ status: 'error', message: 'Order confirmation not found' })
       }
