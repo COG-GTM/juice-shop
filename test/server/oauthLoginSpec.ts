@@ -11,6 +11,7 @@ import { legacyOAuthPassword, oauthLogin, rejectLegacyOAuthPassword } from '../.
 import { UserModel } from '../../models/user'
 import { WalletModel } from '../../models/wallet'
 import { BasketModel } from '../../models/basket'
+import { authenticatedUsers, decode } from '../../lib/insecurity'
 
 const expect = chai.expect
 chai.use(sinonChai)
@@ -79,15 +80,38 @@ describe('oauthLogin', () => {
     expect(options.defaults.password).to.have.length(64)
   })
 
-  it('creates a wallet for the signed-in Google user', async () => {
+  it('issues a session token and creates a wallet for the verified Google user', async () => {
     tokenInfo({ aud: config.get<string>('application.googleOauth.clientId'), email: 'victim@gmail.com', email_verified: 'true', expires_in: '3599' })
     sinon.stub(UserModel, 'findOrCreate').resolves([{ get: () => ({ id: 42, email: 'victim@gmail.com', totpSecret: '' }) }] as any)
     const walletFindOrCreate = sinon.stub(WalletModel, 'findOrCreate').resolves([{}] as any)
     sinon.stub(BasketModel, 'findOrCreate').resolves([{ id: 7 }] as any)
+    const storeSession = sinon.stub(authenticatedUsers, 'put')
     await oauthLogin()(req, res, next)
     expect(walletFindOrCreate.callCount).to.equal(1)
     expect((walletFindOrCreate.firstCall.args[0] as any).where).to.deep.equal({ UserId: 42 })
     expect(res.json.firstCall.args[0].authentication.bid).to.equal(7)
+    const { token } = res.json.firstCall.args[0].authentication
+    expect(token).to.be.a('string').and.have.length.greaterThan(0)
+    expect(decode(token).data).to.include({ id: 42, email: 'victim@gmail.com' })
+    expect(storeSession).to.have.been.calledWith(token)
+  })
+
+  it('requires a second factor before issuing a session token for a user with 2FA', async () => {
+    tokenInfo({ aud: config.get<string>('application.googleOauth.clientId'), email: 'victim@gmail.com', email_verified: 'true', expires_in: '3599' })
+    const user = { id: 42, email: 'victim@gmail.com', totpSecret: 'test-secret' }
+    sinon.stub(UserModel, 'findOrCreate').resolves([{ get: () => user } as unknown as UserModel, false])
+    sinon.stub(WalletModel, 'findOrCreate').resolves([{} as WalletModel, false])
+    const findBasket = sinon.stub(BasketModel, 'findOrCreate')
+    const storeSession = sinon.stub(authenticatedUsers, 'put')
+
+    await oauthLogin()(req, res, next)
+
+    expect(res.status).to.have.been.calledWith(401)
+    const { status, data } = res.json.firstCall.args[0]
+    expect(status).to.equal('totp_token_required')
+    expect(decode(data.tmpToken)).to.include({ userId: user.id, type: 'password_valid_needs_second_factor_token' })
+    expect(findBasket.called).to.equal(false)
+    expect(storeSession.called).to.equal(false)
   })
 })
 
