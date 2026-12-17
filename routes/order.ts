@@ -42,7 +42,8 @@ export function placeOrder () {
           const { default: PDFDocument } = await import('pdfkit')
           const doc = new PDFDocument()
           const date = new Date().toJSON().slice(0, 10)
-          const orderFolder = path.join('orders/', String(customer?.data?.id ?? 'anonymous'))
+          const userId = Number(customer?.data?.id)
+          const orderFolder = path.join('orders/', Number.isInteger(userId) ? String(userId) : 'anonymous')
           await fs.promises.mkdir(orderFolder, { recursive: true })
           const fileWriter = doc.pipe(fs.createWriteStream(path.join(orderFolder, pdfFile)))
 

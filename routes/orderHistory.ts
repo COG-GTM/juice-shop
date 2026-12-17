@@ -26,12 +26,13 @@ export function orderHistory () {
 export function orderConfirmation () {
   return (req: Request, res: Response) => {
     const loggedInUser = security.authenticatedUsers.from(req)
+    const userId = Number(loggedInUser?.data?.id)
     const orderId = String(req.params.id)
-    if (!loggedInUser?.data?.id || !/^[0-9a-f]{4}-[0-9a-f]{16}$/.test(orderId)) {
+    if (!Number.isInteger(userId) || !/^[0-9a-f]{4}-[0-9a-f]{16}$/.test(orderId)) {
       res.status(404).json({ status: 'error', message: 'Order confirmation not found' })
       return
     }
-    const pdfFile = path.resolve('orders/', String(loggedInUser.data.id), `order_${orderId}.pdf`)
+    const pdfFile = path.resolve('orders/', String(userId), `order_${orderId}.pdf`)
     res.sendFile(pdfFile, (err) => {
       if (err && !res.headersSent) {
         res.status(404).json({ status: 'error', message: 'Order confirmation not found' })
