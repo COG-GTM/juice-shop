@@ -79,9 +79,12 @@ void describe('/rest/products/reviews', () => {
       })
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.modified, 'number')
-    assert.ok(Array.isArray(res.body.original))
-    assert.ok(Array.isArray(res.body.updated))
+    assert.equal(res.body.modified, 1)
+    assert.equal(res.body.updated[0].message, 'Lorem Ipsum')
+
+    const reviews = await request(app).get('/rest/products/1/reviews')
+    const review = reviews.body.data.find((r: { _id: string }) => r._id === reviewId)
+    assert.equal(review.message, 'Lorem Ipsum')
   })
 
   void it('PATCH single product review editing need an authenticated user', async () => {
