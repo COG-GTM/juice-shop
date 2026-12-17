@@ -132,31 +132,28 @@ void describe('/public/images/padding', () => {
 })
 
 void describe('/encryptionkeys', () => {
-  void it('GET serves a directory listing', async () => {
-    const res = await request(app)
-      .get('/encryptionkeys')
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('text/html'))
-    assert.ok(res.text.includes('<title>listing directory /encryptionkeys</title>'))
-  })
+  for (const url of ['/encryptionkeys', '/encryptionkeys/', '/encryptionkeys/premium.key', '/encryptionkeys/jwt.pub', '/encryptionkeys/doesnotexist.md', '/encryptionkeys/%2fetc%2fos-release%2500.md']) {
+    void it(`GET ${url} will return a 404 error`, async () => {
+      const res = await request(app)
+        .get(url)
+      assert.equal(res.status, 404)
+      assert.ok(!res.text.includes('listing directory'))
+    })
+  }
+})
 
-  void it('GET a non-existing file in will return a 404 error', async () => {
-    const res = await request(app)
-      .get('/encryptionkeys/doesnotexist.md')
-    assert.equal(res.status, 404)
-  })
-
-  void it('GET the Premium Content AES key', async () => {
-    const res = await request(app)
-      .get('/encryptionkeys/premium.key')
-    assert.equal(res.status, 200)
-  })
-
-  void it('GET a key file whose name contains a "/" fails with a 403 error', async () => {
-    const res = await request(app)
-      .get('/encryptionkeys/%2fetc%2fos-release%2500.md')
-    assert.equal(res.status, 403)
-    assert.ok(res.text.includes('Error: File names cannot contain forward slashes!'))
+void describe('/support/logs', () => {
+  void it('GET does not expose an access log written by the server', async () => {
+    await request(app).get('/rest/user/change-password?current=foo&new=bar&repeat=bar')
+    const logFile = `access.log.${utils.toISO8601(new Date())}`
+    for (const url of ['/support/logs', '/support/logs/', `/support/logs/${logFile}`]) {
+      const res = await request(app)
+        .get(url)
+        .buffer(true)
+      assert.equal(res.status, 404)
+      assert.ok(!res.text.includes('listing directory'))
+      assert.ok(!res.text.includes('change-password'))
+    }
   })
 })
 
@@ -199,12 +196,5 @@ void describe('Hidden URL', () => {
     const res = await request(app)
       .get('/assets/public/images/uploads/%E1%93%9A%E1%98%8F%E1%97%A2-%23zatschi-%23whoneedsfourlegs-1572600969477.jpg')
     assert.equal(res.status, 200)
-  })
-
-  void it('GET folder containing access log files for "Access Log" challenge', async () => {
-    const res = await request(app)
-      .get('/support/logs/access.log.' + utils.toISO8601(new Date()))
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/octet-stream'))
   })
 })
