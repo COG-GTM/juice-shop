@@ -51,6 +51,9 @@ void describe('/dataerasure', () => {
 
   void it('POST erasure request does not actually delete the user', async () => {
     const { token } = await oauthLogin(app, 'bjoern.kimminich@gmail.com')
+    const userBefore = await request(app)
+      .get('/rest/user/whoami')
+      .set({ Cookie: 'token=' + token })
 
     const res = await request(app)
       .post('/dataerasure/')
@@ -66,6 +69,7 @@ void describe('/dataerasure', () => {
       .set({ Cookie: 'token=' + newToken })
 
     assert.equal(whoamiRes.body.user.email, 'bjoern.kimminich@gmail.com')
+    assert.equal(whoamiRes.body.user.id, userBefore.body.user.id)
   })
 
   void it('POST erasure form  fails on unauthenticated access', async () => {
