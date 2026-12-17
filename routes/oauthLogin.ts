@@ -17,9 +17,14 @@ import * as utils from '../lib/utils'
 export const googleTokenInfoUrl = 'https://oauth2.googleapis.com/tokeninfo'
 
 async function verifiedGoogleEmail (accessToken: string): Promise<string | null> {
-  const response = await fetch(`${googleTokenInfoUrl}?access_token=${encodeURIComponent(accessToken)}`)
-  if (!response.ok) return null
-  const tokenInfo = await response.json()
+  let tokenInfo
+  try {
+    const response = await fetch(`${googleTokenInfoUrl}?access_token=${encodeURIComponent(accessToken)}`)
+    if (!response.ok) return null
+    tokenInfo = await response.json()
+  } catch {
+    return null
+  }
   const emailVerified = tokenInfo.email_verified === true || tokenInfo.email_verified === 'true'
   if (tokenInfo.aud !== config.get<string>('application.googleOauth.clientId') || !emailVerified || typeof tokenInfo.email !== 'string' || tokenInfo.email === '') {
     return null
@@ -41,13 +46,11 @@ export function oauthLogin () {
       return
     }
 
-    const [userModel, created] = await UserModel.findOrCreate({
+    const [userModel] = await UserModel.findOrCreate({
       where: { email },
       defaults: { email, password: crypto.randomBytes(32).toString('hex') }
     })
-    if (created) {
-      await WalletModel.create({ UserId: userModel.id })
-    }
+    await WalletModel.findOrCreate({ where: { UserId: userModel.id } })
     const user = utils.queryResultToJson(userModel)
 
     challengeUtils.solveIf(challenges.oauthUserPasswordChallenge, () => { return email === 'bjoern.kimminich@gmail.com' })
