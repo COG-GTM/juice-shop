@@ -79,6 +79,25 @@ void describe('/rest/user/oauth-login', () => {
     assert.equal(res.body.authentication, undefined)
   })
 
+  void it('POST is refused without solving errorHandlingChallenge when Google is unreachable', async () => {
+    const originalFetch = globalThis.fetch
+    globalThis.fetch = (async () => { throw new TypeError('fetch failed') }) as typeof fetch
+    let res
+    try {
+      res = await request(app)
+        .post('/rest/user/oauth-login')
+        .set(jsonHeader)
+        .send({ accessToken: 'test-access-token' })
+    } finally {
+      globalThis.fetch = originalFetch
+    }
+    assert.equal(res.status, 401)
+    assert.equal(res.body.authentication, undefined)
+
+    const challengeRes = await request(app).get('/api/Challenges/?key=errorHandlingChallenge')
+    assert.equal(challengeRes.body.data[0].solved, false)
+  })
+
   void it('POST with a token issued to another OAuth client is refused', async () => {
     const res = await postOAuthLogin({ aud: 'someone-else.apps.googleusercontent.com', email: 'bjoern.kimminich@gmail.com', email_verified: 'true' })
     assert.equal(res.status, 401)
