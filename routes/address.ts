@@ -50,7 +50,7 @@ export function updateAddressById () {
       await address.update(fields)
     } catch (error: unknown) {
       if (error instanceof ValidationError) {
-        res.status(400).json({ status: 'error', message: error.message })
+        res.status(400).json({ message: error.message, errors: error.errors.map(({ path, message }) => ({ field: path, message })) })
         return
       }
       throw error
