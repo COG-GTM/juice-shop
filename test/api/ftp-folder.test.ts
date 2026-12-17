@@ -4,6 +4,8 @@
  */
 
 import { describe, it, before } from 'node:test'
+import fs from 'node:fs'
+import path from 'node:path'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
@@ -18,7 +20,7 @@ before(async () => {
 
 void describe('/ftp', () => {
   void it('GET does not serve a directory listing', async () => {
-    for (const url of ['/ftp', '/ftp/']) {
+    for (const url of ['/ftp', '/ftp/', '/FTP', '/Ftp/']) {
       const res = await request(app)
         .get(url)
       assert.equal(res.status, 404)
@@ -31,6 +33,19 @@ void describe('/ftp', () => {
       .get('/ftp/legal.md')
     assert.equal(res.status, 200)
     assert.ok(res.text.includes('# Legal Information'))
+  })
+
+  void it('GET an existing order confirmation PDF in /ftp', async () => {
+    const file = path.resolve('ftp/order_abcd-0123456789abcdef.pdf')
+    fs.writeFileSync(file, '%PDF-1.4')
+    try {
+      const res = await request(app)
+        .get('/ftp/order_abcd-0123456789abcdef.pdf')
+      assert.equal(res.status, 200)
+      assert.ok(res.headers['content-type']?.includes('application/pdf'))
+    } finally {
+      fs.unlinkSync(file)
+    }
   })
 
   void it('GET a non-existing order confirmation PDF in /ftp will return a 404 error', async () => {

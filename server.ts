@@ -278,7 +278,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
   // vuln-code-snippet end directoryListingChallenge
 
   /* Never serve directory listings, access logs or key files */
-  app.get(/^\/ftp\/?$/, (req: Request, res: Response) => { res.sendStatus(404) })
+  app.get(/^\/ftp\/?$/i, (req: Request, res: Response) => { res.sendStatus(404) })
   app.use(['/encryptionkeys', '/support/logs'], (req: Request, res: Response) => { res.sendStatus(404) })
 
   /* Serve vendor dependencies locally instead of from CDN */
