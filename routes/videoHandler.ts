@@ -61,6 +61,7 @@ const promotionPage = (async () => {
   const pug = (await import('pug')).default
   return pug.compile(template)()
 })()
+void promotionPage.catch(() => {})
 
 export const promotionVideo = () => {
   return async (req: Request, res: Response, next: NextFunction) => {
