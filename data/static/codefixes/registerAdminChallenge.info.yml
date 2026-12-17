@@ -4,7 +4,7 @@ fixes:
   - id: 2
     explanation: "Removing the interceptor function completely not only keeps the role assignment possible, it also breaks functionality by no longer creating digital wallets for new users."
   - id: 3
-    explanation: 'This actually fixes the role assignment issue, by overriding any value pre-set via the POST request with a static "customer" default role.'
+    explanation: 'This actually fixes the role assignment issue, by overriding any value pre-set via the POST request with a static "customer" default role before the new user is written to the database.'
   - id: 4
     explanation: 'This change results in the "role" property not being returned in any User-API responses. This will not prevent setting an arbitrary role during user creation but probably also break some functionality in the client that relies on the role being present.'
 hints:
