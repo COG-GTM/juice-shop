@@ -137,6 +137,16 @@ void describe('/file-upload', () => {
     assert.equal(res.status, 204)
   })
 
+  void it('POST file part without field name is rejected as malformed', async () => {
+    const boundary = 'JuiceShopBoundary'
+    const res = await request(app)
+      .post('/file-upload')
+      .set('Content-Type', `multipart/form-data; boundary=${boundary}`)
+      .send(`--${boundary}\r\nContent-Disposition: form-data; filename="test.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1.4\r\n--${boundary}--\r\n`)
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('Field name missing'))
+  })
+
   void it('POST valid file with tampered content length', { skip: 'Fails on CI/CD pipeline' }, async () => {
     const file = path.resolve(__dirname, '../files/validSizeAndTypeForClient.pdf')
     const res = await request(app)
