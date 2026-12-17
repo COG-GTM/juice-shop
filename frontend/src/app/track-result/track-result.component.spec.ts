@@ -59,12 +59,18 @@ describe('TrackResultComponent', () => {
         expect(component).toBeTruthy()
     })
 
-    it('should consider order number as trusted HTML', () => {
-        component.orderId = '<a src="link">Link</a>'
-        trackOrderService.find.mockReturnValue(of({ data: [{ orderId: component.orderId }] }))
+    it('should render order number as plain text instead of trusted HTML', () => {
+        const payload = '<iframe src="javascript:alert(`xss`)">'
+        trackOrderService.find.mockReturnValue(of({ data: [{ orderId: payload }] }))
         component.ngOnInit()
+        fixture.detectChanges()
 
-        expect(sanitizer.bypassSecurityTrustHtml).toHaveBeenCalledWith('<code><a src="link">Link</a></code>')
+        expect(sanitizer.bypassSecurityTrustHtml).not.toHaveBeenCalled()
+        expect(component.results.orderNo).toBe(payload)
+        const heading: HTMLElement = fixture.nativeElement.querySelector('h1')
+        expect(heading.querySelector('iframe')).toBeNull()
+        expect(heading.querySelector('code')?.textContent).toBe(payload)
+        expect(heading.querySelector('code')?.innerHTML).toBe('&lt;iframe src="javascript:alert(`xss`)"&gt;')
     })
 
     it('should set "delivered" status for delivered orders', () => {
