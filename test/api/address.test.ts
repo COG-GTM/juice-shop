@@ -170,6 +170,36 @@ void describe('/api/Addresss/:id', () => {
     assert.equal(res.status, 400)
   })
 
+  void it('PUT update address of another user is rejected and leaves the address unchanged', async () => {
+    const email = `address-idor-${Date.now()}@juice-sh.op`
+    const password = crypto.randomUUID()
+    const registration = await request(app).post('/api/Users').set({ 'content-type': 'application/json' }).send({ email, password, passwordRepeat: password })
+    assert.equal(registration.status, 201)
+    const { token } = await login(app, { email, password })
+    const attackerHeader = { Authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+
+    const emptyBody = await request(app).put('/api/Addresss/' + addressId).set(attackerHeader).send({})
+    assert.equal(emptyBody.status, 400)
+    const withFields = await request(app).put('/api/Addresss/' + addressId).set(attackerHeader).send({ fullName: 'Mallory' })
+    assert.equal(withFields.status, 400)
+
+    const res = await request(app).get('/api/Addresss/' + addressId).set(authHeader)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.fullName, 'Jimy')
+    assert.notEqual(res.body.data.UserId, registration.body.data.id)
+  })
+
+  void it('PUT update address ignores id and UserId in the request body', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + addressId)
+      .set(authHeader)
+      .send({ id: 999999, UserId: 999999, city: 'Boston' })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.city, 'Boston')
+    assert.equal(String(res.body.data.id), String(addressId))
+    assert.notEqual(res.body.data.UserId, 999999)
+  })
+
   void it('DELETE address by id', async () => {
     const res = await request(app)
       .delete('/api/Addresss/' + addressId)
