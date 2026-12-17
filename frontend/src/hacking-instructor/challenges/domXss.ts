@@ -5,7 +5,7 @@
 
 import {
   waitForInputToHaveValue,
-  waitForElementsInnerHtmlToBe,
+  waitForElementsTextToBe,
   waitInMs
 } from '../helpers/helpers'
 import { type ChallengeInstruction } from '../'
@@ -30,7 +30,7 @@ export const DomXssInstruction: ChallengeInstruction = {
       text: 'Now hit enter.',
       fixture: '#product-search-fixture',
       unskippable: true,
-      resolved: waitForElementsInnerHtmlToBe('#searchValue', 'owasp')
+      resolved: waitForElementsTextToBe('#searchValue', 'owasp')
     },
     {
       text: 'Nice! You should now see many cool OWASP-related products.',
@@ -57,7 +57,7 @@ export const DomXssInstruction: ChallengeInstruction = {
       text: 'Hit enter again.',
       fixture: '#product-search-fixture',
       unskippable: true,
-      resolved: waitForElementsInnerHtmlToBe('#searchValue', '<h1>owasp</h1>') // Browsers will autocorrect the unclosed tag.
+      resolved: waitForElementsTextToBe('#searchValue', '<h1>owasp')
     },
     {
       text: "Hmm, this doesn't look normal, does it?",
@@ -79,7 +79,7 @@ export const DomXssInstruction: ChallengeInstruction = {
       text: 'Hit enter again.',
       fixture: '#product-search-fixture',
       unskippable: true,
-      resolved: waitForElementsInnerHtmlToBe('#searchValue', '<script>alert(xss)</script>')
+      resolved: waitForElementsTextToBe('#searchValue', '<script>alert(xss)</script>')
     },
     {
       text: "😔 This didn't work as we hoped. If you inspect the page, you should see the `script`-tag but it is not executed for some reason.",
@@ -96,7 +96,7 @@ export const DomXssInstruction: ChallengeInstruction = {
       text: 'Hit enter one more time. If an alert box appears, you must confirm it in order to close it.',
       fixture: '#product-search-fixture',
       unskippable: true,
-      resolved: waitForElementsInnerHtmlToBe('#searchValue', '<iframe src="javascript:alert(`xss`)"></iframe>')
+      resolved: waitForElementsTextToBe('#searchValue', '<iframe src="javascript:alert(`xss`)">')
     },
     {
       text:
