@@ -10,6 +10,7 @@ import * as challengeUtils from '../lib/challengeUtils'
 import { challenges } from '../data/datacache'
 import { BasketModel } from '../models/basket'
 import { UserModel } from '../models/user'
+import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
@@ -40,10 +41,13 @@ export function oauthLogin () {
       return
     }
 
-    const [userModel] = await UserModel.findOrCreate({
+    const [userModel, created] = await UserModel.findOrCreate({
       where: { email },
       defaults: { email, password: crypto.randomBytes(32).toString('hex') }
     })
+    if (created) {
+      await WalletModel.create({ UserId: userModel.id })
+    }
     const user = utils.queryResultToJson(userModel)
 
     challengeUtils.solveIf(challenges.oauthUserPasswordChallenge, () => { return email === 'bjoern.kimminich@gmail.com' })

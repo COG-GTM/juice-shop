@@ -47,6 +47,12 @@ void describe('/rest/user/oauth-login', () => {
     const { token } = await oauthLogin(app, email)
     assert.equal(typeof token, 'string')
 
+    const walletRes = await request(app)
+      .get('/rest/wallet/balance')
+      .set({ Authorization: `Bearer ${token}` })
+    assert.equal(walletRes.status, 200)
+    assert.equal(walletRes.body.data, 0)
+
     const res = await request(app)
       .post('/rest/user/login')
       .set(jsonHeader)
