@@ -80,6 +80,20 @@ void describe('/api/Users', () => {
     assert.equal(persisted?.role, 'customer')
   })
 
+  void it('POST new user ignores client-supplied id', async () => {
+    const res = await request(app)
+      .post('/api/Users')
+      .set(jsonHeader)
+      .send({
+        id: 9007199254740991,
+        email: 'horst7@horstma.nn',
+        password: 'hooooorst'
+      })
+    assert.equal(res.status, 201)
+    assert.notEqual(res.body.data.id, 9007199254740991)
+    assert.equal(await UserModel.findByPk(9007199254740991), null)
+  })
+
   void it('POST new user with role admin cannot log in as admin', async () => {
     await request(app)
       .post('/api/Users')

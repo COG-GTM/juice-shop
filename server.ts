@@ -508,7 +508,7 @@ function configureApp (app: ReturnType<typeof express>, seq: typeof sequelize) {
     // create a wallet when a new user is registered using API
     if (name === 'User') { // vuln-code-snippet neutral-line registerAdminChallenge
       resource.create.write.before((req: Request, res: Response, context: { attributes: Record<string, unknown>, continue: any }) => {
-        context.attributes = { ...context.attributes, role: security.roles.customer }
+        context.attributes = { ...context.attributes, id: null, role: security.roles.customer }
         return context.continue
       })
       resource.create.send.before((req: Request, res: Response, context: { instance: { id: any }, continue: any }) => { // vuln-code-snippet vuln-line registerAdminChallenge
