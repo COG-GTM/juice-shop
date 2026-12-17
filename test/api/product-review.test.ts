@@ -141,3 +141,78 @@ void describe('/rest/products/reviews', () => {
     assert.equal(res.body.modified, totalReviews)
   })
 })
+
+void describe('stored review messages', () => {
+  const xssPayload = '<iframe src="javascript:alert(`xss`)">'
+
+  async function findReviewByAuthor (author: string) {
+    const res = await request(app).get('/rest/products/1/reviews')
+    return res.body.data.find((review: { author: string }) => review.author === author)
+  }
+
+  void it('PUT product review message is sanitized before it is stored', async () => {
+    const author = 'xss-create@juice-sh.op'
+    const res = await request(app)
+      .put('/rest/products/1/reviews')
+      .send({ message: `Nice juice ${xssPayload}`, author })
+    assert.equal(res.status, 201)
+
+    const review = await findReviewByAuthor(author)
+    assert.ok(review)
+    assert.ok(review.message.startsWith('Nice juice'))
+    assert.ok(!review.message.includes('<iframe'))
+    assert.ok(!review.message.includes('javascript:'))
+  })
+
+  void it('PUT product review with a non-string message is rejected', async () => {
+    const res = await request(app)
+      .put('/rest/products/1/reviews')
+      .send({ message: { $gt: '' }, author: 'Anonymous' })
+    assert.equal(res.status, 400)
+  })
+
+  void it('PUT product review with a null JSON body is rejected', async () => {
+    const res = await request(app)
+      .put('/rest/products/1/reviews')
+      .set('Content-Type', 'application/json')
+      .send('null')
+    assert.equal(res.status, 400)
+  })
+
+  void it('PATCH product review message is sanitized before it is stored', async () => {
+    const author = 'xss-update@juice-sh.op'
+    await request(app)
+      .put('/rest/products/1/reviews')
+      .send({ message: 'Harmless', author })
+    const { _id: id } = await findReviewByAuthor(author)
+
+    const res = await request(app)
+      .patch('/rest/products/reviews')
+      .set(authHeader)
+      .send({ id, message: `Edited ${xssPayload}` })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.modified, 1)
+
+    const review = await findReviewByAuthor(author)
+    assert.ok(review.message.startsWith('Edited'))
+    assert.ok(!review.message.includes('<iframe'))
+    assert.ok(!review.message.includes('javascript:'))
+  })
+
+  void it('PATCH product review with a non-string message is rejected', async () => {
+    const author = 'xss-update-type@juice-sh.op'
+    await request(app)
+      .put('/rest/products/1/reviews')
+      .send({ message: 'Harmless', author })
+    const { _id: id } = await findReviewByAuthor(author)
+
+    const res = await request(app)
+      .patch('/rest/products/reviews')
+      .set(authHeader)
+      .send({ id, message: { $gt: '' } })
+    assert.equal(res.status, 400)
+
+    const review = await findReviewByAuthor(author)
+    assert.equal(review.message, 'Harmless')
+  })
+})
