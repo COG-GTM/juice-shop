@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
+import { ordersCollection } from '../../data/mongodb'
 
 let app: Express
 
@@ -21,6 +22,17 @@ void describe('/rest/track-order/:id', () => {
     const res = await request(app)
       .get('/rest/track-order/5267-f9cd5882f54c75a3')
     assert.equal(res.status, 200)
+  })
+
+  void it('GET returns the full matched order', async () => {
+    const order: any = await ordersCollection.findOne({})
+    const res = await request(app)
+      .get('/rest/track-order/' + order.orderId)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.length, 1)
+    assert.equal(res.body.data[0].orderId, order.orderId)
+    assert.equal(res.body.data[0].email, order.email)
+    assert.equal(res.body.data[0].totalPrice, order.totalPrice)
   })
 
   void it('GET does not return all orders when injecting into orderId', async () => {
