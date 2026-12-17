@@ -19,10 +19,14 @@ export function createProductReviews () {
       () => user?.data?.email !== req.body.author
     )
 
+    if (typeof req.body.message !== 'string') {
+      return res.status(400).json({ error: 'Review message must be a string' })
+    }
+
     try {
       await reviewsCollection.insert({
         product: req.params.id,
-        message: req.body.message,
+        message: security.sanitizeSecure(req.body.message),
         author: req.body.author,
         likesCount: 0,
         likedBy: []
