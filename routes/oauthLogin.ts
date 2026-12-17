@@ -38,7 +38,11 @@ export function rejectLegacyOAuthPassword () {
 }
 
 async function verifyGoogleAccessToken (accessToken: string, clientId: string) {
-  const response = await fetch(`${googleTokenInfoUrl}?access_token=${encodeURIComponent(accessToken)}`, { signal: AbortSignal.timeout(5000) })
+  const response = await fetch(googleTokenInfoUrl, {
+    method: 'POST',
+    body: new URLSearchParams({ access_token: accessToken }),
+    signal: AbortSignal.timeout(5000)
+  })
   if (!response.ok) return null
   const tokenInfo = await response.json() as GoogleTokenInfo
   const isValid = tokenInfo.aud === clientId &&

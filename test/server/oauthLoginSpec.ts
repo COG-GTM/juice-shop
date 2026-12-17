@@ -72,7 +72,10 @@ describe('oauthLogin', () => {
     tokenInfo({ aud: config.get<string>('application.googleOauth.clientId'), email: 'victim@gmail.com', email_verified: 'true', expires_in: '3599' })
     const findOrCreate = sinon.stub(UserModel, 'findOrCreate').rejects(new Error('stop'))
     await oauthLogin()(req, res, next)
-    expect(fetchStub).to.have.been.calledWith('https://oauth2.googleapis.com/tokeninfo?access_token=TOKEN')
+    expect(fetchStub.firstCall.args[0]).to.equal('https://oauth2.googleapis.com/tokeninfo')
+    const init = fetchStub.firstCall.args[1]
+    expect(init.method).to.equal('POST')
+    expect(init.body.toString()).to.equal('access_token=TOKEN')
     expect(findOrCreate.callCount).to.equal(1)
     const options: any = findOrCreate.firstCall.args[0]
     expect(options.where).to.deep.equal({ email: 'victim@gmail.com' })
