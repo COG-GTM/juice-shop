@@ -43,7 +43,8 @@ describe('AccountingComponent', () => {
         }
         productService.get.mockReturnValue(of({}))
         orderHistoryService = {
-            get: vi.fn().mockName("OrderHistoryService.get")
+            get: vi.fn().mockName("OrderHistoryService.get"),
+            getConfirmation: vi.fn().mockName("OrderHistoryService.getConfirmation")
         }
         orderHistoryService.get.mockReturnValue(of([]))
 
@@ -123,5 +124,16 @@ describe('AccountingComponent', () => {
                 productData: { id: 42, name: 'A', description: 'B', image: 'C', price: 10, deluxePrice: undefined, points: 1 }
             }
         })
+    })
+
+    it('should open the order confirmation PDF fetched from the authenticated API', () => {
+        const pdf = new Blob(['%PDF'], { type: 'application/pdf' })
+        orderHistoryService.getConfirmation.mockReturnValue(of(pdf))
+        URL.createObjectURL = vi.fn().mockReturnValue('blob:pdf')
+        const open = vi.spyOn(window, 'open').mockReturnValue(null)
+        component.openConfirmationPDF('5267-f9cd5882f54c75a3')
+        expect(orderHistoryService.getConfirmation).toHaveBeenCalledWith('5267-f9cd5882f54c75a3')
+        expect(open).toHaveBeenCalledWith('blob:pdf', '_blank')
+        open.mockRestore()
     })
 })
