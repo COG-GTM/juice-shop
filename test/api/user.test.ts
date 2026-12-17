@@ -228,8 +228,8 @@ void describe('/api/Users/:id', () => {
     assert.equal(res.status, 401)
   })
 
-  void it('GET existing user by id as admin', async () => {
-    const res = await request(app).get('/api/Users/1').set(adminHeader)
+  void it('GET other user by id as admin', async () => {
+    const res = await request(app).get('/api/Users/2').set(adminHeader)
     assert.equal(res.status, 200)
   })
 
