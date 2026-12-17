@@ -4,7 +4,7 @@
  */
 
 import { TranslateModule, TranslateService } from '@ngx-translate/core'
-import { EventEmitter, NO_ERRORS_SCHEMA } from '@angular/core'
+import { EventEmitter, NO_ERRORS_SCHEMA, SecurityContext } from '@angular/core'
 import { type ComponentFixture, TestBed } from '@angular/core/testing'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 
@@ -12,6 +12,8 @@ import { MatCardModule } from '@angular/material/card'
 
 import { of } from 'rxjs'
 import { ConfigurationService } from '../Services/configuration.service'
+import { FeedbackService } from '../Services/feedback.service'
+import { DomSanitizer } from '@angular/platform-browser'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 
 import { AboutComponent } from './about.component'
@@ -59,6 +61,16 @@ describe('AboutComponent', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy()
+    })
+
+    it('should strip markup from feedback comments shown in the slideshow', () => {
+        vi.spyOn(TestBed.inject(FeedbackService), 'find').mockReturnValue(of([{ comment: 'Nice<iframe src="javascript:alert(`xss`)"></iframe> shop', rating: 5 }]))
+        const addImage = vi.spyOn(component.galleryRef, 'addImage')
+        component.populateSlideshowFromFeedbacks()
+
+        const slide = TestBed.inject(DomSanitizer).sanitize(SecurityContext.HTML, addImage.mock.calls[0][0].args)
+        expect(slide).toContain('<p class="feedback-comment">Nice shop</p>')
+        expect(slide).not.toContain('iframe')
     })
 
     it('should set Mastodon link as obtained from configuration', () => {
