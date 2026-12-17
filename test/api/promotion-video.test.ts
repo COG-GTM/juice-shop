@@ -19,19 +19,6 @@ before(async () => {
 }, { timeout: 60000 })
 
 void describe('/promotion', () => {
-  void it('GET promotion video page is publicly accessible', async () => {
-    const res = await request(app)
-      .get('/promotion')
-    assert.equal(res.status, 200)
-  })
-
-  void it('GET promotion video page contains embedded video', async () => {
-    const res = await request(app)
-      .get('/promotion')
-    assert.ok(res.headers['content-type']?.includes('text/html'))
-    assert.ok(res.text.includes('<source src="./video" type="video/mp4">'))
-  })
-
   void it('GET promotion video page is not affected by overwriting its template at runtime', async () => {
     const templateFile = path.resolve('views/promotionVideo.pug')
     const original = fs.readFileSync(templateFile)
@@ -45,6 +32,19 @@ void describe('/promotion', () => {
     } finally {
       fs.writeFileSync(templateFile, original)
     }
+  })
+
+  void it('GET promotion video page is publicly accessible', async () => {
+    const res = await request(app)
+      .get('/promotion')
+    assert.equal(res.status, 200)
+  })
+
+  void it('GET promotion video page contains embedded video', async () => {
+    const res = await request(app)
+      .get('/promotion')
+    assert.ok(res.headers['content-type']?.includes('text/html'))
+    assert.ok(res.text.includes('<source src="./video" type="video/mp4">'))
   })
 
   void it('GET promotion video page contains subtitles as <script>', async () => {
