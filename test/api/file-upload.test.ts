@@ -7,6 +7,7 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
+import fs from 'node:fs'
 import path from 'node:path'
 import { challenges } from '../../data/datacache'
 import * as utils from '../../lib/utils'
@@ -127,6 +128,29 @@ void describe('/file-upload', () => {
       .post('/file-upload')
       .attach('file', file)
     assert.equal(res.status, 204)
+  })
+
+  void it('POST zip file only extracts entries into uploads/complaints', async () => {
+    const probe = path.resolve('views/zipSlipProbe.pug')
+    const legit = path.resolve('uploads/complaints/zipSlipLegit.txt')
+    try {
+      const file = path.resolve(__dirname, '../files/zipSlipTemplateOverwrite.zip')
+      const res = await request(app)
+        .post('/file-upload')
+        .attach('file', file)
+      assert.equal(res.status, 204)
+      if (utils.isChallengeEnabled(challenges.fileWriteChallenge)) {
+        for (let i = 0; i < 50 && !fs.existsSync(legit); i++) {
+          await new Promise(resolve => setTimeout(resolve, 100))
+        }
+        assert.ok(fs.existsSync(legit))
+      }
+      await new Promise(resolve => setTimeout(resolve, 500))
+      assert.equal(fs.existsSync(probe), false)
+    } finally {
+      fs.rmSync(probe, { force: true })
+      fs.rmSync(legit, { force: true })
+    }
   })
 
   void it('POST zip file with password protection', async () => {

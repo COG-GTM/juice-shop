@@ -7,6 +7,8 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
+import fs from 'node:fs'
+import path from 'node:path'
 import { createTestApp } from './helpers/setup'
 
 let app: Express
@@ -28,6 +30,21 @@ void describe('/promotion', () => {
       .get('/promotion')
     assert.ok(res.headers['content-type']?.includes('text/html'))
     assert.ok(res.text.includes('<source src="./video" type="video/mp4">'))
+  })
+
+  void it('GET promotion video page is not affected by overwriting its template at runtime', async () => {
+    const templateFile = path.resolve('views/promotionVideo.pug')
+    const original = fs.readFileSync(templateFile)
+    try {
+      fs.writeFileSync(templateFile, "p= 'overwritten-' + (6 * 7)\n")
+      const res = await request(app)
+        .get('/promotion')
+      assert.equal(res.status, 200)
+      assert.ok(!res.text.includes('overwritten-42'))
+      assert.ok(res.text.includes('<source src="./video" type="video/mp4">'))
+    } finally {
+      fs.writeFileSync(templateFile, original)
+    }
   })
 
   void it('GET promotion video page contains subtitles as <script>', async () => {
