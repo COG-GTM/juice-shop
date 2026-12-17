@@ -174,11 +174,13 @@ describe('OrderCompletionComponent', () => {
         const pdf = new Blob(['%PDF'], { type: 'application/pdf' })
         orderHistoryService.getConfirmation.mockReturnValue(of(pdf))
         URL.createObjectURL = vi.fn().mockReturnValue('blob:pdf')
-        const open = vi.spyOn(window, 'open').mockReturnValue(null)
+        const pdfWindow = { location: { assign: vi.fn() }, close: vi.fn() }
+        const open = vi.spyOn(window, 'open').mockReturnValue(pdfWindow as unknown as Window)
         component.orderId = '5267-f9cd5882f54c75a3'
         component.openConfirmationPDF()
         expect(orderHistoryService.getConfirmation).toHaveBeenCalledWith('5267-f9cd5882f54c75a3')
-        expect(open).toHaveBeenCalledWith('blob:pdf', '_blank')
+        expect(open).toHaveBeenCalledWith('', '_blank')
+        expect(pdfWindow.location.assign).toHaveBeenCalledWith('blob:pdf')
         open.mockRestore()
     })
 })
