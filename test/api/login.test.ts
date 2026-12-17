@@ -144,12 +144,49 @@ void describe('/rest/user/login', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: 'bjoern.kimminich@gmail.com',
-        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+        password: 'kitten-lesser-pooch-karate-buffoon-indoors'
       })
 
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
     assert.equal(typeof res.body.authentication.token, 'string')
+  })
+
+  void it('POST login with base64-encoded reversed email as password is rejected', async () => {
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'bjoern.kimminich@gmail.com',
+        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+      })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST login with base64-encoded reversed email as password is rejected even if registered with it', async () => {
+    const email = 'oauth.victim@juice-sh.op'
+    const password = Buffer.from(email.split('').reverse().join(''), 'latin1').toString('base64')
+    await request(app)
+      .post('/api/Users')
+      .set({ 'content-type': 'application/json' })
+      .send({ email, password, passwordRepeat: password })
+
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({ email, password })
+
+    assert.equal(res.status, 401)
+  })
+
+  void it('POST OAuth login without a Google access token is rejected', async () => {
+    const res = await request(app)
+      .post('/rest/user/oauth')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'bjoern.kimminich@gmail.com' })
+
+    assert.equal(res.status, 401)
   })
 
   void it('POST login with WHERE-clause disabling SQL injection attack', async () => {
@@ -242,7 +279,7 @@ void describe('/rest/saveLoginIp', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: 'bjoern.kimminich@gmail.com',
-        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+        password: 'kitten-lesser-pooch-karate-buffoon-indoors'
       })
 
     assert.equal(loginRes.status, 200)
@@ -264,7 +301,7 @@ void describe('/rest/saveLoginIp', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: 'bjoern.kimminich@gmail.com',
-        password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI='
+        password: 'kitten-lesser-pooch-karate-buffoon-indoors'
       })
 
     assert.equal(loginRes.status, 200)
