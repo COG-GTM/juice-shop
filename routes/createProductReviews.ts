@@ -13,15 +13,15 @@ import * as utils from '../lib/utils'
 
 export function createProductReviews () {
   return async (req: Request, res: Response) => {
+    if (typeof req.body?.message !== 'string') {
+      return res.status(400).json({ error: 'Review message must be a string' })
+    }
+
     const user = security.authenticatedUsers.from(req)
     challengeUtils.solveIf(
       challenges.forgedReviewChallenge,
       () => user?.data?.email !== req.body.author
     )
-
-    if (typeof req.body.message !== 'string') {
-      return res.status(400).json({ error: 'Review message must be a string' })
-    }
 
     try {
       await reviewsCollection.insert({

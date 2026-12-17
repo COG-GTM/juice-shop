@@ -171,6 +171,14 @@ void describe('stored review messages', () => {
     assert.equal(res.status, 400)
   })
 
+  void it('PUT product review with a null JSON body is rejected', async () => {
+    const res = await request(app)
+      .put('/rest/products/1/reviews')
+      .set('Content-Type', 'application/json')
+      .send('null')
+    assert.equal(res.status, 400)
+  })
+
   void it('PATCH product review message is sanitized before it is stored', async () => {
     const author = 'xss-update@juice-sh.op'
     await request(app)
