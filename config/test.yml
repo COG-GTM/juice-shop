@@ -1,5 +1,6 @@
 # Use 'default' configuration during automated test execution
 application:
+  randomizeSeededPasswords: false
   chatBot:
     llmApiUrl: 'http://localhost:43210/v1'
     llmMaxRetries: 0

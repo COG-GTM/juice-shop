@@ -9,6 +9,8 @@ import request from 'supertest'
 import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
+import { challenges } from '../../data/datacache'
+import { loadStaticUserData } from '../../data/staticData'
 
 let app: Express
 
@@ -18,6 +20,21 @@ before(async () => {
 }, { timeout: 60000 })
 
 void describe('/rest/user/login', () => {
+  void it('POST login with seeded support-team credentials solves loginSupportChallenge', async () => {
+    const support = (await loadStaticUserData()).find(u => u.key === 'support')
+    assert.ok(support)
+    const res = await request(app)
+      .post('/rest/user/login')
+      .set({ 'content-type': 'application/json' })
+      .send({
+        email: 'support@' + config.get<string>('application.domain'),
+        password: support.password
+      })
+
+    assert.equal(res.status, 200)
+    assert.equal(challenges.loginSupportChallenge.solved, true)
+  })
+
   void it('POST login newly created user', async () => {
     await request(app)
       .post('/api/Users')
