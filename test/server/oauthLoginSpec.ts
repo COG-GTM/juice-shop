@@ -9,6 +9,8 @@ import sinonChai from 'sinon-chai'
 import config from 'config'
 import { legacyOAuthPassword, oauthLogin, rejectLegacyOAuthPassword } from '../../routes/oauthLogin'
 import { UserModel } from '../../models/user'
+import { WalletModel } from '../../models/wallet'
+import { BasketModel } from '../../models/basket'
 
 const expect = chai.expect
 chai.use(sinonChai)
@@ -76,6 +78,17 @@ describe('oauthLogin', () => {
     expect(options.defaults.password).not.to.equal(legacyOAuthPassword('victim@gmail.com'))
     expect(options.defaults.password).to.have.length(64)
   })
+
+  it('creates a wallet for the signed-in Google user', async () => {
+    tokenInfo({ aud: config.get<string>('application.googleOauth.clientId'), email: 'victim@gmail.com', email_verified: 'true', expires_in: '3599' })
+    sinon.stub(UserModel, 'findOrCreate').resolves([{ get: () => ({ id: 42, email: 'victim@gmail.com', totpSecret: '' }) }] as any)
+    const walletFindOrCreate = sinon.stub(WalletModel, 'findOrCreate').resolves([{}] as any)
+    sinon.stub(BasketModel, 'findOrCreate').resolves([{ id: 7 }] as any)
+    await oauthLogin()(req, res, next)
+    expect(walletFindOrCreate.callCount).to.equal(1)
+    expect((walletFindOrCreate.firstCall.args[0] as any).where).to.deep.equal({ UserId: 42 })
+    expect(res.json.firstCall.args[0].authentication.bid).to.equal(7)
+  })
 })
 
 describe('rejectLegacyOAuthPassword', () => {
@@ -89,6 +102,12 @@ describe('rejectLegacyOAuthPassword', () => {
 
   it('rejects the base64-encoded reversed email as password', () => {
     rejectLegacyOAuthPassword()({ body: { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' } } as any, res, next)
+    expect(res.status).to.have.been.calledWith(401)
+    expect(next.called).to.equal(false)
+  })
+
+  it('rejects the derived password when the email is sent as an array', () => {
+    rejectLegacyOAuthPassword()({ body: { email: ['bjoern.kimminich@gmail.com'], password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' } } as any, res, next)
     expect(res.status).to.have.been.calledWith(401)
     expect(next.called).to.equal(false)
   })

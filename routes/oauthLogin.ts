@@ -8,6 +8,7 @@ import { type Request, type Response, type NextFunction } from 'express'
 
 import { BasketModel } from '../models/basket'
 import { UserModel } from '../models/user'
+import { WalletModel } from '../models/wallet'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 
@@ -26,8 +27,9 @@ export function legacyOAuthPassword (email: string) {
 
 export function rejectLegacyOAuthPassword () {
   return (req: Request, res: Response, next: NextFunction) => {
-    const { email, password } = req.body ?? {}
-    if (typeof email === 'string' && email !== '' && typeof password === 'string' && password === legacyOAuthPassword(email)) {
+    const email = String(req.body?.email || '')
+    const password = req.body?.password
+    if (email !== '' && typeof password === 'string' && password === legacyOAuthPassword(email)) {
       res.status(401).send(res.__('Invalid email or password.'))
       return
     }
@@ -36,7 +38,7 @@ export function rejectLegacyOAuthPassword () {
 }
 
 async function verifyGoogleAccessToken (accessToken: string, clientId: string) {
-  const response = await fetch(`${googleTokenInfoUrl}?access_token=${encodeURIComponent(accessToken)}`)
+  const response = await fetch(`${googleTokenInfoUrl}?access_token=${encodeURIComponent(accessToken)}`, { signal: AbortSignal.timeout(5000) })
   if (!response.ok) return null
   const tokenInfo = await response.json() as GoogleTokenInfo
   const isValid = tokenInfo.aud === clientId &&
@@ -75,6 +77,7 @@ export function oauthLogin () {
         defaults: { email, password: crypto.randomBytes(32).toString('hex') }
       })
       const user = utils.queryResultToJson(userInstance.get({ plain: true }))
+      await WalletModel.findOrCreate({ where: { UserId: user.data.id } })
       if (user.data.totpSecret) {
         res.status(401).json({
           status: 'totp_token_required',
