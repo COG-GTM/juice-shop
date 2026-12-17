@@ -28,6 +28,19 @@ async function postOAuthLogin (tokenInfo: Record<string, unknown> | null, body: 
 }
 
 void describe('/rest/user/oauth-login', () => {
+  void it('POST solves the oauthUserPassword challenge only through a verified Google login', async () => {
+    const challengeSolved = async () => (await request(app).get('/api/Challenges/?key=oauthUserPasswordChallenge')).body.data[0].solved
+    assert.equal(await challengeSolved(), false)
+
+    const rejected = await postOAuthLogin({ aud: 'another-client', email: 'bjoern.kimminich@gmail.com', email_verified: 'true' })
+    assert.equal(rejected.status, 401)
+    assert.equal(await challengeSolved(), false)
+
+    const accepted = await postOAuthLogin({ aud: clientId, email: 'bjoern.kimminich@gmail.com', email_verified: 'true' })
+    assert.equal(accepted.status, 200)
+    assert.equal(await challengeSolved(), true)
+  })
+
   void it('POST with a verified Google token logs in the existing OAuth account', async () => {
     const res = await postOAuthLogin({ aud: clientId, email: 'bjoern.kimminich@gmail.com', email_verified: 'true' })
 
@@ -58,13 +71,6 @@ void describe('/rest/user/oauth-login', () => {
       .set(jsonHeader)
       .send({ email, password: Buffer.from(email.split('').reverse().join('')).toString('base64'), oauth: true })
     assert.equal(res.status, 401)
-  })
-
-  void it('POST solves the oauthUserPassword challenge only through a verified Google login', async () => {
-    await postOAuthLogin({ aud: clientId, email: 'bjoern.kimminich@gmail.com', email_verified: 'true' })
-
-    const res = await request(app).get('/api/Challenges/?key=oauthUserPasswordChallenge')
-    assert.equal(res.body.data[0].solved, true)
   })
 
   void it('POST without access token is rejected', async () => {
