@@ -19,6 +19,7 @@ import { TrackOrderService } from '../Services/track-order.service'
 import { ActivatedRoute, convertToParamMap } from '@angular/router'
 import { MatIconModule } from '@angular/material/icon'
 import { BasketService } from '../Services/basket.service'
+import { OrderHistoryService } from '../Services/order-history.service'
 import { MatTooltipModule } from '@angular/material/tooltip'
 import { AddressService } from '../Services/address.service'
 import { ConfigurationService } from '../Services/configuration.service'
@@ -39,6 +40,7 @@ describe('OrderCompletionComponent', () => {
     let basketService: any
     let addressService: any
     let configurationService: any
+    let orderHistoryService: any
 
     beforeEach(async () => {
         configurationService = {
@@ -54,6 +56,9 @@ describe('OrderCompletionComponent', () => {
             getById: vi.fn().mockName("AddressService.getById")
         }
         addressService.getById.mockReturnValue(of([]))
+        orderHistoryService = {
+            getConfirmation: vi.fn().mockName("OrderHistoryService.getConfirmation")
+        }
 
         TestBed.configureTestingModule({
             imports: [RouterTestingModule,
@@ -73,6 +78,7 @@ describe('OrderCompletionComponent', () => {
                 { provide: BasketService, useValue: basketService },
                 { provide: ConfigurationService, useValue: configurationService },
                 { provide: AddressService, useValue: addressService },
+                { provide: OrderHistoryService, useValue: orderHistoryService },
                 provideHttpClient(withInterceptorsFromDi()),
                 provideHttpClientTesting(),
                 provideZoneChangeDetection()
@@ -162,5 +168,19 @@ describe('OrderCompletionComponent', () => {
         console.log = vi.fn()
         component.ngOnInit()
         expect(console.log).toHaveBeenCalledWith('Error')
+    })
+
+    it('should open the order confirmation PDF fetched from the authenticated API', () => {
+        const pdf = new Blob(['%PDF'], { type: 'application/pdf' })
+        orderHistoryService.getConfirmation.mockReturnValue(of(pdf))
+        URL.createObjectURL = vi.fn().mockReturnValue('blob:pdf')
+        const pdfWindow = { location: { assign: vi.fn() }, close: vi.fn() }
+        const open = vi.spyOn(window, 'open').mockReturnValue(pdfWindow as unknown as Window)
+        component.orderId = '5267-f9cd5882f54c75a3'
+        component.openConfirmationPDF()
+        expect(orderHistoryService.getConfirmation).toHaveBeenCalledWith('5267-f9cd5882f54c75a3')
+        expect(open).toHaveBeenCalledWith('', '_blank')
+        expect(pdfWindow.location.assign).toHaveBeenCalledWith('blob:pdf')
+        open.mockRestore()
     })
 })
