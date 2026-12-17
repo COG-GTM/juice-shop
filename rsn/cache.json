@@ -1,33 +1,4 @@
 {
-	"accessLogDisclosureChallenge_1_correct.ts": {
-		"added": [],
-		"removed": []
-	},
-	"accessLogDisclosureChallenge_2.ts": {
-		"added": [],
-		"removed": [
-			8,
-			9,
-			10,
-			11
-		]
-	},
-	"accessLogDisclosureChallenge_3.ts": {
-		"added": [],
-		"removed": [
-			8,
-			9,
-			10
-		]
-	},
-	"accessLogDisclosureChallenge_4.ts": {
-		"added": [],
-		"removed": [
-			8,
-			9,
-			10
-		]
-	},
 	"adminSectionChallenge_1_correct.ts": {
 		"added": [
 			7
