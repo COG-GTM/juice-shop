@@ -153,6 +153,7 @@ describe('/#/complain', () => {
           cy.get('#complaintMessage').type('Here we go!')
           cy.get('#file').selectFile('test/files/videoExploit.zip')
           cy.get('#submitButton').click()
+          cy.wait(2000) // Wait for asynchronous zip extraction
           cy.request('/promotion').its('body').should('not.contain', '<script>alert(`xss`)</script>')
         }
       })
