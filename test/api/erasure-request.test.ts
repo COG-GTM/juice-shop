@@ -89,42 +89,52 @@ void describe('/dataerasure', () => {
     assert.equal(res.status, 200)
   })
 
-  if (utils.isChallengeEnabled(challenges.lfrChallenge)) {
-    void it('POST erasure request with non-existing file path as layout parameter throws error', async () => {
-      const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+  void it('POST erasure request with non-existing file path as layout parameter throws error', async (t) => {
+    if (!utils.isChallengeEnabled(challenges.lfrChallenge)) {
+      t.skip('"lfr" challenge is disabled')
+      return
+    }
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 
-      const res = await request(app)
-        .post('/dataerasure/')
-        .set({ Cookie: 'token=' + token })
-        .send({ layout: '../this/file/does/not/exist' })
+    const res = await request(app)
+      .post('/dataerasure/')
+      .set({ Cookie: 'token=' + token })
+      .send({ layout: '../this/file/does/not/exist' })
 
-      assert.equal(res.status, 500)
-      assert.ok(res.text.includes('no such file or directory'))
-    })
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('no such file or directory'))
+  })
 
-    void it('POST erasure request with existing file path as layout parameter returns content truncated', async () => {
-      const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+  void it('POST erasure request with existing file path as layout parameter returns content truncated', async (t) => {
+    if (!utils.isChallengeEnabled(challenges.lfrChallenge)) {
+      t.skip('"lfr" challenge is disabled')
+      return
+    }
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 
-      const res = await request(app)
-        .post('/dataerasure/')
-        .set({ Cookie: 'token=' + token })
-        .send({ layout: '../package.json' })
+    const res = await request(app)
+      .post('/dataerasure/')
+      .set({ Cookie: 'token=' + token })
+      .send({ layout: '../package.json' })
 
-      assert.equal(res.status, 200)
-      assert.ok(res.text.includes('juice-shop'))
-      assert.ok(res.text.includes('......'))
-    })
-  } else {
-    void it('POST erasure request ignores layout parameter when "lfr" challenge is disabled', async () => {
-      const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    assert.equal(res.status, 200)
+    assert.ok(res.text.includes('juice-shop'))
+    assert.ok(res.text.includes('......'))
+  })
 
-      const res = await request(app)
-        .post('/dataerasure/')
-        .set({ Cookie: 'token=' + token })
-        .send({ layout: '../package.json' })
+  void it('POST erasure request ignores layout parameter when "lfr" challenge is disabled', async (t) => {
+    if (utils.isChallengeEnabled(challenges.lfrChallenge)) {
+      t.skip('"lfr" challenge is enabled')
+      return
+    }
+    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 
-      assert.equal(res.status, 200)
-      assert.ok(!res.text.includes('"name": "juice-shop"'))
-    })
-  }
+    const res = await request(app)
+      .post('/dataerasure/')
+      .set({ Cookie: 'token=' + token })
+      .send({ layout: '../package.json' })
+
+    assert.equal(res.status, 200)
+    assert.ok(!res.text.includes('"name": "juice-shop"'))
+  })
 })
