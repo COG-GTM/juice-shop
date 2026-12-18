@@ -88,13 +88,13 @@ describe('fileUpload', () => {
       delete (global as any).juiceShopYamlFunctionExecuted
     })
 
-    function enableSafetyMode () {
+    function setSafetyMode (safetyMode: 'enabled' | 'disabled') {
       configStub = sinon.stub(config, 'get').callThrough()
-      configStub.withArgs('challenges.safetyMode').returns('enabled')
+      configStub.withArgs('challenges.safetyMode').returns(safetyMode)
     }
 
     it('should not parse YAML uploads when "yamlBombChallenge" is disabled by safety mode', () => {
-      enableSafetyMode()
+      setSafetyMode('enabled')
       req.file = { originalname: 'complaint.yml', buffer: Buffer.from('secret: parsed') }
 
       handleYamlUpload(req, res, next)
@@ -103,7 +103,7 @@ describe('fileUpload', () => {
     })
 
     it('should not parse XML uploads when XXE challenges are disabled by safety mode', () => {
-      enableSafetyMode()
+      setSafetyMode('enabled')
       req.file = { originalname: 'complaint.xml', buffer: Buffer.from('<?xml version="1.0"?><secret>parsed</secret>') }
 
       handleXmlUpload(req, res, next)
@@ -112,6 +112,7 @@ describe('fileUpload', () => {
     })
 
     it('should not execute !!js/function values from uploaded YAML', () => {
+      setSafetyMode('disabled')
       req.file = { originalname: 'order.yml', buffer: Buffer.from('toJSON: !!js/function "function () { global.juiceShopYamlFunctionExecuted = true; return \'executed\' }"') }
 
       handleYamlUpload(req, res, next)
@@ -122,6 +123,7 @@ describe('fileUpload', () => {
     })
 
     it('should still parse plain YAML uploads when "yamlBombChallenge" is enabled', () => {
+      setSafetyMode('disabled')
       req.file = { originalname: 'complaint.yml', buffer: Buffer.from('foo: bar') }
 
       handleYamlUpload(req, res, next)
