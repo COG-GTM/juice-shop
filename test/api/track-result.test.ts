@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
+import * as db from '../../data/mongodb'
 
 let app: Express
 
@@ -23,25 +24,28 @@ void describe('/rest/track-order/:id', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('GET all orders by injecting into orderId', async () => {
+  void it('GET returns exactly the stored order matching the id', async () => {
+    const [stored] = await db.ordersCollection.find({})
+    const res = await request(app)
+      .get(`/rest/track-order/${stored.orderId}`)
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.length, 1)
+    assert.equal(res.body.data[0].orderId, stored.orderId)
+    assert.equal(res.body.data[0].email, stored.email)
+  })
+
+  void it('GET does not return other orders when injecting into orderId', async () => {
     const res = await request(app)
       .get('/rest/track-order/%27%20%7C%7C%20true%20%7C%7C%20%27')
     assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.ok(Array.isArray(res.body.data))
-    for (const item of res.body.data) {
-      assert.equal(typeof item.orderId, 'string')
-      assert.equal(typeof item.email, 'string')
-      assert.equal(typeof item.totalPrice, 'number')
-      assert.ok(Array.isArray(item.products))
-      for (const product of item.products) {
-        assert.equal(typeof product.quantity, 'number')
-        assert.equal(typeof product.name, 'string')
-        assert.equal(typeof product.price, 'number')
-        assert.equal(typeof product.total, 'number')
-      }
-      assert.equal(typeof item.eta, 'string')
-      assert.equal(typeof item._id, 'string')
-    }
+    assert.equal(res.body.data.length, 1)
+    assert.deepEqual(res.body.data[0], { orderId: 'true' })
+  })
+
+  void it('GET strips characters outside [\\w-] from the order id', async () => {
+    const res = await request(app)
+      .get('/rest/track-order/' + encodeURIComponent('<iframe src="javascript:alert(`xss`)">'))
+    assert.equal(res.status, 200)
+    assert.deepEqual(res.body.data, [{ orderId: 'iframesrcjavascriptalertxss' }])
   })
 })
