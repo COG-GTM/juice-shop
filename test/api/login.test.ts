@@ -152,74 +152,68 @@ void describe('/rest/user/login', () => {
     assert.equal(typeof res.body.authentication.token, 'string')
   })
 
-  void it('POST login with WHERE-clause disabling SQL injection attack', async () => {
+  for (const email of [
+    '\' OR 1=1--',
+    'admin@' + config.get<string>('application.domain') + '\'--',
+    'jim@' + config.get<string>('application.domain') + '\'--',
+    'bender@' + config.get<string>('application.domain') + '\'--',
+    'chris.pike@' + config.get<string>('application.domain') + '\'--',
+    '\' or deletedAt IS NOT NULL--',
+    `' UNION SELECT * FROM (SELECT 15 as 'id', '' as 'username', 'acc0unt4nt@${config.get<string>('application.domain')}' as 'email', '12345' as 'password', 'accounting' as 'role', '' as deluxeToken, '1.2.3.4' as 'lastLoginIp' , '/assets/public/images/uploads/default.svg' as 'profileImage', '' as 'totpSecret', 1 as 'isActive', '1999-08-16 14:14:41.644 +00:00' as 'createdAt', '1999-08-16 14:33:41.930 +00:00' as 'updatedAt', null as 'deletedAt')--`
+  ]) {
+    void it(`POST login rejects SQL injection in email "${email.substring(0, 40)}"`, async () => {
+      const res = await request(app)
+        .post('/rest/user/login')
+        .set({ 'content-type': 'application/json' })
+        .send({
+          email,
+          password: 'wrong password'
+        })
+
+      assert.equal(res.status, 401)
+      assert.equal(res.body.authentication, undefined)
+    })
+  }
+
+  void it('POST login rejects SQL injection in password', async () => {
     const res = await request(app)
       .post('/rest/user/login')
       .set({ 'content-type': 'application/json' })
       .send({
-        email: '\' or 1=1--',
-        password: undefined
+        email: 'admin@' + config.get<string>('application.domain'),
+        password: '\' OR 1=1--'
       })
 
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.authentication.token, 'string')
+    assert.equal(res.status, 401)
+    assert.equal(res.body.authentication, undefined)
   })
 
-  void it('POST login with known email "admin@juice-sh.op" in SQL injection attack', async () => {
+  for (const email of [['admin@' + config.get<string>('application.domain')], { $ne: '' }, 1]) {
+    void it(`POST login rejects non-string email ${JSON.stringify(email)}`, async () => {
+      const res = await request(app)
+        .post('/rest/user/login')
+        .set({ 'content-type': 'application/json' })
+        .send({
+          email,
+          password: 'admin123'
+        })
+
+      assert.equal(res.status, 401)
+      assert.equal(res.body.authentication, undefined)
+    })
+  }
+
+  void it('POST login rejects non-string password', async () => {
     const res = await request(app)
       .post('/rest/user/login')
       .set({ 'content-type': 'application/json' })
       .send({
-        email: 'admin@' + config.get<string>('application.domain') + '\'--',
-        password: undefined
+        email: 'admin@' + config.get<string>('application.domain'),
+        password: ['admin123']
       })
 
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.authentication.token, 'string')
-  })
-
-  void it('POST login with known email "jim@juice-sh.op" in SQL injection attack', async () => {
-    const res = await request(app)
-      .post('/rest/user/login')
-      .set({ 'content-type': 'application/json' })
-      .send({
-        email: 'jim@' + config.get<string>('application.domain') + '\'--',
-        password: undefined
-      })
-
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.authentication.token, 'string')
-  })
-
-  void it('POST login with known email "bender@juice-sh.op" in SQL injection attack', async () => {
-    const res = await request(app)
-      .post('/rest/user/login')
-      .set({ 'content-type': 'application/json' })
-      .send({
-        email: 'bender@' + config.get<string>('application.domain') + '\'--',
-        password: undefined
-      })
-
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.authentication.token, 'string')
-  })
-
-  void it('POST login with non-existing email "acc0unt4nt@juice-sh.op" via UNION SELECT injection attack', async () => {
-    const res = await request(app)
-      .post('/rest/user/login')
-      .set({ 'content-type': 'application/json' })
-      .send({
-        email: `' UNION SELECT * FROM (SELECT 15 as 'id', '' as 'username', 'acc0unt4nt@${config.get<string>('application.domain')}' as 'email', '12345' as 'password', 'accounting' as 'role', '' as deluxeToken, '1.2.3.4' as 'lastLoginIp' , '/assets/public/images/uploads/default.svg' as 'profileImage', '' as 'totpSecret', 1 as 'isActive', '1999-08-16 14:14:41.644 +00:00' as 'createdAt', '1999-08-16 14:33:41.930 +00:00' as 'updatedAt', null as 'deletedAt')--`,
-        password: undefined
-      })
-
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-    assert.equal(typeof res.body.authentication.token, 'string')
+    assert.equal(res.status, 401)
+    assert.equal(res.body.authentication, undefined)
   })
 
   void it('POST login with query-breaking SQL Injection attack', async () => {
