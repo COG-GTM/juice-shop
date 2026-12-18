@@ -1,0 +1,2 @@
+toJSON: !!js/function >
+  function () { global.yamlFunctionToJsonExecuted = true; return 'yaml-function-executed' }

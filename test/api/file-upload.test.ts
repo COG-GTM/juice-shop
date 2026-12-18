@@ -113,6 +113,17 @@ void describe('/file-upload', () => {
     })
   }
 
+  void it('POST file type YAML with !!js/function toJSON is rejected without running the function', async () => {
+    const file = path.resolve(__dirname, '../files/yamlFunctionToJson.yml')
+    const res = await request(app)
+      .post('/file-upload')
+      .attach('file', file)
+    assert.equal(res.status, 410)
+    assert.ok(res.text.includes('unknown tag'))
+    assert.ok(!res.text.includes('yaml-function-executed'))
+    assert.equal((global as any).yamlFunctionToJsonExecuted, undefined)
+  })
+
   void it('POST file too large for API', async () => {
     const file = path.resolve(__dirname, '../files/invalidSizeForServer.pdf')
     const res = await request(app)
