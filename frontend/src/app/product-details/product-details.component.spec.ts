@@ -92,6 +92,15 @@ describe('ProductDetailsComponent', () => {
         expect(component).toBeTruthy()
     })
 
+    it('should sanitize script content in product description', () => {
+        component.data.productData.description = '<a href="https://example.com">Link</a><img src="x" onerror="alert(1)"><script>alert(2)</script>'
+        fixture.detectChanges()
+        const html: string = fixture.debugElement.query(By.css('.details-row > div:nth-child(2) > div')).nativeElement.innerHTML
+        expect(html).toContain('Link')
+        expect(html).not.toContain('onerror')
+        expect(html).not.toContain('<script')
+    })
+
     it('should post anonymous review if no user email is returned', () => {
         component.data = { productData: { id: 42 } as Product }
         userService.whoAmI.mockReturnValue(of({}))
