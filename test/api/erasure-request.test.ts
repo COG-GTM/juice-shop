@@ -76,7 +76,7 @@ void describe('/dataerasure', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
-  void it('POST erasure request with empty layout parameter returns', async () => {
+  void it('POST erasure request with empty layout parameter returns the result page', async () => {
     const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 
     const res = await request(app)
@@ -85,30 +85,32 @@ void describe('/dataerasure', () => {
       .send({ layout: null })
 
     assert.equal(res.status, 200)
+    assert.ok(res.text.includes('Sorry to see you leave!'))
   })
 
-  void it('POST erasure request with non-existing file path as layout parameter throws error', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+  const fileReadPayloads: Array<{ name: string, type: 'json' | 'form', body: Record<string, unknown> | string }> = [
+    { name: 'layout (JSON)', type: 'json', body: { layout: '../package.json' } },
+    { name: 'layout (form-encoded)', type: 'form', body: 'layout=../package.json' },
+    { name: 'non-existing layout (JSON)', type: 'json', body: { layout: '../this/file/does/not/exist' } },
+    { name: 'settings (JSON)', type: 'json', body: { settings: { views: '.', 'view options': { layout: 'package.json' } } } },
+    { name: 'settings (form-encoded)', type: 'form', body: 'settings[views]=.&settings[view options][layout]=package.json' }
+  ]
 
-    const res = await request(app)
-      .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
-      .send({ layout: '../this/file/does/not/exist' })
+  for (const payload of fileReadPayloads) {
+    void it(`POST erasure request ignores request-supplied ${payload.name} render options`, async () => {
+      const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 
-    assert.equal(res.status, 500)
-    assert.ok(res.text.includes('no such file or directory'))
-  })
+      const res = await request(app)
+        .post('/dataerasure/')
+        .set({ Cookie: 'token=' + token })
+        .type(payload.type)
+        .send(payload.body)
 
-  void it('POST erasure request with existing file path as layout parameter returns content truncated', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
-
-    const res = await request(app)
-      .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
-      .send({ layout: '../package.json' })
-
-    assert.equal(res.status, 200)
-    assert.ok(res.text.includes('juice-shop'))
-    assert.ok(res.text.includes('......'))
-  })
+      assert.equal(res.status, 200)
+      assert.ok(res.text.includes('Sorry to see you leave!'))
+      assert.ok(!res.text.includes('"name": "juice-shop"'))
+      assert.ok(!res.text.includes('"dependencies"'))
+      assert.ok(!res.text.includes('......'))
+    })
+  }
 })
