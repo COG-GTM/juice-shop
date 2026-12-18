@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
-import { login } from './helpers/auth'
+import { login, register } from './helpers/auth'
+import { AddressModel } from '../../models/address'
 
 let app: Express
 let authHeader: { Authorization: string, 'content-type': string }
@@ -184,5 +185,76 @@ void describe('/api/Addresss/:id', () => {
     assert.equal(res.status, 400)
     assert.equal(res.body.status, 'error')
     assert.equal(res.body.data, 'Malicious activity detected.')
+  })
+})
+
+void describe('/api/Addresss/:id ownership', () => {
+  let ownerAddressId: number
+  let ownerId: number
+  let otherAuthHeader: { Authorization: string, 'content-type': string }
+
+  before(async () => {
+    const res = await request(app).post('/api/Addresss').set(authHeader).send({
+      fullName: 'Jim',
+      mobileNum: '9800000000',
+      zipCode: 'NX 101',
+      streetAddress: 'Bakers Street',
+      city: 'NYC',
+      state: 'NY',
+      country: 'USA'
+    })
+    assert.equal(res.status, 201)
+    ownerAddressId = res.body.data.id
+    ownerId = res.body.data.UserId
+
+    const email = `address-idor-${Date.now()}@juice-sh.op`
+    const password = 'test-password-123'
+    await register(app, { email, password })
+    const { token } = await login(app, { email, password })
+    otherAuthHeader = {
+      Authorization: 'Bearer ' + token,
+      'content-type': 'application/json'
+    }
+  })
+
+  void it('PUT address of another user is rejected without leaking it', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + ownerAddressId)
+      .set(otherAuthHeader)
+      .send({ fullName: 'Mallory' })
+    assert.equal(res.status, 400)
+    assert.equal(res.body.status, 'error')
+    assert.equal(res.body.data, 'Malicious activity detected.')
+    assert.equal(JSON.stringify(res.body).includes('Bakers Street'), false)
+
+    const address = await AddressModel.findByPk(ownerAddressId)
+    assert.equal(address?.UserId, ownerId)
+    assert.equal(address?.fullName, 'Jim')
+  })
+
+  void it('PUT address with empty body by another user does not take it over', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + ownerAddressId)
+      .set(otherAuthHeader)
+      .send({})
+    assert.equal(res.status, 400)
+    assert.equal(JSON.stringify(res.body).includes('Bakers Street'), false)
+
+    const address = await AddressModel.findByPk(ownerAddressId)
+    assert.equal(address?.UserId, ownerId)
+  })
+
+  void it('PUT own address cannot change its owner', async () => {
+    const res = await request(app)
+      .put('/api/Addresss/' + ownerAddressId)
+      .set(authHeader)
+      .send({ fullName: 'Jimbo', UserId: ownerId + 1 })
+    assert.equal(res.status, 200)
+    assert.equal(res.body.data.fullName, 'Jimbo')
+    assert.equal(res.body.data.UserId, ownerId)
+
+    const address = await AddressModel.findByPk(ownerAddressId)
+    assert.equal(address?.UserId, ownerId)
+    assert.equal(address?.fullName, 'Jimbo')
   })
 })
