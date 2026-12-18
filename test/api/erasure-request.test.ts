@@ -6,6 +6,8 @@
 import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
+import sinon from 'sinon'
+import config from 'config'
 import type { Express } from 'express'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
@@ -122,19 +124,26 @@ void describe('/dataerasure', () => {
     assert.ok(res.text.includes('......'))
   })
 
-  void it('POST erasure request ignores layout parameter when "lfr" challenge is disabled', async (t) => {
-    if (utils.isChallengeEnabled(challenges.lfrChallenge)) {
-      t.skip('"lfr" challenge is enabled')
-      return
-    }
+  void it('POST erasure request ignores layout parameter when "lfr" challenge is disabled by safety mode', async () => {
     const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+    const originalDisabledEnv = challenges.lfrChallenge.disabledEnv
+    challenges.lfrChallenge.disabledEnv = 'Safety Mode'
+    const configStub = sinon.stub(config, 'get').callThrough()
+    configStub.withArgs('challenges.safetyMode').returns('enabled')
+    try {
+      assert.equal(utils.isChallengeEnabled(challenges.lfrChallenge), false)
 
-    const res = await request(app)
-      .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
-      .send({ layout: '../package.json' })
+      const res = await request(app)
+        .post('/dataerasure/')
+        .set({ Cookie: 'token=' + token })
+        .send({ layout: '../package.json' })
 
-    assert.equal(res.status, 200)
-    assert.ok(!res.text.includes('"name": "juice-shop"'))
+      assert.equal(res.status, 200)
+      assert.ok(!res.text.includes('"name": "juice-shop"'))
+      assert.ok(!res.text.includes('......'))
+    } finally {
+      configStub.restore()
+      challenges.lfrChallenge.disabledEnv = originalDisabledEnv
+    }
   })
 })
