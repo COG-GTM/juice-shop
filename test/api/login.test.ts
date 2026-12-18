@@ -222,10 +222,11 @@ void describe('/rest/user/login', () => {
       .set({ 'content-type': 'application/json' })
       .send({
         email: '\';',
-        password: undefined
+        password: 'wrong password'
       })
 
     assert.equal(res.status, 401)
+    assert.equal(res.body.authentication, undefined)
   })
 })
 
