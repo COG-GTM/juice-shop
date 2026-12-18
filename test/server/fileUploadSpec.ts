@@ -4,9 +4,11 @@
  */
 
 import chai from 'chai'
+import sinon from 'sinon'
+import config from 'config'
 import { challenges } from '../../data/datacache'
 import { type Challenge } from 'data/types'
-import { checkUploadSize, checkFileType } from '../../routes/fileUpload'
+import { checkUploadSize, checkFileType, handleXmlUpload, handleYamlUpload } from '../../routes/fileUpload'
 
 const expect = chai.expect
 
@@ -62,5 +64,70 @@ describe('fileUpload', () => {
     checkFileType(req, res, () => {})
 
     expect(challenges.uploadTypeChallenge.solved).to.equal(false)
+  })
+
+  describe('B2B complaint upload parsers', () => {
+    const deprecatedMessage = (filename: string) => 'B2B customer complaints via file upload have been deprecated for security reasons (' + filename + ')'
+    let errors: Error[]
+    let next: any
+    let configStub: sinon.SinonStub | undefined
+
+    beforeEach(() => {
+      errors = []
+      next = (err?: Error) => { if (err) errors.push(err) }
+      res = { status: () => res, end: () => {} }
+      challenges.deprecatedInterfaceChallenge = { solved: false, save } as unknown as Challenge
+      challenges.xxeFileDisclosureChallenge = { solved: false, save, disabledEnv: 'Docker;Heroku;Gitpod' } as unknown as Challenge
+      challenges.xxeDosChallenge = { solved: false, save, disabledEnv: 'Docker;Heroku;Gitpod' } as unknown as Challenge
+      challenges.yamlBombChallenge = { solved: false, save, disabledEnv: 'Docker;Heroku;Gitpod' } as unknown as Challenge
+    })
+
+    afterEach(() => {
+      configStub?.restore()
+      configStub = undefined
+      delete (global as any).juiceShopYamlFunctionExecuted
+    })
+
+    function enableSafetyMode () {
+      configStub = sinon.stub(config, 'get').callThrough()
+      configStub.withArgs('challenges.safetyMode').returns('enabled')
+    }
+
+    it('should not parse YAML uploads when "yamlBombChallenge" is disabled by safety mode', () => {
+      enableSafetyMode()
+      req.file = { originalname: 'complaint.yml', buffer: Buffer.from('secret: parsed') }
+
+      handleYamlUpload(req, res, next)
+
+      expect(errors.map(e => e.message)).to.deep.equal([deprecatedMessage('complaint.yml')])
+    })
+
+    it('should not parse XML uploads when XXE challenges are disabled by safety mode', () => {
+      enableSafetyMode()
+      req.file = { originalname: 'complaint.xml', buffer: Buffer.from('<?xml version="1.0"?><secret>parsed</secret>') }
+
+      handleXmlUpload(req, res, next)
+
+      expect(errors.map(e => e.message)).to.deep.equal([deprecatedMessage('complaint.xml')])
+    })
+
+    it('should not execute !!js/function values from uploaded YAML', () => {
+      req.file = { originalname: 'order.yml', buffer: Buffer.from('toJSON: !!js/function "function () { global.juiceShopYamlFunctionExecuted = true; return \'executed\' }"') }
+
+      handleYamlUpload(req, res, next)
+
+      expect((global as any).juiceShopYamlFunctionExecuted).to.equal(undefined)
+      expect(errors).to.have.lengthOf(1)
+      expect(errors[0].message).to.contain('unknown tag')
+    })
+
+    it('should still parse plain YAML uploads when "yamlBombChallenge" is enabled', () => {
+      req.file = { originalname: 'complaint.yml', buffer: Buffer.from('foo: bar') }
+
+      handleYamlUpload(req, res, next)
+
+      expect(errors).to.have.lengthOf(1)
+      expect(errors[0].message).to.contain('{"foo":"bar"}')
+    })
   })
 })
