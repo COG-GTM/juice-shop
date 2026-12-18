@@ -120,11 +120,7 @@ router.post('/', (req: Request<Record<string, unknown>, Record<string, unknown>,
           next(new Error('File access not allowed'))
         }
       } else {
-        const { layout, ...body } = req.body
-        res.render('dataErasureResult', {
-          ...body,
-          ...themeVars
-        })
+        res.render('dataErasureResult', themeVars)
       }
     } catch (error) {
       next(error)
