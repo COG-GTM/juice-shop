@@ -17,6 +17,7 @@ export interface ApplicationConfig {
   showGitHubLinks: boolean
   localBackupEnabled: boolean
   numberOfRandomFakeUsers: number
+  seedTrainingCredentials: boolean
   altcoinName: string
   privacyContactEmail: string
   customMetricsPrefix: string

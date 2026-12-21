@@ -25,6 +25,8 @@ application:
     type: boolean
   numberOfRandomFakeUsers:
     type: number
+  seedTrainingCredentials:
+    type: boolean
   altcoinName:
     type: string
   privacyContactEmail:
