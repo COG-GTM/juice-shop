@@ -196,7 +196,7 @@ export function seededCredentials ({ role, password, totpSecret, securityQuestio
   }
 }
 
-async function createUsers () {
+export async function createUsers () {
   const users = await loadStaticUserData()
   const useTrainingCredentials = config.get<boolean>('application.seedTrainingCredentials')
 

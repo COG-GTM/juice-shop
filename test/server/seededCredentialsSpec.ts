@@ -4,8 +4,15 @@
  */
 
 import chai from 'chai'
+import sinon from 'sinon'
+import config from 'config'
 import { loadStaticUserData } from '../../data/staticData'
-import { seededCredentials } from '../../data/datacreator'
+import { createUsers, seededCredentials } from '../../data/datacreator'
+import { UserModel } from '../../models/user'
+import { SecurityAnswerModel } from '../../models/securityAnswer'
+import { FeedbackModel } from '../../models/feedback'
+import { AddressModel } from '../../models/address'
+import { CardModel } from '../../models/card'
 const expect = chai.expect
 
 describe('seededCredentials', () => {
@@ -35,5 +42,49 @@ describe('seededCredentials', () => {
   it('keeps static credentials of privileged users when training credentials are enabled', async () => {
     const accountant = (await loadStaticUserData()).find(({ key }) => key === 'accountant')
     expect(seededCredentials(accountant!, true)).to.deep.equal({ password: accountant!.password, totpSecret: accountant!.totpSecret, securityAnswer: accountant!.securityQuestion?.answer })
+  })
+})
+
+describe('createUsers', () => {
+  let userCreate: sinon.SinonStub
+  let securityAnswerCreate: sinon.SinonStub
+
+  beforeEach(() => {
+    let id = 0
+    userCreate = sinon.stub(UserModel, 'create').callsFake(async (values: any) => ({ ...values, id: ++id }) as any)
+    securityAnswerCreate = sinon.stub(SecurityAnswerModel, 'create').resolves({} as any)
+    sinon.stub(UserModel, 'destroy').resolves(0)
+    sinon.stub(FeedbackModel, 'create').resolves({} as any)
+    sinon.stub(AddressModel, 'create').resolves({} as any)
+    sinon.stub(CardModel, 'create').resolves({} as any)
+  })
+
+  afterEach(() => {
+    sinon.restore()
+  })
+
+  it('does not persist the static credentials of privileged users by default', async () => {
+    expect(config.get<boolean>('application.seedTrainingCredentials')).to.equal(false)
+    await createUsers()
+    const users = await loadStaticUserData()
+    const persisted = userCreate.getCalls().map(call => call.args[0])
+    const answers = securityAnswerCreate.getCalls().map(call => call.args[0].answer)
+    for (const user of users.filter(({ role }) => role === 'admin' || role === 'accounting')) {
+      expect(persisted.map(({ password }) => password)).to.not.include(user.password)
+      if (user.totpSecret) expect(persisted.map(({ totpSecret }) => totpSecret)).to.not.include(user.totpSecret)
+      if (user.securityQuestion != null) expect(answers).to.not.include(user.securityQuestion.answer)
+    }
+    const jim = users.find(({ key }) => key === 'jim')!
+    expect(persisted.map(({ password }) => password)).to.include(jim.password)
+    expect(answers).to.include(jim.securityQuestion!.answer)
+  })
+
+  it('persists the static credentials of privileged users when training credentials are enabled', async () => {
+    const get = config.get.bind(config)
+    sinon.stub(config, 'get').callsFake((key: string) => key === 'application.seedTrainingCredentials' ? true : get(key))
+    await createUsers()
+    const accountant = (await loadStaticUserData()).find(({ key }) => key === 'accountant')!
+    expect(userCreate.getCalls().map(call => call.args[0].password)).to.include(accountant.password)
+    expect(securityAnswerCreate.getCalls().map(call => call.args[0].answer)).to.include(accountant.securityQuestion!.answer)
   })
 })
