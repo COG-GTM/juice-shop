@@ -130,6 +130,17 @@ describe('insecurity', () => {
   describe('isAuthorized', () => {
     const tokenWithAlg = (alg: string) => Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ data: { id: 1 } })).toString('base64url') + '.'
 
+    it('accepts RS256 tokens issued by the server', () => {
+      const token = security.authorize({ data: { id: 1 } })
+      const res = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+      const next = sinon.spy()
+
+      security.isAuthorized()({ headers: { authorization: 'Bearer ' + token }, cookies: {} } as unknown as Request, res as any, next)
+
+      expect(next.calledOnceWithExactly(undefined)).to.equal(true)
+      expect(res.status.called).to.equal(false)
+    })
+
     for (const alg of ['none', 'HS256']) {
       it(`rejects ${alg} tokens without calling the next handler`, () => {
         const res = { status: sinon.stub().returnsThis(), json: sinon.spy() }

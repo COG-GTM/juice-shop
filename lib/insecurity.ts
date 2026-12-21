@@ -64,16 +64,36 @@ export const isAuthorized = () => {
   const checkJwt = expressJwt(({ secret: publicKey }) as any)
   return (req: Request, res: Response, next: NextFunction) => {
     const token = utils.jwtFrom(req)
-    if (token && !hasPinnedAlgorithm(token)) {
-      res.status(401).json({ status: 'error', message: 'Invalid token' })
-      return
+    let completed = false
+    const finish = (error?: unknown) => {
+      completed = true
+      if (token && !hasPinnedAlgorithm(token)) {
+        res.status(401).json({ status: 'error', message: 'Invalid token' })
+        return
+      }
+      next(error)
     }
-    checkJwt(req, res, next)
+
+    try {
+      checkJwt(req, res, finish)
+    } catch (error) {
+      if (completed) {
+        throw error
+      }
+      finish(error)
+    }
   }
 }
 export const denyAll = () => expressJwt({ secret: '' + Math.random() } as any)
 export const authorize = (user = {}) => jwt.sign(user, privateKey, { expiresIn: '6h', algorithm: jwtAlgorithm })
-export const verify = (token: string) => token && hasPinnedAlgorithm(token) ? (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey) : false
+export const verify = (token: string) => {
+  try {
+    const hasValidSignature = (jws.verify as ((token: string, secret: string) => boolean))(token, publicKey)
+    return hasValidSignature && hasPinnedAlgorithm(token)
+  } catch {
+    return false
+  }
+}
 export const decode = (token: string) => { return jws.decode(token)?.payload }
 
 export const sanitizeHtml = (html: string) => sanitizeHtmlLib(html)
