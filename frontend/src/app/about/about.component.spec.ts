@@ -12,6 +12,7 @@ import { MatCardModule } from '@angular/material/card'
 
 import { of } from 'rxjs'
 import { ConfigurationService } from '../Services/configuration.service'
+import { FeedbackService } from '../Services/feedback.service'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 
 import { AboutComponent } from './about.component'
@@ -21,6 +22,7 @@ describe('AboutComponent', () => {
     let fixture: ComponentFixture<AboutComponent>
     let configurationService
     let translateService
+    let feedbackService
 
     beforeEach(async () => {
         configurationService = {
@@ -35,6 +37,10 @@ describe('AboutComponent', () => {
         translateService.onTranslationChange = new EventEmitter()
         translateService.onFallbackLangChange = new EventEmitter()
         translateService.onDefaultLangChange = new EventEmitter()
+        feedbackService = {
+            find: vi.fn().mockName("FeedbackService.find")
+        }
+        feedbackService.find.mockReturnValue(of([]))
 
         TestBed.configureTestingModule({
             schemas: [NO_ERRORS_SCHEMA],
@@ -44,6 +50,7 @@ describe('AboutComponent', () => {
             providers: [
                 { provide: ConfigurationService, useValue: configurationService },
                 { provide: TranslateService, useValue: translateService },
+                { provide: FeedbackService, useValue: feedbackService },
                 provideHttpClient(withInterceptorsFromDi()),
                 provideHttpClientTesting()
             ]
@@ -115,5 +122,15 @@ describe('AboutComponent', () => {
         component.ngOnInit()
 
         expect(component.nftUrl).toBe('NFT')
+    })
+
+    it('should pass feedback comment and rating to gallery as plain data', () => {
+        feedbackService.find.mockReturnValue(of([{ comment: '<iframe src="javascript:alert(`xss`)">', rating: 3 }]))
+        const addImage = vi.spyOn(component.galleryRef, 'addImage')
+        component.populateSlideshowFromFeedbacks()
+
+        expect(addImage).toHaveBeenCalledWith(expect.objectContaining({
+            args: { comment: '<iframe src="javascript:alert(`xss`)">', rating: 3 }
+        }))
     })
 })
