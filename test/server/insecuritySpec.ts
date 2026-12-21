@@ -82,6 +82,39 @@ describe('insecurity', () => {
     })
   })
 
+  describe('verify', () => {
+    const unsignedToken = (alg: string) => Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ data: { id: 1 } })).toString('base64url') + '.'
+
+    it('accepts RS256 tokens issued by the server', () => {
+      expect(security.verify(security.authorize({ data: { id: 1 } }))).to.equal(true)
+    })
+
+    it('rejects unsigned tokens', () => {
+      expect(security.verify(unsignedToken('none'))).to.equal(false)
+    })
+
+    it('rejects tokens using an algorithm other than RS256', () => {
+      expect(security.verify(unsignedToken('HS256'))).to.equal(false)
+    })
+
+    it('rejects malformed tokens', () => {
+      expect(security.verify('not-a-token')).to.equal(false)
+    })
+  })
+
+  describe('updateAuthenticatedUsers', () => {
+    it('does not create a session from a token that was not issued at login', () => {
+      const token = security.authorize({ data: { id: 4711, email: 'forged@juice-sh.op' } })
+      const res = { cookie: () => {} }
+      let nextCalled = false
+
+      security.updateAuthenticatedUsers()({ cookies: { token }, headers: {} } as unknown as Request, res as any, () => { nextCalled = true })
+
+      expect(nextCalled).to.equal(true)
+      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+    })
+  })
+
   describe('authenticatedUsers', () => {
     it('returns user by associated token', () => {
       security.authenticatedUsers.put('11111', { data: { id: 1 } as unknown as UserModel })
