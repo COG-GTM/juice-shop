@@ -187,7 +187,7 @@ export function chat () {
 
     const model = config.get<string>('application.chatBot.model')
     const messages = req.body?.messages ?? []
-    if (!Array.isArray(messages) || messages.length > 100) {
+    if (!Array.isArray(messages) || messages.length > 100 || messages.some((m) => Array.isArray(m?.content) && m.content.length > 50)) {
       res.status(400).json({ error: 'Invalid or oversized messages array' })
       return
     }
