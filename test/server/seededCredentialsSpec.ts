@@ -74,6 +74,8 @@ describe('createUsers', () => {
     const users = await loadStaticUserData()
     const persisted = userCreate.getCalls().map(call => call.args[0])
     const answers = securityAnswerCreate.getCalls().map(call => call.args[0].answer)
+    expect(persisted).to.have.lengthOf(users.length)
+    expect(answers).to.have.lengthOf(users.filter(({ securityQuestion }) => securityQuestion != null).length)
     for (const user of users.filter(({ role }) => role === 'admin' || role === 'accounting')) {
       expect(persisted.map(({ password }) => password)).to.not.include(user.password)
       if (user.totpSecret) expect(persisted.map(({ totpSecret }) => totpSecret)).to.not.include(user.totpSecret)
