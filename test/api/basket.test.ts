@@ -141,20 +141,30 @@ void describe('/rest/basket/:id/checkout', () => {
     assert.ok(res.body.orderConfirmation !== undefined)
   })
 
-  for (const [description, body] of [
-    ['without any payment details', {}],
-    ['with an empty payment id', { orderDetails: { paymentId: '' } }],
-    ['with an unknown payment id', { orderDetails: { paymentId: 'foo' } }],
-    ['with a non-existing card', { orderDetails: { paymentId: 4711 } }],
-    ['with a payment id that is not a string or number', { orderDetails: { paymentId: { id: 1 } } }]
-  ] as const) {
-    void it(`POST placing an order ${description} is rejected`, async () => {
-      await assertCheckoutRejected(body)
+  void describe('with invalid payment', () => {
+    before(async () => {
+      const res = await request(app)
+        .post('/api/BasketItems')
+        .set(authHeader)
+        .send({ BasketId: 2, ProductId: 3, quantity: 5 })
+      assert.equal(res.status, 200)
     })
-  }
 
-  void it('POST placing an order with another user\'s card is rejected', async () => {
-    await assertCheckoutRejected({ orderDetails: { paymentId: otherUsersCardId } })
+    for (const [description, body] of [
+      ['without any payment details', {}],
+      ['with an empty payment id', { orderDetails: { paymentId: '' } }],
+      ['with an unknown payment id', { orderDetails: { paymentId: 'foo' } }],
+      ['with a non-existing card', { orderDetails: { paymentId: 4711 } }],
+      ['with a payment id that is not a string or number', { orderDetails: { paymentId: { id: 1 } } }]
+    ] as const) {
+      void it(`POST placing an order ${description} is rejected`, async () => {
+        await assertCheckoutRejected(body)
+      })
+    }
+
+    void it('POST placing an order with another user\'s card is rejected', async () => {
+      await assertCheckoutRejected({ orderDetails: { paymentId: otherUsersCardId } })
+    })
   })
 
   void it('POST placing an order for a non-existing basket fails', async () => {
