@@ -29,6 +29,16 @@ Cypress.Commands.add(
   }
 )
 
+Cypress.Commands.add('selectFirstPaymentCard', () => {
+  cy.window().then(async (win) => {
+    const response = await fetch(`${Cypress.config('baseUrl')}/api/Cards`, {
+      headers: { Authorization: `Bearer ${win.localStorage.getItem('token')}` }
+    })
+    const cards = await response.json()
+    win.sessionStorage.setItem('paymentId', cards.data[0].id)
+  })
+})
+
 Cypress.Commands.add(
   'login',
   (context: { email: string, password: string, totpSecret?: string }) => {

@@ -34,6 +34,7 @@ describe('/#/basket', () => {
       })
 
       it('should be possible to place an order with a negative total amount', () => {
+        cy.selectFirstPaymentCard()
         cy.visit('/#/order-summary')
         cy.get('#checkoutButton').click()
         cy.expectChallengeSolved({ challenge: 'Payback Time' })
@@ -145,6 +146,7 @@ describe('/#/basket', () => {
       })
 
       it('should be possible to place an order with a forged coupon', () => {
+        cy.selectFirstPaymentCard()
         cy.visit('/#/order-summary')
         cy.get('#checkoutButton').click()
         cy.expectChallengeSolved({ challenge: 'Forged Coupon' })

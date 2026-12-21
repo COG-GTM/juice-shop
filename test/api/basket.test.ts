@@ -13,6 +13,8 @@ import * as security from '../../lib/insecurity'
 
 let app: Express
 let authHeader: { Authorization: string, 'content-type': string }
+let jimCardId: number
+let otherUsersCardId: number
 
 const validCoupon = security.generateCoupon(15)
 const outdatedCoupon = security.generateCoupon(20, new Date(2001, 0, 1))
@@ -31,6 +33,15 @@ before(
       Authorization: 'Bearer ' + token,
       'content-type': 'application/json'
     }
+    const cardsRes = await request(app).get('/api/Cards').set(authHeader)
+    jimCardId = cardsRes.body.data[0].id
+
+    const { token: adminToken } = await login(app, {
+      email: 'admin@juice-sh.op',
+      password: 'admin123'
+    })
+    const adminCardsRes = await request(app).get('/api/Cards').set({ Authorization: 'Bearer ' + adminToken })
+    otherUsersCardId = adminCardsRes.body.data[0].id
   },
   { timeout: 60000 }
 )
@@ -125,9 +136,35 @@ void describe('/rest/basket/:id/checkout', () => {
   })
 
   void it('POST placing an order for an existing basket returns orderId', async () => {
-    const res = await request(app).post('/rest/basket/1/checkout').set(authHeader)
+    const res = await request(app).post('/rest/basket/1/checkout').set(authHeader).send({ orderDetails: { paymentId: jimCardId } })
     assert.equal(res.status, 200)
     assert.ok(res.body.orderConfirmation !== undefined)
+  })
+
+  void describe('with invalid payment', () => {
+    before(async () => {
+      const res = await request(app)
+        .post('/api/BasketItems')
+        .set(authHeader)
+        .send({ BasketId: 2, ProductId: 3, quantity: 5 })
+      assert.equal(res.status, 200)
+    })
+
+    for (const [description, body] of [
+      ['without any payment details', {}],
+      ['with an empty payment id', { orderDetails: { paymentId: '' } }],
+      ['with an unknown payment id', { orderDetails: { paymentId: 'foo' } }],
+      ['with a non-existing card', { orderDetails: { paymentId: 4711 } }],
+      ['with a payment id that is not a string or number', { orderDetails: { paymentId: { id: 1 } } }]
+    ] as const) {
+      void it(`POST placing an order ${description} is rejected`, async () => {
+        await assertCheckoutRejected(body)
+      })
+    }
+
+    void it('POST placing an order with another user\'s card is rejected', async () => {
+      await assertCheckoutRejected({ orderDetails: { paymentId: otherUsersCardId } })
+    })
   })
 
   void it('POST placing an order for a non-existing basket fails', async () => {
@@ -143,7 +180,7 @@ void describe('/rest/basket/:id/checkout', () => {
       .send({ BasketId: 2, ProductId: 10, quantity: -100 })
     assert.equal(itemRes.status, 200)
 
-    const res = await request(app).post('/rest/basket/3/checkout').set(authHeader)
+    const res = await request(app).post('/rest/basket/3/checkout').set(authHeader).send({ orderDetails: { paymentId: jimCardId } })
     assert.equal(res.status, 200)
     assert.ok(res.body.orderConfirmation !== undefined)
   })
@@ -156,11 +193,28 @@ void describe('/rest/basket/:id/checkout', () => {
     assert.ok(couponRes.headers['content-type']?.includes('application/json'))
     assert.equal(couponRes.body.discount, 99)
 
-    const res = await request(app).post('/rest/basket/2/checkout').set(authHeader)
+    const res = await request(app).post('/rest/basket/2/checkout').set(authHeader).send({ orderDetails: { paymentId: jimCardId } })
     assert.equal(res.status, 200)
     assert.ok(res.body.orderConfirmation !== undefined)
   })
 })
+
+async function assertCheckoutRejected (body: object) {
+  const balanceBefore = (await request(app).get('/rest/wallet/balance').set(authHeader)).body.data
+  const ordersBefore = (await request(app).get('/rest/order-history').set(authHeader)).body.data.length
+  const basketItemsBefore = (await request(app).get('/rest/basket/2').set(authHeader)).body.data.Products.length
+
+  const res = await request(app)
+    .post('/rest/basket/2/checkout')
+    .set(authHeader)
+    .send(body)
+  assert.equal(res.status, 400)
+  assert.equal(res.body.orderConfirmation, undefined)
+
+  assert.equal((await request(app).get('/rest/wallet/balance').set(authHeader)).body.data, balanceBefore)
+  assert.equal((await request(app).get('/rest/order-history').set(authHeader)).body.data.length, ordersBefore)
+  assert.equal((await request(app).get('/rest/basket/2').set(authHeader)).body.data.Products.length, basketItemsBefore)
+}
 
 void describe('/rest/basket/:id/coupon/:coupon', () => {
   void it('PUT apply valid coupon to existing basket', async () => {
