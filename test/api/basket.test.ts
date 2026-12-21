@@ -56,16 +56,18 @@ void describe('/rest/basket/:id', () => {
     assert.equal(res.body.data.Products.length, 3)
   })
 
-  void it.skip('GET basket should accept forged JWTs', async () => {
-    const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
-    const payload = Buffer.from(JSON.stringify({ data: { email: 'jim@juice-sh.op' }, iat: 1508639612, exp: 9999999999 })).toString('base64url')
-    const unsignedToken = `${header}.${payload}.`
-    const res = await request(app)
-      .get('/rest/basket/1')
-      .set({ Authorization: 'Bearer ' + unsignedToken, 'content-type': 'application/json' })
-    assert.equal(res.status, 200)
-    assert.ok(res.headers['content-type']?.includes('application/json'))
-  })
+  for (const alg of ['none', 'HS256']) {
+    void it(`GET basket rejects JWTs with algorithm ${alg}`, async () => {
+      const header = Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64url')
+      const payload = Buffer.from(JSON.stringify({ data: { email: 'jim@juice-sh.op' }, iat: 1508639612, exp: 9999999999 })).toString('base64url')
+      const unsignedToken = `${header}.${payload}.`
+      const res = await request(app)
+        .get('/rest/basket/1')
+        .set({ Authorization: 'Bearer ' + unsignedToken, 'content-type': 'application/json' })
+      assert.equal(res.status, 401)
+      assert.deepEqual(res.body, { status: 'error', message: 'Invalid token' })
+    })
+  }
 })
 
 void describe('/api/Baskets', () => {

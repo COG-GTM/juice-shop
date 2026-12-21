@@ -7,6 +7,7 @@ import { describe, it, before } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
 import type { Express } from 'express'
+import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
 import { challenges } from '../../data/datacache'
@@ -280,6 +281,29 @@ void describe('/rest/user/whoami', () => {
       .set({ Authorization: 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdGF0dXMiOiJzdWNjZXNzIiwiZGF0YSI6eyJpZCI6MSwidXNlcm5hbWUiOiIiLCJlbWFpbCI6ImFkbWluQGp1aWNlLXNoLm9wIiwicGFzc3dvcmQiOiIwMTkyMDIzYTdiYmQ3MzI1MDUxNmYwNjlkZjE4YjUwMCIsInJvbGUiOiJhZG1pbiIsImxhc3RMb2dpbklwIjoiMC4wLjAuMCIsInByb2ZpbGVJbWFnZSI6ImRlZmF1bHQuc3ZnIiwidG90cFNlY3JldCI6IiIsImlzQWN0aXZlIjp0cnVlLCJjcmVhdGVkQXQiOiIyMDE5LTA4LTE5IDE1OjU2OjE1LjYyOSArMDA6MDAiLCJ1cGRhdGVkQXQiOiIyMDE5LTA4LTE5IDE1OjU2OjE1LjYyOSArMDA6MDAiLCJkZWxldGVkQXQiOm51bGx9LCJpYXQiOjE1NjYyMzAyMjQsImV4cCI6MTU2NjI0ODIyNH0.FL0kkcInY5sDMGKeLHfEOYDTQd3BjR6_mK7Tcm_RH6iCLotTSRRoRxHpLkbtIQKqBFIt14J4BpLapkzG7ppRWcEley5nego-4iFOmXQvCBz5ISS3HdtM0saJnOe0agyVUen3huFp4F2UCth_y2ScjMn_4AgW66cz8NSFPRVpC8g' })
     assert.equal(res.status, 200)
     assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.deepEqual(res.body.user, {})
+  })
+
+  void it('GET who-am-i request does not register a self-signed token as a session', async () => {
+    const forgedToken = security.authorize({ data: { id: 1, email: 'admin@' + config.get<string>('application.domain') } })
+    for (let i = 0; i < 2; i++) {
+      const res = await request(app)
+        .get('/rest/user/whoami')
+        .set({ Authorization: 'Bearer ' + forgedToken, Cookie: `token=${forgedToken}` })
+      assert.equal(res.status, 200)
+      assert.deepEqual(res.body.user, {})
+    }
+    assert.equal(security.authenticatedUsers.get(forgedToken), undefined)
+  })
+
+  void it('GET who-am-i request returns nothing on unsigned auth token', async () => {
+    const header = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url')
+    const payload = Buffer.from(JSON.stringify({ data: { id: 1, email: 'admin@' + config.get<string>('application.domain') } })).toString('base64url')
+    const unsignedToken = `${header}.${payload}.`
+    const res = await request(app)
+      .get('/rest/user/whoami')
+      .set({ Authorization: 'Bearer ' + unsignedToken, Cookie: `token=${unsignedToken}` })
+    assert.equal(res.status, 200)
     assert.deepEqual(res.body.user, {})
   })
 

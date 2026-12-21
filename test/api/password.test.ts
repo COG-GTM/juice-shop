@@ -10,6 +10,7 @@ import type { Express } from 'express'
 import config from 'config'
 import { createTestApp } from './helpers/setup'
 import { login } from './helpers/auth'
+import * as security from '../../lib/insecurity'
 
 let app: Express
 
@@ -36,6 +37,31 @@ void describe('/rest/user/change-password', () => {
       .set({ Authorization: 'Bearer ' + token })
 
     assert.equal(res.status, 200)
+  })
+
+  void it('GET repeated password change on the same session checks against the latest password', async () => {
+    await request(app)
+      .post('/api/Users')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'repeat@be.rt', password: 'first1' })
+      .expect(201)
+
+    const { token } = await login(app, { email: 'repeat@be.rt', password: 'first1' })
+
+    const first = await request(app)
+      .get('/rest/user/change-password?current=first1&new=second2&repeat=second2')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(first.status, 200)
+
+    const stale = await request(app)
+      .get('/rest/user/change-password?current=first1&new=third3&repeat=third3')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(stale.status, 401)
+
+    const second = await request(app)
+      .get('/rest/user/change-password?current=second2&new=third3&repeat=third3')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(second.status, 200)
   })
 
   void it('GET password change with passing wrong current password', async () => {
@@ -89,7 +115,7 @@ void describe('/rest/user/change-password', () => {
     assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 
-  void it('GET password change for Bender without current password using GET request', async () => {
+  void it('GET password change for Bender without current password is rejected', async () => {
     const { token } = await login(app, {
       email: 'bender@' + config.get<string>('application.domain'),
       password: 'OhG0dPlease1nsertLiquor!'
@@ -99,7 +125,23 @@ void describe('/rest/user/change-password', () => {
       .get('/rest/user/change-password?new=slurmCl4ssic&repeat=slurmCl4ssic')
       .set({ Authorization: 'Bearer ' + token })
 
-    assert.equal(res.status, 200)
+    assert.equal(res.status, 401)
+    assert.ok(res.text.includes('Current password is not correct'))
+  })
+
+  void it('GET password change with self-signed token registered via whoami is rejected', async () => {
+    const forgedToken = security.authorize({ data: { id: 3, email: 'bender@' + config.get<string>('application.domain') } })
+
+    await request(app)
+      .get('/rest/user/whoami')
+      .set({ Authorization: 'Bearer ' + forgedToken, Cookie: `token=${forgedToken}` })
+
+    const res = await request(app)
+      .get('/rest/user/change-password?new=slurmCl4ssic&repeat=slurmCl4ssic')
+      .set({ Authorization: 'Bearer ' + forgedToken })
+
+    assert.equal(res.status, 500)
+    assert.ok(res.text.includes('Error: Blocked illegal activity'))
   })
 })
 

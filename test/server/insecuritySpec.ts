@@ -6,6 +6,7 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -80,6 +81,77 @@ describe('insecurity', () => {
       expect(security.discountFromCoupon(security.generateCoupon(10))).to.equal(10)
       expect(security.discountFromCoupon(security.generateCoupon(99))).to.equal(99)
     })
+  })
+
+  describe('verify', () => {
+    const unsignedToken = (alg: string) => Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ data: { id: 1 } })).toString('base64url') + '.'
+
+    it('accepts RS256 tokens issued by the server', () => {
+      expect(security.verify(security.authorize({ data: { id: 1 } }))).to.equal(true)
+    })
+
+    it('rejects unsigned tokens', () => {
+      expect(security.verify(unsignedToken('none'))).to.equal(false)
+    })
+
+    it('rejects tokens using an algorithm other than RS256', () => {
+      expect(security.verify(unsignedToken('HS256'))).to.equal(false)
+    })
+
+    it('rejects malformed tokens', () => {
+      expect(security.verify('not-a-token')).to.equal(false)
+    })
+  })
+
+  describe('updateAuthenticatedUsers', () => {
+    it('does not create a session from a token that was not issued at login', () => {
+      const token = security.authorize({ data: { id: 4711, email: 'forged@juice-sh.op' } })
+      const res = { cookie: sinon.spy() }
+      let nextCalled = false
+
+      security.updateAuthenticatedUsers()({ cookies: { token }, headers: {} } as unknown as Request, res as any, () => { nextCalled = true })
+
+      expect(nextCalled).to.equal(true)
+      expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+      expect(res.cookie.called).to.equal(false)
+    })
+
+    it('does not copy a header token into a cookie', () => {
+      const token = security.authorize({ data: { id: 1 } })
+      security.authenticatedUsers.put(token, { data: { id: 1 } as unknown as UserModel })
+      const res = { cookie: sinon.spy() }
+
+      security.updateAuthenticatedUsers()({ cookies: {}, headers: { authorization: 'Bearer ' + token } } as unknown as Request, res as any, () => {})
+
+      expect(res.cookie.called).to.equal(false)
+    })
+  })
+
+  describe('isAuthorized', () => {
+    const tokenWithAlg = (alg: string) => Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ data: { id: 1 } })).toString('base64url') + '.'
+
+    it('accepts RS256 tokens issued by the server', () => {
+      const token = security.authorize({ data: { id: 1 } })
+      const res = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+      const next = sinon.spy()
+
+      security.isAuthorized()({ headers: { authorization: 'Bearer ' + token }, cookies: {} } as unknown as Request, res as any, next)
+
+      expect(next.calledOnceWithExactly(undefined)).to.equal(true)
+      expect(res.status.called).to.equal(false)
+    })
+
+    for (const alg of ['none', 'HS256']) {
+      it(`rejects ${alg} tokens without calling the next handler`, () => {
+        const res = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+        const next = sinon.spy()
+
+        security.isAuthorized()({ headers: { authorization: 'Bearer ' + tokenWithAlg(alg) }, cookies: {} } as unknown as Request, res as any, next)
+
+        expect(res.status.calledWith(401)).to.equal(true)
+        expect(next.called).to.equal(false)
+      })
+    }
   })
 
   describe('authenticatedUsers', () => {
