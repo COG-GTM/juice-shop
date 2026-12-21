@@ -65,6 +65,7 @@ void describe('/rest/basket/:id', () => {
         .get('/rest/basket/1')
         .set({ Authorization: 'Bearer ' + unsignedToken, 'content-type': 'application/json' })
       assert.equal(res.status, 401)
+      assert.deepEqual(res.body, { status: 'error', message: 'Invalid token' })
     })
   }
 })
