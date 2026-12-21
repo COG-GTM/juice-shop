@@ -27,13 +27,15 @@ ${pwnedHint}
 describe('coding challenge info YAML', () => {
   let res: any
   let readFileSync: sinon.SinonStub
+  let infoYml: string
 
   beforeEach(() => {
     delete (global as any).__infoYamlPwned
+    infoYml = maliciousInfoYml
     res = { status: sinon.stub().returnsThis(), json: sinon.spy(), __: (s: unknown) => String(s) }
     const originalReadFileSync = fs.readFileSync
     readFileSync = sinon.stub(fs, 'readFileSync').callsFake(function (this: any, ...args: any[]) {
-      if (String(args[0]).endsWith('.info.yml')) return maliciousInfoYml
+      if (String(args[0]).endsWith('.info.yml')) return infoYml
       return (originalReadFileSync as any).apply(this, args)
     })
   })
@@ -59,6 +61,16 @@ describe('coding challenge info YAML', () => {
     expect((global as any).__infoYamlPwned).to.equal(undefined)
     expect(res.status).to.have.been.calledWith(200)
     expect(res.json.firstCall.args[0]).to.deep.equal({ verdict: false, hint: undefined })
+  })
+
+  it('still returns hints from well-formed info YAML', async () => {
+    infoYml = 'hints:\n  - first hint\n  - second hint\n  - third hint\n'
+    if (accuracy.getFindItAttempts('resetPasswordJimChallenge') === 0) accuracy.storeFindItVerdict('resetPasswordJimChallenge', false)
+    const attempts = accuracy.getFindItAttempts('resetPasswordJimChallenge')
+    expect(attempts).to.be.within(1, 3)
+    await checkVulnLines()({ body: { key: 'resetPasswordJimChallenge', selectedLines: [42] } } as any, res, () => {})
+
+    expect(res.json.firstCall.args[0]).to.deep.equal({ verdict: false, hint: ['first hint', 'second hint', 'third hint'][attempts - 1] })
   })
 
   it('rejects unknown challenge keys before reading any fix files', async () => {
