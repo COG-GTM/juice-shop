@@ -67,8 +67,10 @@ const validatePreconditions = async ({ exitOnFailure = true } = {}) => {
   ])
   const asyncConditions = asyncResults.every(condition => condition)
 
-  const alchemyDomainReachable = await checkIfDomainReachable('https://www.alchemy.com/')
   const alchemyEnvVarExists = checkIfEnvironmentVariableExists('ALCHEMY_API_KEY')
+  const alchemyDomainReachable = alchemyEnvVarExists
+    ? await checkIfDomainReachable('https://www.alchemy.com/')
+    : false
   preconditionResults['https://www.alchemy.com/'] = alchemyDomainReachable
   preconditionResults.ALCHEMY_API_KEY = alchemyEnvVarExists
   if (!alchemyDomainReachable || !alchemyEnvVarExists) {
