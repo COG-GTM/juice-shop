@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 import yaml from 'js-yaml'
 import { type NextFunction, type Request, type Response } from 'express'
 
@@ -79,9 +80,11 @@ export const checkCorrectFix = () => async (req: Request<Record<string, unknown>
     })
   } else {
     let explanation
-    if (fs.existsSync('./data/static/codefixes/' + key + '.info.yml')) {
+    const fixesDir = path.resolve(FixesDir)
+    const infoFile = path.resolve(fixesDir, `${key}.info.yml`)
+    if (infoFile.startsWith(fixesDir + path.sep) && fs.existsSync(infoFile)) {
       try {
-        const codingChallengeInfos: any = yaml.safeLoad(fs.readFileSync('./data/static/codefixes/' + key + '.info.yml', 'utf8'))
+        const codingChallengeInfos: any = yaml.safeLoad(fs.readFileSync(infoFile, 'utf8'))
         const selectedFixInfo = Array.isArray(codingChallengeInfos?.fixes) ? codingChallengeInfos.fixes.find(({ id }: { id: number }) => id === selectedFix + 1) : undefined
         if (typeof selectedFixInfo?.explanation === 'string') explanation = res.__(selectedFixInfo.explanation)
       } catch {
