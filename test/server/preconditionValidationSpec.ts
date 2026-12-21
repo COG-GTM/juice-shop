@@ -9,7 +9,7 @@ import sinon from 'sinon'
 import semver from 'semver'
 import sinonChai from 'sinon-chai'
 import { engines as supportedEngines } from './../../package.json'
-import { checkIfRunningOnSupportedNodeVersion, checkIfPortIsAvailable, checkIfEnvironmentVariableExists, isOllamaUrl, checkIfLlmModelAvailable, checkIfDomainReachable } from '../../lib/startup/validatePreconditions'
+import validatePreconditions, { checkIfRunningOnSupportedNodeVersion, checkIfPortIsAvailable, checkIfEnvironmentVariableExists, isOllamaUrl, checkIfLlmModelAvailable, checkIfDomainReachable, preconditionResults } from '../../lib/startup/validatePreconditions'
 
 const expect = chai.expect
 chai.use(sinonChai)
@@ -205,6 +205,40 @@ describe('preconditionValidation', () => {
       const success = await checkIfDomainReachable('https://www.alchemy.com/')
       expect(success).to.equal(false)
       expect(fetchStub.calledOnce).to.equal(true)
+    })
+  })
+
+  describe('validatePreconditions Alchemy egress gating', () => {
+    const originalEnv = process.env.ALCHEMY_API_KEY
+    let fetchStub: sinon.SinonStub
+
+    beforeEach(() => {
+      fetchStub = sinon.stub(global, 'fetch')
+      fetchStub.rejects(new Error('Blocked in test'))
+    })
+
+    afterEach(() => {
+      fetchStub.restore()
+      if (originalEnv === undefined) {
+        delete process.env.ALCHEMY_API_KEY
+      } else {
+        process.env.ALCHEMY_API_KEY = originalEnv
+      }
+    })
+
+    it('should not probe https://www.alchemy.com/ when ALCHEMY_API_KEY is unset', async () => {
+      delete process.env.ALCHEMY_API_KEY
+      await validatePreconditions({ exitOnFailure: false })
+      const calledUrls = fetchStub.getCalls().map((call) => call.args[0])
+      expect(calledUrls).to.not.include('https://www.alchemy.com/')
+      expect(preconditionResults['https://www.alchemy.com/']).to.equal(false)
+    })
+
+    it('should probe https://www.alchemy.com/ when ALCHEMY_API_KEY is configured', async () => {
+      process.env.ALCHEMY_API_KEY = 'configured-test-key'
+      await validatePreconditions({ exitOnFailure: false })
+      const calledUrls = fetchStub.getCalls().map((call) => call.args[0])
+      expect(calledUrls).to.include('https://www.alchemy.com/')
     })
   })
 })
