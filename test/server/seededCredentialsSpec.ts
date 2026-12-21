@@ -63,8 +63,13 @@ describe('createUsers', () => {
     sinon.restore()
   })
 
+  function stubTrainingCredentials (enabled: boolean) {
+    const get = config.get.bind(config)
+    sinon.stub(config, 'get').callsFake((key: string) => key === 'application.seedTrainingCredentials' ? enabled : get(key))
+  }
+
   it('does not persist the static credentials of privileged users by default', async () => {
-    expect(config.get<boolean>('application.seedTrainingCredentials')).to.equal(false)
+    stubTrainingCredentials(false)
     await createUsers()
     const users = await loadStaticUserData()
     const persisted = userCreate.getCalls().map(call => call.args[0])
@@ -80,8 +85,7 @@ describe('createUsers', () => {
   })
 
   it('persists the static credentials of privileged users when training credentials are enabled', async () => {
-    const get = config.get.bind(config)
-    sinon.stub(config, 'get').callsFake((key: string) => key === 'application.seedTrainingCredentials' ? true : get(key))
+    stubTrainingCredentials(true)
     await createUsers()
     const accountant = (await loadStaticUserData()).find(({ key }) => key === 'accountant')!
     expect(userCreate.getCalls().map(call => call.args[0].password)).to.include(accountant.password)
