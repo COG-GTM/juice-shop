@@ -39,6 +39,31 @@ void describe('/rest/user/change-password', () => {
     assert.equal(res.status, 200)
   })
 
+  void it('GET repeated password change on the same session checks against the latest password', async () => {
+    await request(app)
+      .post('/api/Users')
+      .set({ 'content-type': 'application/json' })
+      .send({ email: 'repeat@be.rt', password: 'first1' })
+      .expect(201)
+
+    const { token } = await login(app, { email: 'repeat@be.rt', password: 'first1' })
+
+    const first = await request(app)
+      .get('/rest/user/change-password?current=first1&new=second2&repeat=second2')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(first.status, 200)
+
+    const stale = await request(app)
+      .get('/rest/user/change-password?current=first1&new=third3&repeat=third3')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(stale.status, 401)
+
+    const second = await request(app)
+      .get('/rest/user/change-password?current=second2&new=third3&repeat=third3')
+      .set({ Authorization: 'Bearer ' + token })
+    assert.equal(second.status, 200)
+  })
+
   void it('GET password change with passing wrong current password', async () => {
     const { token } = await login(app, {
       email: 'bjoern@' + config.get<string>('application.domain'),
