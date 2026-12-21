@@ -204,14 +204,7 @@ export const appendUserId = () => {
   }
 }
 
+// Sessions are only created when login issues a token, so no session or cookie state is derived from an incoming token here
 export const updateAuthenticatedUsers = () => (req: Request, res: Response, next: NextFunction) => {
-  const token = req.cookies.token || utils.jwtFrom(req)
-  if (token && verify(token) && authenticatedUsers.get(token) !== undefined) {
-    jwt.verify(token, publicKey, (err: Error | null) => {
-      if (err === null && req.cookies.token !== token) {
-        res.cookie('token', token)
-      }
-    })
-  }
   next()
 }

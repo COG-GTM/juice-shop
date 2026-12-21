@@ -6,6 +6,7 @@
 // @ts-expect-error FIXME no typescript definitions for z85 :(
 import z85 from 'z85'
 import chai from 'chai'
+import sinon from 'sinon'
 import * as security from '../../lib/insecurity'
 import type { UserModel } from 'models/user'
 import type { Request } from 'express'
@@ -105,14 +106,41 @@ describe('insecurity', () => {
   describe('updateAuthenticatedUsers', () => {
     it('does not create a session from a token that was not issued at login', () => {
       const token = security.authorize({ data: { id: 4711, email: 'forged@juice-sh.op' } })
-      const res = { cookie: () => {} }
+      const res = { cookie: sinon.spy() }
       let nextCalled = false
 
       security.updateAuthenticatedUsers()({ cookies: { token }, headers: {} } as unknown as Request, res as any, () => { nextCalled = true })
 
       expect(nextCalled).to.equal(true)
       expect(security.authenticatedUsers.get(token)).to.equal(undefined)
+      expect(res.cookie.called).to.equal(false)
     })
+
+    it('does not copy a header token into a cookie', () => {
+      const token = security.authorize({ data: { id: 1 } })
+      security.authenticatedUsers.put(token, { data: { id: 1 } as unknown as UserModel })
+      const res = { cookie: sinon.spy() }
+
+      security.updateAuthenticatedUsers()({ cookies: {}, headers: { authorization: 'Bearer ' + token } } as unknown as Request, res as any, () => {})
+
+      expect(res.cookie.called).to.equal(false)
+    })
+  })
+
+  describe('isAuthorized', () => {
+    const tokenWithAlg = (alg: string) => Buffer.from(JSON.stringify({ alg, typ: 'JWT' })).toString('base64url') + '.' + Buffer.from(JSON.stringify({ data: { id: 1 } })).toString('base64url') + '.'
+
+    for (const alg of ['none', 'HS256']) {
+      it(`rejects ${alg} tokens without calling the next handler`, () => {
+        const res = { status: sinon.stub().returnsThis(), json: sinon.spy() }
+        const next = sinon.spy()
+
+        security.isAuthorized()({ headers: { authorization: 'Bearer ' + tokenWithAlg(alg) }, cookies: {} } as unknown as Request, res as any, next)
+
+        expect(res.status.calledWith(401)).to.equal(true)
+        expect(next.called).to.equal(false)
+      })
+    }
   })
 
   describe('authenticatedUsers', () => {
