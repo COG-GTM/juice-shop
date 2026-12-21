@@ -16,6 +16,7 @@ import { QuantityModel } from '../models/quantity'
 import { ProductModel } from '../models/product'
 import { BasketModel } from '../models/basket'
 import { WalletModel } from '../models/wallet'
+import { CardModel } from '../models/card'
 import * as security from '../lib/insecurity'
 import * as utils from '../lib/utils'
 import * as db from '../data/mongodb'
@@ -35,6 +36,12 @@ export function placeOrder () {
     BasketModel.findOne({ where: { id }, include: [{ model: ProductModel, paranoid: false, as: 'Products' }] })
       .then(async (basket: BasketModel | null) => {
         if (basket != null) {
+          const paymentError = await validatePaymentMethod(req)
+          if (paymentError) {
+            res.status(400)
+            next(new Error(paymentError))
+            return
+          }
           const customer = security.authenticatedUsers.from(req)
           const email = customer ? customer.data ? customer.data.email : '' : ''
           const orderId = security.hash(email).slice(0, 4) + '-' + utils.randomHexString(16)
@@ -140,7 +147,7 @@ export function placeOrder () {
           challengeUtils.solveIf(challenges.negativeOrderChallenge, () => { return totalPrice < 0 })
 
           if (req.body.UserId) {
-            if (req.body.orderDetails && req.body.orderDetails.paymentId === 'wallet') {
+            if (req.body.orderDetails.paymentId === 'wallet') {
               const wallet = await WalletModel.findOne({ where: { UserId: req.body.UserId } })
               if ((wallet != null) && wallet.balance >= totalPrice) {
                 await WalletModel.decrement({ balance: totalPrice }, { where: { UserId: req.body.UserId } })
@@ -159,8 +166,8 @@ export function placeOrder () {
 
           db.ordersCollection.insert({
             promotionalAmount: discountAmount,
-            paymentId: req.body.orderDetails ? req.body.orderDetails.paymentId : null,
-            addressId: req.body.orderDetails ? req.body.orderDetails.addressId : null,
+            paymentId: req.body.orderDetails.paymentId,
+            addressId: req.body.orderDetails.addressId ?? null,
             orderId,
             delivered: false,
             email: (email ? email.replace(/[aeiou]/gi, '*') : undefined),
@@ -179,6 +186,22 @@ export function placeOrder () {
         next(error)
       })
   }
+}
+
+async function validatePaymentMethod (req: Request): Promise<string | null> {
+  const paymentId = req.body.orderDetails?.paymentId
+  if (!req.body.UserId || (typeof paymentId !== 'string' && typeof paymentId !== 'number') || paymentId === '') {
+    return 'Payment method is required.'
+  }
+  if (paymentId === 'wallet') {
+    return null
+  }
+  const card = await CardModel.findOne({ where: { id: paymentId, UserId: req.body.UserId } })
+  const now = new Date()
+  if ((card == null) || card.expYear < now.getFullYear() || (card.expYear === now.getFullYear() && card.expMonth - 1 < now.getMonth())) {
+    return 'Invalid payment method.'
+  }
+  return null
 }
 
 function calculateApplicableDiscount (basket: BasketModel, req: Request) {
