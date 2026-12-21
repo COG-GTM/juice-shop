@@ -1,2 +1,2 @@
 challenges:
-  safetyMode: disabled
+  safetyMode: disabled # Only for a single-tenant, disposable instance: enables RCE and file-write challenges even in containers

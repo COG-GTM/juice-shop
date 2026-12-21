@@ -6,6 +6,7 @@
 import { type NextFunction, type Request, type Response } from 'express'
 import yaml from 'js-yaml'
 import fs from 'node:fs'
+import path from 'node:path'
 
 import { getCodeChallenges } from '../lib/codingChallenges'
 import * as challengeUtils from '../lib/challengeUtils'
@@ -86,9 +87,16 @@ export const checkVulnLines = () => async (req: Request<Record<string, unknown>,
   const selectedLines: number[] = req.body.selectedLines
   const verdict = getVerdict(vulnLines, neutralLines, selectedLines)
   let hint
-  if (fs.existsSync('./data/static/codefixes/' + key + '.info.yml')) {
-    const codingChallengeInfos = yaml.load(fs.readFileSync('./data/static/codefixes/' + key + '.info.yml', 'utf8'))
-    if (codingChallengeInfos?.hints) {
+  const fixesDir = path.resolve('data/static/codefixes')
+  const infoFile = path.resolve(fixesDir, `${key}.info.yml`)
+  if (infoFile.startsWith(fixesDir + path.sep) && fs.existsSync(infoFile)) {
+    let codingChallengeInfos: any
+    try {
+      codingChallengeInfos = yaml.safeLoad(fs.readFileSync(infoFile, 'utf8'))
+    } catch {
+      codingChallengeInfos = null
+    }
+    if (Array.isArray(codingChallengeInfos?.hints)) {
       if (accuracy.getFindItAttempts(key) > codingChallengeInfos.hints.length) {
         if (vulnLines.length === 1) {
           hint = res.__('Line {{vulnLine}} is responsible for this vulnerability or security flaw. Select it and submit to proceed.', { vulnLine: vulnLines[0].toString() })
