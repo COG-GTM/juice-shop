@@ -12,6 +12,7 @@ declare global {
         totpSecret?: string
       }) => void
       eachSeries: any
+      selectFirstPaymentCard: () => void
 
     }
   }
