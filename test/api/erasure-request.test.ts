@@ -87,28 +87,29 @@ void describe('/dataerasure', () => {
     assert.equal(res.status, 200)
   })
 
-  void it('POST erasure request with non-existing file path as layout parameter throws error', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
+  const fileReadPayloads: Array<{ name: string, body: string | Record<string, unknown>, type: string }> = [
+    { name: 'existing file path as layout parameter', body: { layout: '../package.json' }, type: 'json' },
+    { name: 'non-existing file path as layout parameter', body: { layout: '../this/file/does/not/exist' }, type: 'json' },
+    { name: 'layout nested under __proto__', body: '{"__proto__":{"layout":"../package.json"}}', type: 'json' },
+    { name: 'settings overriding views folder and default layout', body: { settings: { views: '.', 'view options': { layout: 'package.json' } } }, type: 'json' },
+    { name: 'form-encoded layout parameter', body: 'layout=../package.json', type: 'form' },
+    { name: 'form-encoded settings object', body: 'settings[views]=.&settings[view options][layout]=package.json', type: 'form' }
+  ]
 
-    const res = await request(app)
-      .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
-      .send({ layout: '../this/file/does/not/exist' })
+  for (const payload of fileReadPayloads) {
+    void it(`POST erasure request with ${payload.name} ignores it and renders the result page`, async () => {
+      const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
 
-    assert.equal(res.status, 500)
-    assert.ok(res.text.includes('no such file or directory'))
-  })
+      const res = await request(app)
+        .post('/dataerasure/')
+        .set({ Cookie: 'token=' + token })
+        .type(payload.type)
+        .send(payload.body)
 
-  void it('POST erasure request with existing file path as layout parameter returns content truncated', async () => {
-    const { token } = await login(app, { email: 'bjoern.kimminich@gmail.com', password: 'bW9jLmxpYW1nQGhjaW5pbW1pay5ucmVvamI=' })
-
-    const res = await request(app)
-      .post('/dataerasure/')
-      .set({ Cookie: 'token=' + token })
-      .send({ layout: '../package.json' })
-
-    assert.equal(res.status, 200)
-    assert.ok(res.text.includes('juice-shop'))
-    assert.ok(res.text.includes('......'))
-  })
+      assert.equal(res.status, 200)
+      assert.ok(res.text.includes('Sorry to see you leave!'))
+      assert.ok(!res.text.includes('"name": "juice-shop"'))
+      assert.ok(!res.text.includes('......'))
+    })
+  }
 })
