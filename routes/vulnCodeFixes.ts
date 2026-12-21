@@ -4,6 +4,7 @@ import { type NextFunction, type Request, type Response } from 'express'
 
 import * as accuracy from '../lib/accuracy'
 import * as challengeUtils from '../lib/challengeUtils'
+import { getCodeChallenges } from '../lib/codingChallenges'
 import { type ChallengeKey } from 'models/challenge'
 
 const FixesDir = 'data/static/codefixes'
@@ -70,7 +71,8 @@ export const serveCodeFixes = () => (req: Request<FixesRequestParams, Record<str
 export const checkCorrectFix = () => async (req: Request<Record<string, unknown>, Record<string, unknown>, VerdictRequestBody>, res: Response, next: NextFunction) => {
   const key = req.body.key
   const selectedFix = req.body.selectedFix
-  const fixData = readFixes(key)
+  const isKnownKey = typeof key === 'string' && (await getCodeChallenges()).has(key)
+  const fixData = isKnownKey ? readFixes(key) : { fixes: [], correct: -1 }
   if (fixData.fixes.length === 0) {
     res.status(404).json({
       error: 'No fixes found for the snippet!'
@@ -78,9 +80,13 @@ export const checkCorrectFix = () => async (req: Request<Record<string, unknown>
   } else {
     let explanation
     if (fs.existsSync('./data/static/codefixes/' + key + '.info.yml')) {
-      const codingChallengeInfos = yaml.load(fs.readFileSync('./data/static/codefixes/' + key + '.info.yml', 'utf8'))
-      const selectedFixInfo = codingChallengeInfos?.fixes.find(({ id }: { id: number }) => id === selectedFix + 1)
-      if (selectedFixInfo?.explanation) explanation = res.__(selectedFixInfo.explanation)
+      try {
+        const codingChallengeInfos: any = yaml.safeLoad(fs.readFileSync('./data/static/codefixes/' + key + '.info.yml', 'utf8'))
+        const selectedFixInfo = Array.isArray(codingChallengeInfos?.fixes) ? codingChallengeInfos.fixes.find(({ id }: { id: number }) => id === selectedFix + 1) : undefined
+        if (typeof selectedFixInfo?.explanation === 'string') explanation = res.__(selectedFixInfo.explanation)
+      } catch {
+        explanation = undefined
+      }
     }
     if (selectedFix === fixData.correct) {
       await challengeUtils.solveFixIt(key)

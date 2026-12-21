@@ -9,7 +9,7 @@ application:
     showOnFirstStart: false
 challenges:
   showHints: false
-  safetyMode: disabled
+  safetyMode: auto
 hackingInstructor:
   isEnabled: false
 ctf:

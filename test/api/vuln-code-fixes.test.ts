@@ -6,6 +6,8 @@
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import request from 'supertest'
+import fs from 'node:fs'
+import path from 'node:path'
 import type { Express } from 'express'
 import * as http from 'http'
 import ioClient from 'socket.io-client'
@@ -91,6 +93,27 @@ void describe('/snippets/fixes', () => {
 
     assert.equal(res.status, 404)
     assert.equal(res.body.error, 'No fixes found for the snippet!')
+  })
+
+  void it('POST fix for planted non-challenge key does not parse its info YAML', async () => {
+    const fixFile = path.resolve('data/static/codefixes/zzPlantedKey_1.ts')
+    const infoFile = path.resolve('data/static/codefixes/zzPlantedKey.info.yml')
+    fs.writeFileSync(fixFile, '')
+    fs.writeFileSync(infoFile, 'fixes:\n  find: !!js/function "function () { global.__plantedInfoYamlPwned = true }"\n')
+    try {
+      const res = await request(app)
+        .post('/snippets/fixes')
+        .send({
+          key: 'zzPlantedKey',
+          selectedFix: 0
+        })
+
+      assert.equal(res.status, 404)
+      assert.equal((global as any).__plantedInfoYamlPwned, undefined)
+    } finally {
+      fs.rmSync(fixFile, { force: true })
+      fs.rmSync(infoFile, { force: true })
+    }
   })
 
   void it('POST wrong fix for existing challenge key gives negative verdict and explanation', async () => {
