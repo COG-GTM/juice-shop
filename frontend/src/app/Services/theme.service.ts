@@ -11,6 +11,13 @@ import { BehaviorSubject, type Observable } from 'rxjs'
 export const LIGHT_THEME_CLASS = 'light-blue-theme'
 export const DEFAULT_DARK_THEME_CLASS = 'bluegrey-lightgreen-theme'
 export const LIGHT_MODE_STORAGE_KEY = 'juice-shop-light-mode'
+const LIGHT_THEME_CLASSES = new Set([
+  'deeppurple-amber-theme',
+  'indigo-pink-theme',
+  'blue-lightblue-theme',
+  'deeporange-indigo-theme',
+  LIGHT_THEME_CLASS
+])
 
 @Injectable({
   providedIn: 'root'
@@ -19,21 +26,24 @@ export class ThemeService {
   private readonly document = inject(DOCUMENT)
   private readonly overlayContainer = inject(OverlayContainer)
   private readonly defaultDarkThemeClass: string
+  private readonly defaultLightThemeClass: string
   private readonly lightModeSubject = new BehaviorSubject<boolean>(false)
 
   public readonly isLightMode$: Observable<boolean> = this.lightModeSubject.asObservable()
 
   constructor () {
     const initialThemeClass = this.getBodyThemeClass()
-    this.defaultDarkThemeClass = (initialThemeClass && initialThemeClass !== LIGHT_THEME_CLASS)
+    const isInitialLight = initialThemeClass !== undefined && LIGHT_THEME_CLASSES.has(initialThemeClass)
+    this.defaultDarkThemeClass = (initialThemeClass && !isInitialLight)
       ? initialThemeClass
       : DEFAULT_DARK_THEME_CLASS
+    this.defaultLightThemeClass = isInitialLight ? initialThemeClass : LIGHT_THEME_CLASS
 
     const stored = this.readStoredPreference()
     if (stored !== null) {
       this.applyTheme(stored)
     } else {
-      this.applyTheme(initialThemeClass === LIGHT_THEME_CLASS)
+      this.applyTheme(isInitialLight)
     }
   }
 
@@ -51,7 +61,7 @@ export class ThemeService {
   }
 
   private applyTheme (enabled: boolean): void {
-    const targetClass = enabled ? LIGHT_THEME_CLASS : this.defaultDarkThemeClass
+    const targetClass = enabled ? this.defaultLightThemeClass : this.defaultDarkThemeClass
     this.replaceThemeClass(this.document.body.classList, targetClass)
     this.clearThemeClasses(this.overlayContainer.getContainerElement().classList)
     this.lightModeSubject.next(enabled)

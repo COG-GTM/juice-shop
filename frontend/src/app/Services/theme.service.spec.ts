@@ -64,4 +64,22 @@ describe('ThemeService', () => {
     expect(service.isLightMode()).toBe(true)
     expect(document.body.classList.contains(LIGHT_THEME_CLASS)).toBe(true)
   })
+
+  it('should switch to default dark theme when initialized with a light preset', () => {
+    document.body.className = 'blue-lightblue-theme'
+    TestBed.configureTestingModule({})
+    const service = TestBed.inject(ThemeService)
+
+    expect(service.isLightMode()).toBe(true)
+    expect(document.body.classList.contains('blue-lightblue-theme')).toBe(true)
+
+    service.toggleLightMode()
+    expect(service.isLightMode()).toBe(false)
+    expect(document.body.classList.contains(DEFAULT_DARK_THEME_CLASS)).toBe(true)
+    expect(document.body.classList.contains('blue-lightblue-theme')).toBe(false)
+
+    service.toggleLightMode()
+    expect(service.isLightMode()).toBe(true)
+    expect(document.body.classList.contains('blue-lightblue-theme')).toBe(true)
+  })
 })
