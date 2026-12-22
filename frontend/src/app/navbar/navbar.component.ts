@@ -16,6 +16,7 @@ import { SocketIoService } from '../Services/socket-io.service'
 import { LanguagesService } from '../Services/languages.service'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { BasketService } from '../Services/basket.service'
+import { ThemeService } from '../Services/theme.service'
 import { FormsModule } from '@angular/forms'
 import { MatFormFieldModule } from '@angular/material/form-field'
 import { MatInputModule } from '@angular/material/input'
@@ -96,6 +97,7 @@ export class NavbarComponent implements OnInit {
   private readonly loginGuard = inject(LoginGuard)
   private readonly snackBar = inject(MatSnackBar)
   private readonly basketService = inject(BasketService)
+  private readonly themeService = inject(ThemeService)
 
   public userEmail = ''
   public languages: any[] = []
@@ -286,6 +288,14 @@ export class NavbarComponent implements OnInit {
 
   onToggleSidenav = () => {
     this.sidenavToggle.emit()
+  }
+
+  isLightMode (): boolean {
+    return this.themeService.isLightMode()
+  }
+
+  toggleLightMode (): void {
+    this.themeService.toggleLightMode()
   }
 
 

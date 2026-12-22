@@ -738,6 +738,121 @@ $bg-hacking-instructor: rgba(0, 0, 0, 0.3);
   }
 }
 
+.light-blue-theme {
+  @include custom-components-theme($light-blue-theme);
+  @include css-vars($light-blue-theme);
+
+  // Overriding project-specific background/surface variables
+  --theme-background: #e3f0ff;
+  --theme-background-lighter: #edf5ff;
+  --theme-background-light: #f5faff;
+  --theme-background-darker: #d0e4ff;
+  --theme-background-dark: #bed8ff;
+  --theme-background-darkest: #a8c9fa;
+
+  // Overriding project-specific text variables
+  --theme-text: #0d2540;
+  --theme-text-lighter: #1d3c5e;
+  --theme-text-light: #000;
+  --theme-text-darker: #36577a;
+  --theme-text-dark: #547496;
+
+  // Explicit Material M3 System tokens
+  --mat-sys-surface: #f0f6ff;
+  --mat-sys-on-surface: #0d2540;
+  --mat-sys-surface-container: #e3f0ff;
+  --mat-sys-surface-container-low: #f7faff;
+  --mat-sys-surface-container-high: #d7e8ff;
+  --mat-sys-surface-container-highest: #c7dfff;
+  --mat-sys-on-surface-variant: #36577a;
+  --mat-sys-outline: #7aa7db;
+  --mat-sys-outline-variant: #b7d3f5;
+  --mat-sys-primary: #1565c0;
+  --mat-sys-on-primary: #fff;
+  --mat-sys-tertiary: #0277bd;
+  --mat-sys-on-tertiary: #fff;
+
+  // Sidenav & Menus
+  --mat-sidenav-container-background-color: #f7faff;
+  --mat-sidenav-content-background-color: #f0f6ff;
+  --mat-menu-container-color: #fff;
+
+  // Top app bar / Toolbar (mat-toolbar)
+  .mat-mdc-toolbar,
+  mat-toolbar {
+    --mat-toolbar-container-background-color: #1565c0;
+    --mat-toolbar-container-text-color: #fff;
+    color: var(--mat-toolbar-container-text-color);
+  }
+
+  // Cards / Tiles / Panels
+  .mat-mdc-card,
+  .mat-expansion-panel {
+    --mdc-elevated-card-container-color: #fff;
+    background-color: var(--mdc-elevated-card-container-color);
+    border: 1px solid rgba(21, 101, 192, 0.18);
+  }
+
+  // Dialogs
+  .mat-mdc-dialog-container .mdc-dialog__surface {
+    --mdc-dialog-container-color: #f7faff;
+    background-color: var(--mdc-dialog-container-color);
+    border: 1px solid rgba(21, 101, 192, 0.2);
+  }
+
+  // Form Fields
+  .mat-mdc-form-field {
+    --mdc-filled-text-field-container-color: #fff;
+    --mdc-outlined-text-field-container-color: #fff;
+    --mat-form-field-focus-outline-color: #1565c0;
+  }
+
+  .mat-mdc-form-field-hint,
+  .mat-mdc-form-field-counter {
+    color: #36577a;
+  }
+
+  // Chips (mat-chip, MDC chips)
+  .mat-mdc-standard-chip,
+  .mat-mdc-chip,
+  .suggestion-chip {
+    --mdc-chip-elevated-container-color: #dbeafe;
+    --mdc-chip-label-text-color: #0d2540;
+    background-color: var(--mdc-chip-elevated-container-color) !important;
+    color: var(--mdc-chip-label-text-color) !important;
+    border: 1px solid rgba(21, 101, 192, 0.25);
+  }
+
+  .mat-mdc-chip-selected,
+  .mat-mdc-chip-highlighted {
+    --mdc-chip-elevated-container-color: #1565c0;
+    --mdc-chip-label-text-color: #fff;
+  }
+
+  // Buttons
+  .mat-mdc-raised-button.mat-primary,
+  .mat-mdc-unelevated-button.mat-primary {
+    --mdc-filled-button-container-color: #1565c0;
+    background-color: var(--mdc-filled-button-container-color);
+    color: #fff;
+  }
+
+  .mat-mdc-button:disabled,
+  .mat-mdc-raised-button:disabled,
+  .mat-mdc-unelevated-button:disabled {
+    --mdc-filled-button-disabled-container-color: #cfe0f5;
+    color: #6a89ab !important;
+  }
+
+  // Slide toggles
+  .mat-mdc-slide-toggle {
+    --mat-slide-toggle-selected-handle-color: #1565c0;
+    --mat-slide-toggle-selected-track-color: rgba(21, 101, 192, 0.45);
+    --mat-slide-toggle-unselected-handle-color: #6a89ab;
+    --mat-slide-toggle-unselected-track-color: #d0e4ff;
+  }
+}
+
 .close-dialog {
   float: right;
   width: fit-content;

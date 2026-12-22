@@ -66,5 +66,12 @@ export const themes = {
     navColor: '#000000',
     primLight: '#1a1a1a',
     primDark: '#000000'
+  },
+  'light-blue': {
+    bgColor: '#F0F6FF',
+    textColor: '#0D2540',
+    navColor: '#1565C0',
+    primLight: '#E3F0FF',
+    primDark: '#0D47A1'
   }
 } as const

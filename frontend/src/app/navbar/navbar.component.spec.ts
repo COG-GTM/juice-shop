@@ -308,4 +308,12 @@ describe('NavbarComponent', () => {
         component.changeLanguage('xx')
         expect(translateService.use).toHaveBeenCalledWith('xx')
     })
+
+    it('should toggle light mode', () => {
+        const initial = component.isLightMode()
+        component.toggleLightMode()
+        expect(component.isLightMode()).toBe(!initial)
+        component.toggleLightMode()
+        expect(component.isLightMode()).toBe(initial)
+    })
 })
