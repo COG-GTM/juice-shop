@@ -53,12 +53,19 @@ export class ThemeService {
   private applyTheme (enabled: boolean): void {
     const targetClass = enabled ? LIGHT_THEME_CLASS : this.defaultDarkThemeClass
     this.replaceThemeClass(this.document.body.classList, targetClass)
-    this.replaceThemeClass(this.overlayContainer.getContainerElement().classList, targetClass)
+    this.clearThemeClasses(this.overlayContainer.getContainerElement().classList)
     this.lightModeSubject.next(enabled)
   }
 
   private getBodyThemeClass (): string | undefined {
     return Array.from(this.document.body.classList).find((cls) => cls.endsWith('-theme'))
+  }
+
+  private clearThemeClasses (classList: DOMTokenList): void {
+    const existingThemeClasses = Array.from(classList).filter((cls) => cls.endsWith('-theme'))
+    for (const cls of existingThemeClasses) {
+      classList.remove(cls)
+    }
   }
 
   private replaceThemeClass (classList: DOMTokenList, targetClass: string): void {
