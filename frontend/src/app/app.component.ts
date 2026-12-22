@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
-import { Component } from '@angular/core'
+import { Component, inject } from '@angular/core'
 import { dom } from '@fortawesome/fontawesome-svg-core'
 import { RouterOutlet } from '@angular/router'
 import { WelcomeComponent } from './welcome/welcome.component'
@@ -13,6 +13,7 @@ import { ServerStartedNotificationComponent } from './server-started-notificatio
 import { NavbarComponent } from './navbar/navbar.component'
 import { SidenavComponent } from './sidenav/sidenav.component'
 import { MatSidenavContainer, MatSidenav } from '@angular/material/sidenav'
+import { ThemeService } from './Services/theme.service'
 
 dom.watch()
 
@@ -23,4 +24,5 @@ dom.watch()
   imports: [MatSidenavContainer, MatSidenav, SidenavComponent, NavbarComponent, ServerStartedNotificationComponent, ChallengeSolvedNotificationComponent, CtfSystemWideNotificationComponent, WelcomeComponent, RouterOutlet]
 })
 export class AppComponent {
+  private readonly themeService = inject(ThemeService)
 }

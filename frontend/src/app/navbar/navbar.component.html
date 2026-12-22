@@ -109,6 +109,12 @@
       <span class="fa-layers-counter fa-layers-top-right fa-3x warn-notification">{{itemTotal}}</span>
     </button>
 
+    <button id="navbarThemeToggle" (click)="toggleLightMode()" mat-icon-button class="buttons nav-square-button"
+      [attr.aria-label]="isLightMode() ? 'Switch to dark mode' : 'Switch to light mode'"
+      [matTooltip]="isLightMode() ? 'Switch to dark mode' : 'Switch to light mode'" matTooltipPosition="below">
+      <mat-icon>{{ isLightMode() ? 'dark_mode' : 'light_mode' }}</mat-icon>
+    </button>
+
     <button id="navbarLanguageButton" [matMenuTriggerFor]="menu" mat-button class="buttons nav-square-button"
       aria-label="Language selection menu"
       matTooltip="{{ 'LANGUAGE_SEL_HINT' | translate }}" matTooltipPosition="below">

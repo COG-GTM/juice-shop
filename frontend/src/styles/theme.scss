@@ -142,6 +142,21 @@ $neon-fire-theme: mat.define-theme($neon-fire-config);
   background-color: var(--mat-sys-surface);
 }
 
+$light-blue-config: (
+  color: (
+    theme-type: light,
+    primary: mat.$blue-palette,
+    tertiary: mat.$azure-palette,
+  )
+);
+$light-blue-theme: mat.define-theme($light-blue-config);
+
+.light-blue-theme {
+  @include mat.theme($light-blue-config);
+  color: var(--mat-sys-on-surface);
+  background-color: var(--mat-sys-surface);
+}
+
 html {
   font-family: var(--mat-sys-body-medium-font, Roboto, 'Helvetica Neue', sans-serif);
 }

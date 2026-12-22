@@ -31,6 +31,15 @@ mat-toolbar {
 
 @media (max-width: 599.98px) {
   .hide-lt-sm { display: none !important; }
+
+  .navbar-row:has(app-mat-search-bar.search-expanded) {
+    grid-template-columns: auto 1fr;
+
+    .nav-home-button,
+    .navbar-actions {
+      display: none;
+    }
+  }
 }
 
 @media (max-width: 959.98px) {
