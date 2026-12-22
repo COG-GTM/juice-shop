@@ -70,8 +70,8 @@ export const themes = {
   'light-blue': {
     bgColor: '#F0F6FF',
     textColor: '#0D2540',
-    navColor: '#1565C0',
+    navColor: '#90CAF9',
     primLight: '#E3F0FF',
-    primDark: '#0D47A1'
+    primDark: '#1565C0'
   }
 } as const
