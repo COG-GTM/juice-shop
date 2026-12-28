@@ -239,5 +239,8 @@
     "arm64",
     "arm"
   ],
+  "overrides": {
+    "socket.io-parser": "^4.2.7"
+  },
   "heroku-run-build-script": true
 }
