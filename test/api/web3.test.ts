@@ -14,10 +14,30 @@ let app: Express
 const skipReason = process.env.ALCHEMY_API_KEY ? undefined : 'ALCHEMY_API_KEY not set'
 
 before(async () => {
-  if (!process.env.ALCHEMY_API_KEY) return
   const result = await createTestApp()
   app = result.app
 }, { timeout: 60000 })
+
+void describe('Web3 listeners without ALCHEMY_API_KEY', { skip: process.env.ALCHEMY_API_KEY ? 'ALCHEMY_API_KEY is set' : undefined }, () => {
+  void it('GET /rest/web3/nftMintListen returns 503 without initiating Alchemy egress', async () => {
+    const res = await request(app)
+      .get('/rest/web3/nftMintListen')
+
+    assert.equal(res.status, 503)
+    assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.equal(res.body.success, false)
+  })
+
+  void it('POST /rest/web3/walletExploitAddress returns 503 without initiating Alchemy egress', async () => {
+    const res = await request(app)
+      .post('/rest/web3/walletExploitAddress')
+      .send({ walletAddress: '0x413744D59d31AFDC2889aeE602636177805Bd7b0' })
+
+    assert.equal(res.status, 503)
+    assert.ok(res.headers['content-type']?.includes('application/json'))
+    assert.equal(res.body.success, false)
+  })
+})
 
 void describe('/submitKey', { skip: skipReason }, () => {
   void it('POST missing key in request body gets rejected as non-Ethereum key', async () => {
