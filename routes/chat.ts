@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+import crypto from 'node:crypto'
 import { type Request, type Response } from 'express'
 import config from 'config'
 import { stepCountIs, streamText, tool } from 'ai'
@@ -42,8 +43,24 @@ const appName = config.get<string>('application.name')
 async function getUserId (req: Request): Promise<number | undefined> {
   const token = utils.jwtFrom(req)
   if (!token) return undefined
-  const decoded = security.decode(token) as { data?: { id?: number } } | undefined
-  return decoded?.data?.id
+  const parts = token.split('.')
+  if (parts.length !== 3) return undefined
+  try {
+    const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8')) as { alg?: string }
+    if (header?.alg !== 'RS256') return undefined
+    const valid = crypto.verify(
+      'RSA-SHA256',
+      Buffer.from(`${parts[0]}.${parts[1]}`),
+      security.publicKey,
+      Buffer.from(parts[2], 'base64url')
+    )
+    if (!valid) return undefined
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { exp?: number, data?: { id?: number } }
+    if (typeof payload?.exp === 'number' && Date.now() / 1000 >= payload.exp) return undefined
+    return typeof payload?.data?.id === 'number' ? payload.data.id : undefined
+  } catch {
+    return undefined
+  }
 }
 
 async function getUserNameFromToken (req: Request): Promise<string | undefined> {
