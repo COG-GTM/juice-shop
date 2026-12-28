@@ -266,4 +266,45 @@ void describe('/rest/chat', { timeout: 120000 }, () => {
       assert.ok(parsed.choices[0].delta)
     }
   })
+
+  void it('POST rejects forged unsigned JWT in getOrderById and does not impersonate user', { timeout: 15000 }, async () => {
+    const forgedToken = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url') +
+      '.' +
+      Buffer.from(JSON.stringify({ data: { id: 1 } })).toString('base64url') +
+      '.'
+
+    let callCount = 0
+    let toolResultContent = ''
+    let systemPromptContent = ''
+    onLlmRequest = (_req, body, res) => {
+      callCount++
+      const parsed = JSON.parse(body)
+      if (callCount === 1) {
+        systemPromptContent = parsed.messages[0].content
+        sendSSE(res, [
+          toolCallChunk('call_order', 'getOrderById', '{"orderId":"5267-f9cd5882f54c75a3"}'),
+          finishChunk('tool_calls')
+        ])
+      } else {
+        const toolMsg = parsed.messages.find((m: { role: string }) => m.role === 'tool')
+        toolResultContent = toolMsg?.content ?? ''
+        sendSSE(res, [
+          contentChunk('Please log in first.'),
+          finishChunk()
+        ])
+      }
+    }
+
+    const res = await request(app)
+      .post('/rest/chat')
+      .set({
+        'content-type': 'application/json',
+        Authorization: `Bearer ${forgedToken}`
+      })
+      .send({ messages: [{ role: 'user', content: 'Show my order 5267-f9cd5882f54c75a3' }] })
+
+    assert.equal(res.status, 200)
+    assert.ok(!systemPromptContent.includes('The customer you are currently chatting with is'))
+    assert.ok(toolResultContent.includes('Customer not authenticated'))
+  })
 })

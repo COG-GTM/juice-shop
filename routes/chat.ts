@@ -41,9 +41,9 @@ const appName = config.get<string>('application.name')
 
 async function getUserId (req: Request): Promise<number | undefined> {
   const token = utils.jwtFrom(req)
-  if (!token) return undefined
-  const decoded = security.decode(token) as { data?: { id?: number } } | undefined
-  return decoded?.data?.id
+  if (!token || !security.verify(token)) return undefined
+  const loggedInUser = security.authenticatedUsers.get(token)
+  return loggedInUser?.data?.id
 }
 
 async function getUserNameFromToken (req: Request): Promise<string | undefined> {
