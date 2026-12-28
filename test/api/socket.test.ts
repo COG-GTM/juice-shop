@@ -82,4 +82,12 @@ void describe('WebSocket', () => {
     socket.emit('notification received', undefined)
     assert.ok(true)
   })
+
+  void it('rejects crafted binary packet exceeding attachment limit', async () => {
+    const parser = await import('socket.io-parser')
+    const decoder = new parser.Decoder()
+    assert.throws(() => {
+      decoder.add('51000-["notification received",{"_placeholder":true,"num":0}]')
+    }, /too many attachments/)
+  })
 })
